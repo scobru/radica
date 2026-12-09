@@ -117,6 +117,7 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 
 ### 13. 🖼️ Moments Gallery (Media Explore)
 - **Moved to sidebar**: the Moments view opens from the left rail (with unified sidebar-to-header iconography shared across every page and modal). Renders a card-based gallery of network photos and videos with filter tabs (`All Moments`, `Photos`, `Videos`, `Following`), a live counter pill, a clean quick-post composer, and cards showing author avatars, clickable attribution, caption previews, multi-photo badges, frosted like pills, and comment counts. Category filters (Thoughts/Moments/Events/Polls) stay in the feed; in Moments view they are hidden automatically since only media posts are shown. No new contract, storage or network path.
+- **Timed Comments on the Music Waveform**: the Music page draws each track's real FreeTunes waveform; click, drag or use the arrow keys to seek. Comments sit under it as the author's avatar at the second they refer to, with a popover on hover, focus or tap, and you comment at the current play position. They live in a Radica log per release (no contract change), carry local, curator/WoT and manual moderation (Report, Hide author, Remove), and exist only in Radica: FreeTunes' own comments are not shown here and these do not appear in FreeTunes.
 
 ### 12. 🔁 Reposts Without a Contract Change
 - **Share a post on your feed**: the Repost button stages a post in the composer; add your own words or plant it as it is. The shared post is drawn inside yours, and its author is notified.

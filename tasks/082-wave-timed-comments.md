@@ -40,7 +40,7 @@ current play position. Comments are Radica's own (a Radica log); FreeTunes is no
 7. Docs: `updates.ts`, `#guide-modal`, `CHANGELOG.md`, `README.md`, `CONTEXT.md`.
 
 ## Status
-🟡 IN_PROGRESS (architect done 2026-12-09, re-planned for Radica only; `[core]`, `[ui]`, `[test]` tasks can start)
+🟢 DONE (2026-12-09)
 
 ## Plan
 
@@ -104,8 +104,9 @@ current play position. Comments are Radica's own (a Radica log); FreeTunes is no
   > - `postTrackComment(id, params, track, at: number | undefined, text)`; `clampAt(ms, durMs)`; `parseAt(str)` -> ms | null; `FtTrack.peaks?: string`.
   > - deps `requireIdentity(action)` added in place of the Plan's `getIdentity`. Lane needs `ms` in the release (or the active track's audio duration): without a duration no avatars are drawn (list only).
   > - No change event from `refreshLog`: the lane/list re-render after the lazy load and after post/remove/report/hide only. `.music-waveform`/`.music-track-info` CSS is now unused (left for removal).
-- [ ] [test] test-1: `ui/tests/waveform.test.ts` (peaks validation, path shape, pseudo fallback, `fractionAt` clamps) and extend `ui/tests/freetunes.test.ts` (`parseRelease` keeps good `peaks`, drops hostile ones). (after: core-1, core-2)
-- [ ] [test] test-2: `ui/tests/waveComments.test.ts` (`parseAt`/`formatAt` round trip, clamp, clusters: same second, edges, ordering, no overlap beyond tolerance). (after: core-3)
-- [ ] [test] test-3: `ui/tests/trackComments.test.ts`: log name from params (bad owner -> null); fold: valid comment, bad text/track dropped, bad `at` -> untimed, removal by author and by owner honoured and by a stranger ignored, per-author and per-track caps, same result in any entry order; the signed message (`logMsg2`) changes when `at` in the body changes; owner-scoped log needs no PoW in `LogStore.append` (fake deps) while a non-owner does. (after: core-4, core-5)
-- [ ] [test] test-4: `ui/tests/legacy.test.ts`: `legacyFor("log:ftcomments/x/y")` is `[]`, others unchanged. (after: core-6)
-- [ ] [test] test-5: `npm test`, `npm run build` (0 errors); check the 3 moderation layers on the avatar popover and the list, `updates.ts`, `#guide-modal`, `CHANGELOG.md` (entry under 5.8.0), `README.md` (Key Features: timed comments on the Music waveform, Radica-only), `CONTEXT.md` terms; check no file under `log-contract/` or `D:\freetunes` changed; close the spec. (after: all)
+- [x] [test] test-1: `ui/tests/waveform.test.ts` (peaks validation, path shape, pseudo fallback, `fractionAt` clamps) and extend `ui/tests/freetunes.test.ts` (`parseRelease` keeps good `peaks`, drops hostile ones). (after: core-1, core-2)
+- [x] [test] test-2: `ui/tests/waveComments.test.ts` (`parseAt`/`formatAt` round trip, clamp, clusters: same second, edges, ordering, no overlap beyond tolerance). (after: core-3)
+- [x] [test] test-3: `ui/tests/trackComments.test.ts`: log name from params (bad owner -> null); fold: valid comment, bad text/track dropped, bad `at` -> untimed, removal by author and by owner honoured and by a stranger ignored, per-author and per-track caps, same result in any entry order; the signed message (`logMsg2`) changes when `at` in the body changes; owner-scoped log needs no PoW in `LogStore.append` (fake deps) while a non-owner does. (after: core-4, core-5)
+- [x] [test] test-4: `ui/tests/legacy.test.ts`: `legacyFor("log:ftcomments/x/y")` is `[]`, others unchanged. (after: core-6)
+- [x] [test] test-5: `npm test`, `npm run build` (0 errors); check the 3 moderation layers on the avatar popover and the list, `updates.ts`, `#guide-modal`, `CHANGELOG.md` (entry under 5.8.0), `README.md` (Key Features: timed comments on the Music waveform, Radica-only), `CONTEXT.md` terms; check no file under `log-contract/` or `D:\freetunes` changed; close the spec. (after: all)
+  > tester note: `npm run build` 0 errors; `npm test` 930/932 pass, the 2 failures (`roomCryptoInterop`, `sharedProtocol`) are `Cannot find package '@noble/ed25519'` from `attester/src/roomCrypto.js`: the worktree has no `attester/node_modules`, not this feature. Not run in a browser: seek, drag, popover (hover/focus/tap/Esc/outside), cluster layout and posting are unverified visually.
