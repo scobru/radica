@@ -334,8 +334,14 @@ body.has-global-audio-player {
   display: block;
 }
 
+.music-wave path {
+  fill: none;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke; /* the bars are lines (wavePath), so they need a stroke, not a fill */
+}
+
 .music-wave .all {
-  fill: var(--text-muted);
+  stroke: var(--text-muted);
   opacity: 0.45;
 }
 
@@ -347,7 +353,7 @@ body.has-global-audio-player {
 }
 
 .music-wave .done {
-  fill: var(--primary);
+  stroke: var(--primary);
 }
 
 /* Fixed height: comments that arrive late never move the rows below. */
