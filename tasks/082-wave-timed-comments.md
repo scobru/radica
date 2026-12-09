@@ -82,12 +82,18 @@ current play position. Comments are Radica's own (a Radica log); FreeTunes is no
 **Timed comment**, **Track comments log**, **Wave lane** (written at the very end).
 
 ## Tasks
-- [~] radica-builder [core] core-1: `ui/src/waveform.ts` (new, pure): `isPeaks`, `wavePath`, `pseudoPeaks(seed)` (from `trackWaveformBars`), `fractionAt`.
-- [~] radica-builder [core] core-2: `ui/src/freetunes.ts` `parseRelease` / `FtTrack`: keep `peaks` when `isPeaks`. (after: core-1)
-- [~] radica-builder [core] core-3: `ui/src/waveComments.ts` (new, pure): `formatAt`, `parseAt`, `clampAt`, `layoutAvatars` clustering.
-- [~] radica-builder [core] core-4: `ui/src/logfold.ts`: `trackCommentsLog(releaseId, params)` and `foldTrackComments(entries, owner)` as in the Plan (validation, removal by author or owner, per-author and per-track caps, deterministic order).
-- [~] radica-builder [core] core-5: `ui/src/freenet.ts`: `trackComments`, `refreshTrackComments`, `postTrackComment`, `removeTrackComment` (`logs.memo`, `logAppend` with `flush: true`). (after: core-4)
-- [~] radica-builder [core] core-6: `ui/src/legacy.ts`: `legacyFor` returns `[]` for `log:ftcomments/`.
+- [x] [core] core-1: `ui/src/waveform.ts` (new, pure): `isPeaks`, `wavePath`, `pseudoPeaks(seed)` (from `trackWaveformBars`), `fractionAt`.
+  > core note: export const isPeaks(s: unknown): s is string; wavePath(peaks: string): string; pseudoPeaks(seed: string, count = 24): string; fractionAt(x: number, left: number, width: number): number (0 when width <= 0). Seed for pseudoPeaks: use the old `${id}:${idx}:${tr.title}`.
+- [x] [core] core-2: `ui/src/freetunes.ts` `parseRelease` / `FtTrack`: keep `peaks` when `isPeaks`. (after: core-1)
+  > core note: `FtTrack.peaks?: string` (only when isPeaks). `parseRelease` unchanged otherwise.
+- [x] [core] core-3: `ui/src/waveComments.ts` (new, pure): `formatAt`, `parseAt`, `clampAt`, `layoutAvatars` clustering.
+  > core note: MAX_AT_MS = 21_600_000; formatAt(ms: number): string; parseAt(s: string): number | null ("1:23" or "83" seconds, "" -> null, "1:75" -> null); clampAt(ms: number, durMs: number): number (whole ms, 0..durMs); layoutAvatars(items: {id: string; at: number}[], durMs: number, widthPx: number, sizePx: number): {leftPct: number; ids: string[]}[]. leftPct = cluster centre, edge-clamped. Returns [] when durMs, widthPx or sizePx is not > 0: call it again once the width and duration are known. Pass only timed comments (`at !== undefined`); ids keep the input order for equal `at`, so pass them in list (ts, key) order.
+- [x] [core] core-4: `ui/src/logfold.ts`: `trackCommentsLog(releaseId, params)` and `foldTrackComments(entries, owner)` as in the Plan (validation, removal by author or owner, per-author and per-track caps, deterministic order).
+  > core note: logfold.ts: trackCommentsLog(releaseId: string, params: string): string | null; foldTrackComments(entries: LogEntry[], owner: string): Map<string, TrackComment[]> (key = track = first chunk address; each list oldest first by ts then key); type TrackComment = {key: string; author: string; id: string; track: string; at?: number; text: string; ts: number} (key = `<author>:<id>` = the report/remove target); TRACK_COMMENT_MAX_AT. Removal target is `<author>:<id>`.
+- [x] [core] core-5: `ui/src/freenet.ts`: `trackComments`, `refreshTrackComments`, `postTrackComment`, `removeTrackComment` (`logs.memo`, `logAppend` with `flush: true`). (after: core-4)
+  > core note: freenet: trackComments(releaseId, params): Map<string, TrackComment[]>; refreshTrackComments(releaseId, params): Promise<void> (never rejects); postTrackComment(releaseId, params, track, at: number | null | undefined, text): Promise<void> (trims, throws on bad length/release; omits `at` when not an integer 0..6 h; pass ms from clampAt); removeTrackComment(releaseId, params, target): Promise<void>. Methods on the `freenet` instance; type TrackComment is exported from logfold.ts.
+- [x] [core] core-6: `ui/src/legacy.ts`: `legacyFor` returns `[]` for `log:ftcomments/`.
+  > core note: legacyFor("log:ftcomments/...") returns [].
 - [ ] [ui] ui-1: `ui/src/styles/15-music.css`: `.music-wave` (svg `all`/`done`), `.music-cmt-lane` (fixed height), avatar, cluster badge, `.music-cmt-pop`, composer, list rows; keep `.music-waveform` for the fallback until removed.
 - [ ] [ui] ui-2: `ui/src/musicPage.ts`: wave + lane + `💬` toggle + composer per track row; seek on the active wave (pointer drag, arrow keys, `role="slider"`); `done` clip on `timeupdate`; lazy comment load; popover (hover, focus, tap, `Esc`, outside click); Report / Hide Author / Remove; masked text; post flow with identity check and `analyzeTextContent`; `MusicPageDeps` additions. (after: core-1, core-2, core-3, core-4, core-5, ui-1)
 - [ ] [ui] ui-3: `ui/src/main.ts` `loadMusicPage` deps (identity, name, avatar, AI holds, comments API, `reportComment`). (after: core-5, ui-2's `MusicPageDeps`)
