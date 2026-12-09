@@ -506,13 +506,16 @@ body.has-global-audio-player {
   display: flex;
 }
 
-.music-cmt-composer .music-cmt-time {
-  width: 5.2em;
+.music-cmt-composer input.music-cmt-time {
+  width: 5.2em; /* beats `.modal-card input[type="text"] { width: 100% }` */
+  min-height: 0; /* and .composer-input's 80px */
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
-.music-cmt-composer .music-cmt-input {
+.music-cmt-composer input.music-cmt-input {
+  width: auto;
+  min-height: 0;
   flex: 1;
   min-width: 0;
 }
@@ -524,7 +527,7 @@ body.has-global-audio-player {
   .music-cmt-composer {
     flex-wrap: wrap;
   }
-  .music-cmt-composer .music-cmt-input {
+  .music-cmt-composer input.music-cmt-input {
     flex: 1 1 100%;
     order: 3;
   }
