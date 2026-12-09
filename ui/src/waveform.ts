@@ -15,7 +15,7 @@ export function wavePath(peaks: string): string {
 }
 
 /** Peaks for a release without real ones: the old deterministic bars from `seed`, so there is one render path. */
-export function pseudoPeaks(seed: string, count = 24): string {
+export function pseudoPeaks(seed: string, count = 96): string {
   return trackWaveformBars(seed, Math.max(8, count)).map((v) => B64[Math.round((Math.min(100, v) / 100) * 63)]).join("");
 }
 

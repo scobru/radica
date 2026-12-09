@@ -23,7 +23,7 @@ test("waveform: pseudoPeaks is deterministic, valid peaks, one char per bar", ()
   const a = pseudoPeaks("rel:0:One");
   assert.equal(a, pseudoPeaks("rel:0:One"));
   assert.notEqual(a, pseudoPeaks("rel:1:Two"));
-  assert.equal(a.length, 24);
+  assert.equal(a.length, 96);
   assert.equal(isPeaks(a), true);
   assert.equal(pseudoPeaks("x", 3).length, 8); // never below the minimum isPeaks accepts
   assert.equal(isPeaks(pseudoPeaks("x", 3)), true);
