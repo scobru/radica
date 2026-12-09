@@ -33,6 +33,7 @@ import { RADICA_DEFAULT_MODS, RADICA_MAINTAINER } from "../../shared/protocol.js
 import { HANDLE_ISSUERS, planHandleAttestations } from "../../shared/handles.js";
 import { postImages, scanPosts, loadScanner } from "./imageScan.js";
 import { legacyHashes, sweep } from "./sweep.js";
+import { copyrightTargets, seedPass } from "./ftSeed.js";
 import { openLogs, signPrivateRoomMessage } from "./freenetLog.js";
 
 const env = process.env;
@@ -67,6 +68,11 @@ const FT_REPORTS = env.FT_REPORTS || "5LW4BkZeeiGqiBkDXtecVG1FGvGLCKBaPMp6gmnXF9
 const FT_POLL_MS = Number(env.FT_POLL_MS || 30 * 60_000);
 const FT_DAILY_REPORTS = Number(env.FT_DAILY_REPORTS || 20);
 const FT_DAILY_LOOKUPS = Number(env.FT_DAILY_LOOKUPS || 300);
+// FreeTunes seeding (see ftSeed.js): off unless FT_SEED is set. Fetches the audio and cover chunks of live releases so this node holds them.
+const FT_SEED = !!env.FT_SEED;
+const FT_SEED_POLL_MS = Number(env.FT_SEED_POLL_MS || 60 * 60_000);
+const FT_SEED_MAX_MB = Number(env.FT_SEED_MAX_MB || 2048);
+const FT_SEED_PER_PASS = Number(env.FT_SEED_PER_PASS || 3);
 const MB_USER_AGENT = env.MB_USER_AGENT || "radica-attester/1";
 const TIMEOUT_MS = 45_000;
 // Carry feeds and logs nobody opens to a new contract.wasm / log.wasm (see sweep.js): on unless SWEEP=0, a few per pass.
@@ -635,6 +641,39 @@ async function getFt(api, instance) {
   return { key: r.key, text: new TextDecoder().decode(Uint8Array.from(r.state)) };
 }
 
+// decided by the ft-seed probe (tasks/081): the GET shape that leaves a chunk's state on this node. Safe default until it has run.
+const SEED_CODE = false, SEED_SUBSCRIBE = true;
+const ftSeedFile = join(DATA, "ft-seed.json");
+let seeding = false;
+
+/** Fetch one FreeTunes chunk contract by instance id (no code hash needed); gives its state size in bytes. */
+async function seedChunk(api, id) {
+  if (api.closed) throw new Error("Freenet WebSocket closed");
+  const r = await withTimeout(api.get(new GetRequest(ContractKey.fromInstanceId(id), SEED_CODE, SEED_SUBSCRIBE)));
+  return r.state.length;
+}
+
+/** Fetch the audio and cover of live FreeTunes releases (a few per pass), unless a copyright report is open on them.
+ *  Runs beside the receipts loop (a chunk can take 45 s), never in its way. */
+async function ftSeedPass(api) {
+  if (seeding) return;
+  seeding = true;
+  try {
+    const releases = liveReleases(JSON.parse((await getFt(api, FT_DIRECTORY)).text));
+    const reported = copyrightTargets((await getFt(api, FT_REPORTS)).text); // a failed read throws: nothing is seeded this pass
+    const saved = existsSync(ftSeedFile) ? await readFile(ftSeedFile, "utf8").then(JSON.parse, () => ({})) : {};
+    const r = await seedPass({
+      releases, reported, saved, limits: { perPass: FT_SEED_PER_PASS, maxBytes: FT_SEED_MAX_MB * 1024 * 1024 },
+      getState: async (instance) => (await getFt(api, instance)).text, getChunk: (id) => seedChunk(api, id),
+    });
+    if (!api.closed) await writeJsonAtomic(ftSeedFile, r.saved);
+    const held = Object.values(r.saved.chunks).reduce((s, b) => s + b, 0);
+    log(`[ft-seed] ${releases.length} releases, ${r.fetched} chunks fetched (${(r.bytes / 1048576).toFixed(1)} MB), ${r.saved.done.length} releases done, ${(held / 1048576).toFixed(0)}/${FT_SEED_MAX_MB} MB${r.stopped ? ", ceiling reached" : ""}`);
+  } finally {
+    seeding = false;
+  }
+}
+
 /** Look every track of the releases FreeTunes lists up on MusicBrainz; file a "copyright" report in FreeTunes' reports
  *  contract for each one that exists there. A track is looked at once per release version (an edit is looked at again). */
 async function ftPass(api, antSk) {
@@ -700,7 +739,8 @@ const modPk = modSk ? bytesToHex(await ed.getPublicKeyAsync(modSk)) : "";
 if (modSk) log("The Gardener (AI helper) on, model", MOD_MODEL, "- reports/mods as", modPk);
 const antSk = FT_CHECK ? await loadKey("ante.key") : null; // its own ante identity: FreeTunes counts one report per identity
 if (antSk) log("FreeTunes check on, reports as ante identity", bytesToHex(await ed.getPublicKeyAsync(antSk)));
-let modNext = 0, ghNext = 0, ftNext = 0;
+if (FT_SEED) log(`FreeTunes seeding on, up to ${FT_SEED_MAX_MB} MB`);
+let modNext = 0, ghNext = 0, ftNext = 0, seedNext = 0;
 for (;;) {
   try {
     const api = await connect();
@@ -723,6 +763,10 @@ for (;;) {
       if (antSk && Date.now() >= ftNext) {
         ftNext = Date.now() + FT_POLL_MS;
         await ftPass(api, antSk).catch((e) => log("[ft] pass failed:", e.message || e)); // never in the way of receipts
+      }
+      if (FT_SEED && Date.now() >= seedNext && !seeding) {
+        seedNext = Date.now() + FT_SEED_POLL_MS;
+        void ftSeedPass(api).catch((e) => log("[ft-seed] pass failed:", e.message || e)); // in the background: a chunk can take 45 s
       }
       await new Promise((r) => setTimeout(r, POLL_MS));
     }

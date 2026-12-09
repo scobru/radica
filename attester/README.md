@@ -125,6 +125,28 @@ Settings (environment): `FT_CHECK` (on when set), `FT_POLL_MS` (default 30 minut
 Needs the FreeTunes reports contract to exist already (the first FreeTunes visitor creates it). Each track's artist and
 title go to MusicBrainz (see TERMS.md, section 6).
 
+## FreeTunes seeding
+
+Optional, off by default. With `FT_SEED=1` the node also fetches the chunk contracts of every live FreeTunes release (the
+MP3 slices and the cover), so it holds a backup copy of the songs. It runs in the background, on its own poll, and never
+holds up receipts. A release is seeded once per version (`instance@ts`); a chunk that cannot be reached is retried on a later
+pass. Progress is kept in `data/ft-seed.json`. It needs no ante key, so it works without `FT_CHECK`.
+
+Settings (environment): `FT_SEED` (on when set), `FT_SEED_POLL_MS` (default 60 minutes), `FT_SEED_MAX_MB` (default 2048),
+`FT_SEED_PER_PASS` (releases per pass, default 3).
+
+What it is not:
+- **No availability guarantee.** It only puts the data on this node. Nobody is promised the songs stay reachable.
+- **The ceiling counts bot-fetched bytes**, not the node's disk (which also holds feeds and more). The node's own hosting
+  cap (`--max-hosting-storage`) must be at least `FT_SEED_MAX_MB`, or the node sheds the copies anyway.
+- **Copyright reports are skipped.** A release with a `copyright` report in FreeTunes' `reports` contract (including the
+  bot's own `[AI]` ones from `FT_CHECK`) is not seeded, and neither are removed or blocked releases. A report the moderator
+  dismissed may stay in that contract, so such a release stays skipped.
+- **Covers are not NSFW-scanned.** The bot shows nothing, but it does store the cover images it fetches.
+- **The subscribed GET is an unverified default.** Whether a plain GET keeps the state on the node is not known; the bot
+  GETs with subscribe on, which should keep it. Run `scripts/ft-seed-probe.js` on a real node to settle it (header of the
+  script has the steps) before relying on it.
+
 ## Handle attestation
 
 On every `POLL_MS` tick, the same `attester.key` identity also acts as an observation-order oracle on the shared `handles` log (`shared/handles.js`):

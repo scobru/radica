@@ -354,7 +354,7 @@ In a terminal it runs full screen: conversations on the left (↑ ↓, Enter, De
 - **Decentralized Identity Provider**: [Viso (scobru/viso)](https://github.com/scobru/viso) (Freenet persona delegation, `DelegationProofV1` persona handoff, anonymous RFC 9474 Blind-RSA `poh:github` Proof-of-Personhood badges & cryptographic sign-in)
 - **Freenet dApp Architecture**: [Freenet River](https://github.com/freenet/river) (WASM state contract patterns & P2P sync reference)
 - **Freenet Companion Ecosystem**:
-  - [FreeTunes](https://github.com/scobru/freetunes) (Decentralized music player & releases)
+  - [FreeTunes](https://github.com/scobru/freetunes) (Decentralized music player & releases; the attester can optionally seed live releases with `FT_SEED=1`, a backup copy on its node, off by default, no availability guarantee: see `attester/README.md`)
   - [FreePolls](https://github.com/scobru/freepolls) (Anonymous polls in posts & chat)
   - [FreeNames](https://github.com/scobru/freenames) (Decentralized names and resolver)
   - [Orto](https://github.com/scobru/orto) (Encrypted organizer & blog vault)

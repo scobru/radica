@@ -85,6 +85,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-079` | Secret Chats break when one persona uses two devices | 🟢 DONE (2026-12-08) | High | [`tasks/079-secret-chat-device-key.md`](tasks/079-secret-chat-device-key.md) |
 | `TASK-080` | Every page in the URL hash, synced to the Freenet shell | 🟢 DONE (2026-12-09) | High | [`tasks/080-page-hash-sync.md`](tasks/080-page-hash-sync.md) |
 | `TASK-082` | Timed comments on the real waveform (avatars + tooltip), Radica-only log | 🟢 DONE (2026-12-09) | Medium | [`tasks/082-wave-timed-comments.md`](tasks/082-wave-timed-comments.md) |
+| `TASK-081` | The attester seeds FreeTunes releases (backup copy on its node) | 🟡 IN_PROGRESS | Medium | [`tasks/081-ft-seeding.md`](tasks/081-ft-seeding.md) |
 | `TASK-078` | Community links on the landing page | 🟢 DONE (2026-12-08) | Low | [`tasks/078-landing-community-links.md`](tasks/078-landing-community-links.md) |
 | `TASK-077` | DM and Secret Chat sends freeze the page for seconds | 🟢 DONE (2026-12-08) | High | [`tasks/077-dm-send-pow-freeze.md`](tasks/077-dm-send-pow-freeze.md) |
 | `TASK-076` | Resizable chat sidebar on desktop | 🟢 DONE (2026-12-08) | Medium | [`tasks/076-chat-sidebar-resize.md`](tasks/076-chat-sidebar-resize.md) |
