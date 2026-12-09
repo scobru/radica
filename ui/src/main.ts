@@ -163,6 +163,7 @@ import type {
 import { initSupporterPanel } from "./supporterPanel.ts";
 import { initGreenhouse, openGreenhouse } from "./greenhousePage.ts";
 import { parseGreenhouseHash } from "./greenhouse.ts";
+import { isWaitingLink, pageNameOfHash, routeOfHash, shellHash, withRoute, type PageName, type Route } from "./pageHash.ts";
 import { foldSupporters, getStoredReceipt } from "./supporter.ts";
 import { verifiedGhostkeys } from "./ghostkey.ts";
 import { anteTierOf, parseStoredPoh, serializeStoredPoh, verifiedPohBadgesByAuthor, verifyVisoDelegation, verifyVisoPoh } from "./viso.ts";
@@ -6317,6 +6318,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   });
 
   userProfileModal.style.display = "flex";
+  syncPageHash(); // from one profile to another the style does not change: the observer may not see it
   uviewFollowBtn.style.display = uviewTalkBtn.style.display = uviewHideBtn.style.display = isSelf ? "none" : "";
   uviewBlockBtn.style.display = uviewTrustBtn.style.display = isSelf ? "none" : "";
   // only the maintainer names global moderators
@@ -6817,6 +6819,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   void loadProfileActivity(); // tabs show their counts once this node has looked
 
   userProfileModal.style.display = "flex";
+  syncPageHash();
 }
 
 uviewCloseBtn.addEventListener("click", () => {
@@ -7024,6 +7027,17 @@ uviewPostsGallery.addEventListener("keydown", (e) => {
 // ---- P2P Chat (Messenger glue): see chatGlue.ts ----
 
 window.addEventListener("message", (e) => {
+  // Freenet's shell forwards its hash (Back/Forward, a hand-edited address): see applyShellHash
+  if (
+    e.source === window.parent &&
+    window.parent !== window &&
+    e.data?.__freenet_shell__ === true &&
+    e.data.type === "hash" &&
+    typeof e.data.hash === "string"
+  ) {
+    applyShellHash(e.data.hash);
+    return;
+  }
   if (e.data && e.data.type === "radica_set_app_mode" && e.data.mode === "messenger") {
     document.documentElement.setAttribute("data-app-mode", "messenger");
     document.title = "Radica Messenger";
@@ -7060,6 +7074,7 @@ initChatGlue({
 
 // The rail's places are pages of the main column, one at a time: opening one closes the others, and with none open the
 // feed (or the profile page) shows again.
+const treeModal = document.getElementById("tree-modal") as HTMLElement;
 const railPages: [HTMLElement, string][] = [
   [chatModal, "open-chat-btn"],
   [mailModal, "open-mail-btn"],
@@ -7072,7 +7087,7 @@ const railPages: [HTMLElement, string][] = [
   [greenhouseModal, "greenhouse-open-btn"],
   [appsModal, "open-apps-btn"],
   [mediaModal, "open-media-btn"],
-  [document.getElementById("tree-modal") as HTMLElement, "open-tree-btn"],
+  [treeModal, "open-tree-btn"],
   [communitiesModal, "open-communities-btn"],
   [articlesModal, "open-articles-btn"],
   [musicModal, "open-music-btn"],
@@ -7084,6 +7099,112 @@ const isOpen = (el: HTMLElement) => el.style.display !== "none" && el.style.disp
 // Radica Messenger: the chat is the base layer under every other page, never closed by one and never closing one
 // (a background showChat() — sync, notification, resume — used to close Identity or Settings while they were read)
 const isBaseLayer = (el: HTMLElement) => isMessengerApp && el === chatModal;
+
+// ---- Page route in the URL hash (TASK-080): see pageHash.ts ----
+// The page each rail page stands for in `#page=<name>` (someone's profile is `#user=<pubkey>`, the feed has no route key).
+const railPageNames = new Map<HTMLElement, PageName>([
+  [chatModal, "chat"],
+  [mailModal, "mail"],
+  [notifsModal, "notifs"],
+  [identityModal, "identity"],
+  [settingsModal, "settings"],
+  [updatesModal, "updates"],
+  [supportPage, "support"],
+  [guideModal, "guide"],
+  [greenhouseModal, "greenhouse"],
+  [appsModal, "apps"],
+  [mediaModal, "media"],
+  [treeModal, "tree"],
+  [communitiesModal, "communities"],
+  [articlesModal, "articles"],
+  [musicModal, "music"],
+  [welcomeModal, "welcome"],
+  [blocklistsModal, "blocklists"],
+]);
+// false until boot has routed the link it opened with: a boot-time page change must not rewrite a waiting link
+let routedBoot = false;
+// the last hash the Freenet shell holds (sent by us or forwarded by it): Back can make the iframe hash right while the
+// shell's is stale, so the shell is told whenever its copy differs, not only when the iframe hash changes
+let lastShellHash = window.location.hash || "#";
+
+/** What is on screen, as a route: the first open page over the base layer, else the Messenger chat, else the feed. */
+function visibleRoute(): Route {
+  for (const [el] of railPages) {
+    if (!isOpen(el) || isBaseLayer(el)) continue;
+    if (el === userProfileModal) {
+      const pk = (uviewKey.textContent || "").trim().toLowerCase();
+      return pk ? `user:${pk}` : "feed";
+    }
+    const name = railPageNames.get(el);
+    if (name) return `page:${name}`;
+  }
+  return isOpen(chatModal) ? "page:chat" : "feed";
+}
+
+/** Write the visible page into the iframe hash (no history entry) and tell the shell, so its address bar names it too. */
+function syncPageHash() {
+  if (!routedBoot) return;
+  const cur = window.location.hash;
+  const next = withRoute(cur, visibleRoute());
+  if ((next || "#") !== (cur || "#")) {
+    try {
+      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + next);
+    } catch {} // opaque origins may refuse it
+  }
+  const forShell = shellHash(next).slice(0, 8192);
+  if (forShell === lastShellHash) return;
+  lastShellHash = forShell;
+  toShell({ type: "hash", hash: forShell });
+}
+
+/** Open the page a `#page=<name>` hash names, through its rail button (identity checks, lazy chunks, Messenger rules).
+ *  False when the hash names no page; `welcome` is written, never opened from a link (first run only). */
+function openPageFromHash(hash: string): boolean {
+  const name = pageNameOfHash(hash);
+  if (!name || name === "welcome") return false;
+  const entry = railPages.find(([el]) => railPageNames.get(el) === name);
+  if (!entry) return false;
+  const [page, btnId] = entry;
+  if (!isOpen(page)) {
+    document.getElementById(btnId)?.click();
+    // A refused page (or a lazy chunk that fails) leaves the hash on what is visible, not on a stale `page=`;
+    // a lazy page that does open rewrites `page=<name>` through its observer.
+    syncPageHash();
+  }
+  return true;
+}
+
+/** The shell's hash, forwarded on its hashchange / popstate: write it into the iframe and show what it names.
+ *  `replaceState`, never `location.hash =`: that would push an entry and fire popstate, and Back would close a page. */
+function applyShellHash(raw: string) {
+  const hash = raw.slice(0, 8192);
+  if (!hash.startsWith("#")) return; // the shell only sends fragments
+  lastShellHash = hash;
+  if (hash === window.location.hash) return;
+  try {
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + hash);
+  } catch {}
+  if (!routedBoot) return; // boot routes the link it captured
+  void checkUrlInviteHash(); // a pasted invite link works like it does on hashchange
+  const route = routeOfHash(hash);
+  if (route === visibleRoute()) return; // already shown: no loop
+  if (route === "feed" && !new URLSearchParams(hash.slice(1)).get("post")) closeRailPages(); // Messenger keeps its base layer
+  else routeHash(hash);
+}
+
+/** Show what a hash names: a page, else a post / profile / article / Greenhouse / board link. */
+function routeHash(hash: string) {
+  if (!openPageFromHash(hash)) void checkUrlPostHash(hash);
+}
+
+/** Boot: open the link Radica was opened with (captured before the node connected), then keep the hash in sync. */
+function routeBootLink(link: string) {
+  if (link) routeHash(link);
+  routedBoot = true;
+  // Page links are synced too: their click ran while `routedBoot` was false, so a refused page would keep a stale
+  // `page=`. A post / profile / article / Greenhouse / board link may still wait for the network: left as is.
+  if (!isWaitingLink(link)) syncPageHash();
+}
 function closeRailPages(except?: HTMLElement) {
   stopActiveVideos({ keepHost: except ?? null });
   if (
@@ -7167,6 +7288,7 @@ for (const [page, btnId] of railPages) {
       if (chatModal.dataset.messengerReady) chatModal.style.display = "flex";
       else openChatBtn.click();
       syncBackBridge();
+      syncPageHash();
       return;
     }
     const chatOpen = isOpen(chatModal);
@@ -7182,6 +7304,7 @@ for (const [page, btnId] of railPages) {
     const moreIds = Array.from(document.querySelectorAll(moreSelector), (b) => b.id);
     railMoreBtn?.classList.toggle("active", railPages.some(([el, id]) => moreIds.includes(id) && isOpen(el)));
     syncBackBridge();
+    syncPageHash();
   }).observe(page, { attributes: true, attributeFilter: ["style"] });
 }
 
@@ -7394,7 +7517,14 @@ async function checkUrlPostHash(fromHash = window.location.hash) {
     }
   }
 }
-window.addEventListener("hashchange", () => void checkUrlPostHash());
+// History traversal (Back/Forward) between entries whose hashes differ fires popstate, then hashchange: stepBackInRadica
+// owns that step, so the old entry's link must not reopen (e.g. a `user=` profile while Back is closing it).
+let lastPopstateAt = -Infinity;
+window.addEventListener("popstate", () => (lastPopstateAt = performance.now()));
+window.addEventListener("hashchange", () => {
+  if (performance.now() - lastPopstateAt < 300) return;
+  void checkUrlPostHash();
+});
 
 /** Show a post in the feed: its author's posts (mine by default), no filter, the page that holds it, scrolled to and flashed. */
 async function showMyPost(postId: string, author = currentIdentity?.pubkey, fresh = false) {
@@ -8579,6 +8709,9 @@ async function init() {
       // Standalone Messenger is private E2EE chat only: require sign-in first
       hideBoot();
       openIdentityModal();
+      // Sign-in first: the boot link is not applied (nothing past the sign-in works without a key), but the hash
+      // follows the pages from now on (`page=identity`, then whatever the rail opens).
+      routeBootLink("");
       return;
     }
 
@@ -8651,7 +8784,7 @@ async function init() {
       freenetStatusLabel.textContent = "Local-First Storage";
       freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
     }
-    if (postLink) void checkUrlPostHash(postLink);
+    routeBootLink(postLink);
 
     bootStep("Loading posts…");
     await reloadPosts();
@@ -8884,14 +9017,14 @@ async function init() {
     freenetStatusLabel.textContent = "Local-First Storage";
     freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
   }
-  if (postLink) void checkUrlPostHash(postLink);
-
   if (isMessengerApp) {
     setChatFullscreen(true);
     if (!isOpen(chatModal)) openChatBtn.click();
+    routeBootLink(postLink); // after the chat is open: a page link lands over the base layer, not under it
     hideBoot();
     return;
   }
+  routeBootLink(postLink);
 
   // Load Timeline (Explore by default so all posts on network are immediately visible)
   bootStep("Loading posts…");
