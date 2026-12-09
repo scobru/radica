@@ -37,6 +37,14 @@ test("freetunes: a release state is checked before use", () => {
   assert.equal(parseRelease(new TextEncoder().encode("not json")), null);
 });
 
+test("freetunes: a track keeps well-formed peaks and drops hostile ones", () => {
+  const peaks = "ABCDEFGH_-09";
+  const tr = (t: object) => parseRelease(state({ title: "x", artist: "y", tracks: [{ title: "t", chunks: [{ a: CH, ms: 1 }], ...t }] }))!.tracks[0];
+  assert.equal(tr({ peaks }).peaks, peaks);
+  for (const bad of ["short", "A".repeat(401), 'AAAAAAAA"><svg', 12345678, ["AAAAAAAA"], null]) assert.equal("peaks" in tr({ peaks: bad }), false, String(bad));
+  assert.equal("peaks" in tr({}), false); // older releases have none: the pseudo bars stay
+});
+
 test("freetunes: directory contract parsing, artist filtering, and profile input", () => {
   const pk = "464b576da4cc5bcf31febd41a863ac251d04024c19f1786b24ca6620a0cce53b";
   const params = pk + "11".repeat(16) + "2f";

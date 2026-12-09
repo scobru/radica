@@ -8116,6 +8116,15 @@ function loadMusicPage() {
         },
         reportRelease: (owner, id, title) => reportContentTarget(owner, id, { label: title }),
         hideAuthor: (pk) => hideAuthorWithToast(pk),
+        requireIdentity: (action) => requireIdentity(action),
+        getAuthorName: (pk) => getAuthorDisplayName(pk),
+        getAuthorAvatar: (pk) => getAuthorAvatarUrl(pk),
+        getAiHeld: () => freenet.aiHeldTargets(),
+        trackComments: (id, params) => freenet.trackComments(id, params),
+        refreshTrackComments: (id, params) => freenet.refreshTrackComments(id, params),
+        postTrackComment: (id, params, track, at, text) => freenet.postTrackComment(id, params, track, at, text),
+        removeTrackComment: (id, params, target) => freenet.removeTrackComment(id, params, target),
+        reportComment: (author, id, label) => reportContentTarget(author, id, { label }),
         showToast: (msg, isError) => showToast(msg, isError ? "error" : "info"),
         closeModal: () => {
           musicModal.style.display = "none";
