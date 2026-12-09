@@ -36,3 +36,9 @@ test("legacy: which generations each contract is looked up under", () => {
 test("legacy: migration notices were born under log v3, so nothing older is probed", () => {
   assert.deepEqual(legacyFor("log:notices/x"), []);
 });
+
+test("legacy: timed-comment logs are new names, so no old generation is probed", () => {
+  assert.deepEqual(legacyFor("log:ftcomments/x/y"), []);
+  assert.deepEqual(legacyFor("log:dm/a:b"), LEGACY.log); // others unchanged
+  assert.deepEqual(legacyFor("feed:a"), LEGACY.feed);
+});

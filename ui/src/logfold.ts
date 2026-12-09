@@ -904,3 +904,57 @@ export function foldDelegationProofs(entries: LogEntry[]): { author: string; pro
     return { author: e.author, proof: isDelegationProofShape(p) ? p : null };
   });
 }
+
+// Timed comments on a FreeTunes release (TASK-082): a Radica-own log per release, `ftcomments/<release id>/<owner hex>`.
+// The last segment being a 64-hex key makes the log contract treat it as the release owner's: no proof of work for
+// them, never evicted, and when full others' oldest entries make room.
+export const TRACK_COMMENT_MAX_AT = 21_600_000; // 6 h, ms
+const TRACK_COMMENT_MAX_PER_AUTHOR = 30;
+const TRACK_COMMENT_MAX_PER_TRACK = 500;
+
+/** The comments log of a release, from its instance id and `params` (the owner is the first 64 hex of `params`); null if either is malformed. */
+export function trackCommentsLog(releaseId: string, params: string): string | null {
+  const owner = typeof params === "string" ? params.slice(0, 64).toLowerCase() : "";
+  if (!/^[1-9A-HJ-NP-Za-km-z]{20,60}$/.test(releaseId) || !/^[0-9a-f]{64}$/.test(owner)) return null;
+  return `ftcomments/${releaseId}/${owner}`;
+}
+
+export type TrackComment = { key: string; author: string; id: string; track: string; at?: number; text: string; ts: number };
+
+const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/;
+const byTsKey = (a: TrackComment, b: TrackComment) => a.ts - b.ts || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+/** The live comments of each track (`ft_comment` entries; key = first chunk address), oldest first by `ts` then `key`.
+ *  A comment with no valid integer `at` (0..6 h) is kept, untimed. `ft_comment_remove` (`target` = `<author>:<id>`) works
+ *  only from the target's author or the release `owner`. At most 30 live comments per author and 500 per track (the
+ *  newest stay). Pure and independent of the order of `entries`. */
+export function foldTrackComments(entries: LogEntry[], owner: string): Map<string, TrackComment[]> {
+  const own = norm(owner);
+  const removed = new Set<string>();
+  const found: TrackComment[] = [];
+  for (const { e, b } of bodies(entries)) {
+    if (b?.type === "ft_comment_remove" && typeof b.target === "string") {
+      const author = b.target.split(":")[0];
+      if (norm(e.author) === norm(author) || (own && norm(e.author) === own)) removed.add(b.target);
+    } else if (b?.type === "ft_comment" && typeof b.track === "string" && b.track.length >= 1 && b.track.length <= 100 && typeof b.text === "string" && typeof e.ts === "number" && Number.isFinite(e.ts)) {
+      const text = b.text.trim();
+      if (!text || text.length > 500 || CONTROL.test(text)) continue;
+      const c: TrackComment = { key: `${e.author}:${e.id}`, author: e.author, id: e.id, track: b.track, text, ts: e.ts };
+      if (Number.isInteger(b.at) && b.at >= 0 && b.at <= TRACK_COMMENT_MAX_AT) c.at = b.at;
+      found.push(c);
+    }
+  }
+  const newestFirst = (a: TrackComment, b: TrackComment) => b.ts - a.ts || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const perAuthor = new Map<string, number>();
+  const out = new Map<string, TrackComment[]>();
+  for (const c of found.filter((x) => !removed.has(x.key)).sort(newestFirst)) {
+    const list = out.get(c.track) ?? [];
+    const n = perAuthor.get(`${c.track}|${c.author}`) ?? 0;
+    if (n >= TRACK_COMMENT_MAX_PER_AUTHOR || list.length >= TRACK_COMMENT_MAX_PER_TRACK) continue;
+    perAuthor.set(`${c.track}|${c.author}`, n + 1);
+    list.push(c);
+    out.set(c.track, list);
+  }
+  for (const list of out.values()) list.sort(byTsKey);
+  return out;
+}

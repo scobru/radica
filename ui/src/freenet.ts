@@ -95,6 +95,7 @@ import {
   type FtArtistData,
   type FtReleaseItem,
 } from "./freetunes.ts";
+import { foldTrackComments, trackCommentsLog, TRACK_COMMENT_MAX_AT, type TrackComment } from "./logfold.ts";
 import { namesOf, registryKey, resolveName, sitesOf, zoneKey } from "./freenames.ts";
 import type { ContractKey } from "@freenetorg/freenet-stdlib";
 import { MEDIA_PREFIX, dataUrlBytes, keepMedia, mediaHashOf, mediaUris } from "./media.ts";
@@ -1714,6 +1715,37 @@ export class FreenetClient {
   /** RSVP to an event post: one signed `event_rsvp` entry per (attendee, post) in the host's reactions log, newest wins. */
   public async setRsvp(identity: UserIdentity, host: string, postId: string, status: RsvpStatus): Promise<void> {
     await this.logAppend(`reactions/${host}`, { type: "event_rsvp", postId, status, ts: Date.now() });
+    this.notifyListeners();
+  }
+
+  /** Timed comments of a release, per track (key: first chunk address), as last fetched; empty when the log is unknown or never written (TASK-082). */
+  public trackComments(releaseId: string, params: string): Map<string, TrackComment[]> {
+    const name = trackCommentsLog(releaseId, params);
+    return name ? this.logs.memo(name, `ftc:${name}`, (e) => foldTrackComments(e, params.slice(0, 64))) : new Map();
+  }
+
+  /** Fetch a release's comments log (not urgent). A log nobody wrote yet times out: that is "no comments", never an error. */
+  public async refreshTrackComments(releaseId: string, params: string): Promise<void> {
+    const name = trackCommentsLog(releaseId, params);
+    if (name) await this.refreshLog(name).catch(() => {});
+  }
+
+  /** Post a comment on `track` (its first chunk address), at `at` ms into it when it is a valid position, else untimed. The first post creates the log. */
+  public async postTrackComment(releaseId: string, params: string, track: string, at: number | null | undefined, text: string): Promise<void> {
+    const name = trackCommentsLog(releaseId, params);
+    const clean = text.trim();
+    if (!name) throw new Error("Not a release");
+    if (!track || track.length > 100 || !clean || clean.length > 500) throw new Error("Comment must be 1 to 500 characters");
+    const timed = Number.isInteger(at) && at! >= 0 && at! <= TRACK_COMMENT_MAX_AT;
+    await this.logAppend(name, { type: "ft_comment", track, ...(timed ? { at } : {}), text: clean }, { flush: true });
+    this.notifyListeners();
+  }
+
+  /** Remove a comment (`target` = `<author>:<id>`): honoured when I wrote it or I am the release owner. */
+  public async removeTrackComment(releaseId: string, params: string, target: string): Promise<void> {
+    const name = trackCommentsLog(releaseId, params);
+    if (!name) throw new Error("Not a release");
+    await this.logAppend(name, { type: "ft_comment_remove", target }, { flush: true });
     this.notifyListeners();
   }
 

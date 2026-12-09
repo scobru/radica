@@ -5,6 +5,7 @@ import { hexToBytes, bytesToHex } from "./crypto.ts";
 import { fromBase58 } from "./whoiam.ts";
 import { defaultNodeOrigin } from "./orto.ts";
 import type { Post } from "./types.ts";
+import { isPeaks } from "./waveform.ts";
 
 export const FREETUNES_SITE = "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev";
 export const FREETUNES_KEY = FREETUNES_SITE;
@@ -27,7 +28,7 @@ const ARTIST_HASH_RE = /#\/a\/([0-9a-f]{64}|[1-9A-HJ-NP-Za-km-z]{35,60})/i;
 const ID_RE = new RegExp(`^${ID}$`);
 const HEX64_RE = /^[0-9a-f]{64}$/i;
 
-export interface FtTrack { title: string; chunks: string[]; ms: number }
+export interface FtTrack { title: string; chunks: string[]; ms: number; peaks?: string }
 export interface FtRelease {
   title: string;
   artist: string;
@@ -229,10 +230,10 @@ export function parseRelease(state: Uint8Array): FtRelease | null {
   try {
     const meta = JSON.parse(JSON.parse(new TextDecoder().decode(state)).meta_json);
     if (meta.deleted || !Array.isArray(meta.tracks)) return null;
-    const tracks = meta.tracks.flatMap((t: { title?: unknown; chunks?: { a?: unknown; ms?: unknown }[] }) => {
+    const tracks = meta.tracks.flatMap((t: { title?: unknown; peaks?: unknown; chunks?: { a?: unknown; ms?: unknown }[] }) => {
       const chunks = Array.isArray(t?.chunks) ? t.chunks : [];
       if (!chunks.length || !chunks.every((c) => typeof c?.a === "string" && ID_RE.test(c.a))) return [];
-      return [{ title: str(t.title) || "Untitled", chunks: chunks.map((c) => c.a as string), ms: chunks.reduce((s, c) => s + (Number(c.ms) || 0), 0) }];
+      return [{ title: str(t.title) || "Untitled", chunks: chunks.map((c) => c.a as string), ms: chunks.reduce((s, c) => s + (Number(c.ms) || 0), 0), ...(isPeaks(t.peaks) ? { peaks: t.peaks } : {}) }];
     });
     const cover = str(meta.cover?.addr);
     const artistAvatar = str(meta.artist_avatar);

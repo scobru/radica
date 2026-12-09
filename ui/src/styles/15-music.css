@@ -97,9 +97,11 @@
 }
 
 .music-track-row {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--bg);
@@ -298,3 +300,226 @@ body.has-global-audio-player {
   accent-color: var(--primary);
 }
 
+
+/* ---- Real waveform, timed comments (TASK-082) ---- */
+.music-track-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.music-wave-wrap {
+  position: relative;
+}
+
+.music-wave {
+  position: relative;
+  height: 40px;
+  cursor: pointer;
+  touch-action: pan-y;
+  border-radius: 4px;
+}
+
+.music-wave:focus-visible,
+.music-cmt-av:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.music-wave svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.music-wave .all {
+  fill: var(--text-muted);
+  opacity: 0.45;
+}
+
+.music-wave .done-clip {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 calc(100% - var(--p, 0%)) 0 0);
+  pointer-events: none;
+}
+
+.music-wave .done {
+  fill: var(--primary);
+}
+
+/* Fixed height: comments that arrive late never move the rows below. */
+.music-cmt-lane {
+  position: relative;
+  height: 26px;
+}
+
+.music-cmt-cluster {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+}
+
+.music-cmt-av {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.music-cmt-av img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.music-cmt-count {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.62rem;
+  line-height: 14px;
+  text-align: center;
+}
+
+.music-cmt-pop {
+  position: absolute;
+  top: 100%;
+  z-index: 20;
+  width: min(300px, 92vw);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg, var(--bg));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+  font-size: 0.82rem;
+}
+
+.music-cmt-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 0;
+}
+
+.music-cmt-item + .music-cmt-item {
+  border-top: 1px solid var(--border);
+}
+
+.music-cmt-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.music-cmt-head img {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.music-cmt-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-cmt-at {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.music-cmt-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.music-cmt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.music-cmt-actions button {
+  padding: 1px 8px;
+  font-size: 0.72rem;
+}
+
+.music-cmt-toggle {
+  min-width: 44px;
+}
+
+.music-cmt-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+
+.music-cmt-panel[hidden],
+.music-cmt-composer[hidden] {
+  display: none;
+}
+
+.music-cmt-empty {
+  padding: 8px 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+/* Composer only where there is a play position to comment at. */
+.music-cmt-composer {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.music-track-row.is-active .music-cmt-composer {
+  display: flex;
+}
+
+.music-cmt-composer .music-cmt-time {
+  width: 5.2em;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.music-cmt-composer .music-cmt-input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .music-wave {
+    height: 34px;
+  }
+  .music-cmt-composer {
+    flex-wrap: wrap;
+  }
+  .music-cmt-composer .music-cmt-input {
+    flex: 1 1 100%;
+    order: 3;
+  }
+}
