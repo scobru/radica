@@ -82,12 +82,12 @@ current play position. Comments are Radica's own (a Radica log); FreeTunes is no
 **Timed comment**, **Track comments log**, **Wave lane** (written at the very end).
 
 ## Tasks
-- [ ] [core] core-1: `ui/src/waveform.ts` (new, pure): `isPeaks`, `wavePath`, `pseudoPeaks(seed)` (from `trackWaveformBars`), `fractionAt`.
-- [ ] [core] core-2: `ui/src/freetunes.ts` `parseRelease` / `FtTrack`: keep `peaks` when `isPeaks`. (after: core-1)
-- [ ] [core] core-3: `ui/src/waveComments.ts` (new, pure): `formatAt`, `parseAt`, `clampAt`, `layoutAvatars` clustering.
-- [ ] [core] core-4: `ui/src/logfold.ts`: `trackCommentsLog(releaseId, params)` and `foldTrackComments(entries, owner)` as in the Plan (validation, removal by author or owner, per-author and per-track caps, deterministic order).
-- [ ] [core] core-5: `ui/src/freenet.ts`: `trackComments`, `refreshTrackComments`, `postTrackComment`, `removeTrackComment` (`logs.memo`, `logAppend` with `flush: true`). (after: core-4)
-- [ ] [core] core-6: `ui/src/legacy.ts`: `legacyFor` returns `[]` for `log:ftcomments/`.
+- [~] radica-builder [core] core-1: `ui/src/waveform.ts` (new, pure): `isPeaks`, `wavePath`, `pseudoPeaks(seed)` (from `trackWaveformBars`), `fractionAt`.
+- [~] radica-builder [core] core-2: `ui/src/freetunes.ts` `parseRelease` / `FtTrack`: keep `peaks` when `isPeaks`. (after: core-1)
+- [~] radica-builder [core] core-3: `ui/src/waveComments.ts` (new, pure): `formatAt`, `parseAt`, `clampAt`, `layoutAvatars` clustering.
+- [~] radica-builder [core] core-4: `ui/src/logfold.ts`: `trackCommentsLog(releaseId, params)` and `foldTrackComments(entries, owner)` as in the Plan (validation, removal by author or owner, per-author and per-track caps, deterministic order).
+- [~] radica-builder [core] core-5: `ui/src/freenet.ts`: `trackComments`, `refreshTrackComments`, `postTrackComment`, `removeTrackComment` (`logs.memo`, `logAppend` with `flush: true`). (after: core-4)
+- [~] radica-builder [core] core-6: `ui/src/legacy.ts`: `legacyFor` returns `[]` for `log:ftcomments/`.
 - [ ] [ui] ui-1: `ui/src/styles/15-music.css`: `.music-wave` (svg `all`/`done`), `.music-cmt-lane` (fixed height), avatar, cluster badge, `.music-cmt-pop`, composer, list rows; keep `.music-waveform` for the fallback until removed.
 - [ ] [ui] ui-2: `ui/src/musicPage.ts`: wave + lane + `💬` toggle + composer per track row; seek on the active wave (pointer drag, arrow keys, `role="slider"`); `done` clip on `timeupdate`; lazy comment load; popover (hover, focus, tap, `Esc`, outside click); Report / Hide Author / Remove; masked text; post flow with identity check and `analyzeTextContent`; `MusicPageDeps` additions. (after: core-1, core-2, core-3, core-4, core-5, ui-1)
 - [ ] [ui] ui-3: `ui/src/main.ts` `loadMusicPage` deps (identity, name, avatar, AI holds, comments API, `reportComment`). (after: core-5, ui-2's `MusicPageDeps`)
