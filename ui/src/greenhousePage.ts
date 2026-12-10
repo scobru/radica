@@ -311,7 +311,7 @@ export async function renderGreenhouse(): Promise<void> {
     gate.style.display = canVote ? "none" : "";
     if (!canVote) {
       const progress = linfaInfo.myStage ? ` (your plant: <b>${escapeHtml(linfaInfo.myStage)}</b>, ${Math.floor(linfaInfo.myTotal ?? 0)} / 12 Linfa)` : "";
-      gate.innerHTML = `Anyone can read. To plant and vote, grow your <b>🌱 Linfa</b> to <b>Sapling</b> (12+ pts with replies or likes from your network)${progress}, or verify via <b>Identity → Support Radica</b> (Supporter badge, Freenet GhostKey, or Viso Human Proof).`;
+      gate.innerHTML = `Anyone can read. To plant and vote, grow your <b>🌱 Linfa</b> to <b>Sapling</b> (12+ pts with replies or likes from your network)${progress}, or verify via <b>Identity → Extra → Support Radica</b> (Supporter badge, Freenet GhostKey, or Viso Human Proof).`;
     }
   }
   const seeds = foldGreenhouse(entries, tierOf, me, RADICA_MAINTAINER, (a) => linfaInfo.weights.get(a) ?? 0, AI_REPORTERS, (author, target) => isHidden(author) || isReported(target));

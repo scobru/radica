@@ -1226,6 +1226,109 @@ body.chat-fullscreen .rail {
   color: var(--text-main);
 }
 
+/* Identity tabs (TASK-089): mirrors .gh-tabs / .gh-tab */
+.identity-tabs {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card-bg);
+}
+.identity-tabs::-webkit-scrollbar {
+  display: none;
+}
+.identity-tabs[hidden] {
+  display: none;
+}
+.identity-tab {
+  flex: none;
+  position: relative;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px 6px 0 0;
+}
+.identity-tab[hidden] {
+  display: none;
+}
+.identity-tab:hover {
+  color: var(--text-main);
+  background: var(--primary-soft);
+}
+.identity-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.identity-tab[aria-selected="true"] {
+  color: var(--primary);
+}
+.identity-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--primary);
+}
+.identity-tabpanel[hidden] {
+  display: none;
+}
+.identity-more > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.identity-more > summary:hover {
+  color: var(--text-main);
+}
+
+/* State colours for identity badges and mail values (classes instead of inline colours) */
+.identity-badge.ok {
+  background: rgba(61, 107, 42, 0.15);
+  color: var(--primary);
+  border: 1px solid rgba(61, 107, 42, 0.3);
+}
+.identity-badge.pq {
+  background: rgba(99, 102, 241, 0.15);
+  color: #818cf8;
+  border: 1px solid rgba(99, 102, 241, 0.4);
+}
+.identity-code-box.fmail-val {
+  color: #a5b4fc;
+  cursor: pointer;
+}
+.identity-code-box.fmail-val.inbox {
+  color: #34d399;
+}
+.identity-meta-ok,
+.identity-meta-pq,
+.identity-meta-warn {
+  font-size: 0.72rem;
+}
+.identity-meta-ok {
+  color: #10b981;
+}
+.identity-meta-pq {
+  color: #818cf8;
+}
+.identity-meta-warn {
+  color: #fbbf24;
+  font-family: monospace;
+}
+
 /* Dark mode specific tweaks for hashtags and links */
 [data-theme="dark"] .hashtag {
   color: #38bdf8;
