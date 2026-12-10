@@ -67,7 +67,8 @@ export const md = (h: string): string =>
 /** Bad words shown as asterisks: the reader's setting, on unless they turn it off. */
 let maskBadWords = true;
 export const setMaskBadWords = (on: boolean): void => void (maskBadWords = on);
-const escMd = (t: string) => md(escape(maskBadWords ? maskProfanity(t) : t));
+export const maskText = (t: string): string => (maskBadWords ? maskProfanity(t) : t);
+const escMd = (t: string) => md(escape(maskText(t)));
 const withTags = (nameOf: NameOf) => (t: string) => {
   let out = "";
   let last = 0;
