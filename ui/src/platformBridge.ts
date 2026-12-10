@@ -13,6 +13,10 @@ export interface RadicaNativeBridge {
   stopVoiceRec?: () => void;
   cancelVoiceRec?: () => void;
   setCanStepBack?: (can: boolean) => void;
+  /** JSON `{"v":1,"backends":[...]}`; read through `callCaps()` (calls.ts). */
+  callCapabilities?: () => string;
+  /** A JSON `HostMessage` (calls.ts) for the native call window; send through `callHost()`. */
+  call?: (json: string) => void;
 }
 
 export type NativeVoiceBridge = RadicaNativeBridge & {

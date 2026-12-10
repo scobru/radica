@@ -45,7 +45,7 @@ import { asocialCard, fillAsocial, asocialPersonOf, asocialProfileCard } from ".
 import { fhCard, fillFh, fhProfileCard } from "./fh.ts";
 import { wormholeCard, fillWormhole } from "./wormhole.ts";
 import { freetreeCard, freetreeProfileCard, parseFreetreeInput, setFreetreeNames } from "./freetree.ts";
-import { sporeRadioCard } from "./sporeRadio.ts";
+import { fillSporeRadio, sporeRadioCard } from "./sporeRadio.ts";
 import { nameHref, freenamesCard, fillFreenames } from "./freenames.ts";
 import { cardSig, cardSigMatches } from "./cardSig.ts";
 import { attachMentionPicker, withMentionKeys } from "./mentionPicker.ts";
@@ -6179,6 +6179,11 @@ async function renderBlog(pubkey: string) {
   if (stillHere()) await draw();
 }
 
+// radio cards in the feed, chat, communities and profiles: one pass covers them all
+setInterval(() => {
+  if (!document.hidden) void fillSporeRadio(document, (id) => freenet.appContract(id));
+}, 5000);
+
 function renderProfileChannelCard(bio: string, authorPubkey: string, authorName: string): string {
   const INVITE_URL_RE = /(?:https?:\/\/[^\s<>"']*(?:[?#&]invitation=|[#&]river_invite=|[#&]join_room=)[^\s<>"']*|freenet:[^\s<>"']*(?:[?#&]invitation=|[#&]river_invite=|[#&]join_room=)[^\s<>"']*|#[^\s<>"']*(?:river_invite=|join_room=)[^\s<>"']*)/i;
   const match = INVITE_URL_RE.exec(bio);
@@ -6339,9 +6344,11 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
     uviewTrustBtn.textContent = trustedCurators().includes(pubkey) ? "Stop trusting their blocklist" : "Trust their blocklist";
   };
   paintListBtns();
+  let drawChannel = () => {}; // set once their bio is known
   uviewBlockBtn.onclick = async () => {
     await toggleBlockAuthor(pubkey);
     paintListBtns();
+    drawChannel();
   };
   uviewTrustBtn.onclick = () => {
     setCuratorTrusted(pubkey, !trustedCurators().includes(pubkey));
@@ -6354,6 +6361,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
     const hide = !hiddenUsers().includes(pubkey);
     setUserHidden(pubkey, hide);
     uviewHideBtn.innerHTML = hideButtonHtml(hide);
+    drawChannel();
     renderTimeline();
     if (blocklistsModal.style.display === "flex") renderBlocklists();
   };
@@ -6407,9 +6415,12 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   }
   uviewKey.textContent = pubkey;
   setProfileBio(uviewBio, feed.profile?.bio, "No bio available.");
-  if (uviewChannel) {
-    uviewChannel.innerHTML = feed.profile?.bio ? renderProfileChannelCard(feed.profile.bio, pubkey, name) : "";
-  }
+  drawChannel = () => {
+    const text = feed.profile?.bio;
+    if (!uviewChannel) return;
+    uviewChannel.innerHTML = text ? renderProfileChannelCard(text, pubkey, name) + (isHiddenAuthor(pubkey) ? "" : sporeRadioCard(text)) : "";
+  };
+  drawChannel();
 
   const isFollowing = followingKeys.includes(pubkey);
   uviewFollowBtn.innerHTML = isFollowing

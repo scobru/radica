@@ -226,6 +226,8 @@ export default defineConfig({
     target: "esnext",
     assetsInlineLimit: 0,
     rollupOptions: {
+      // call.html: the desktop app's call window (TASK-084)
+      input: { index: "index.html", call: "call.html" },
       output: {
         manualChunks(id) {
           if (id.includes("node_modules/@noble")) {

@@ -50,6 +50,7 @@ import {
   personaName,
 } from "./crypto.ts";
 import { safeStorage } from "./storage.ts";
+import { getCallsEnabled, parseCallSignal, pendingCallEntries, type CallSignal } from "./calls.ts";
 import { FreenetNetwork, contractKey, type ContractId } from "./network.ts";
 import { cleanWallets, type Wallets } from "./wallets.ts";
 import { CURRENT, BEFORE_DM_SPLIT } from "./legacy.ts";
@@ -1914,6 +1915,7 @@ export class FreenetClient {
       // "mark all read" is a signed entry of mine, so it survives a re-login or a new device
       if (this.readUpTo) this.markNotificationsReadUpTo(this.me, this.readUpTo);
       for (const roomId of rooms) this.applyDm(roomId);
+      this.deliverCallSignals();
     } else if (name === "directory") {
       for (const e of [...entries].sort((a, b) => a.ts - b.ts)) {
         try {
@@ -2774,6 +2776,87 @@ export class FreenetClient {
     return fresh;
   }
 
+  /** `plaintext` sealed from me to `recipient`: 1-on-1 messages are end-to-end encrypted with X25519 ECDH + AES-256-GCM,
+   *  to the key the recipient published in their profile (a Viso user's app key) or else to their persona key. Their other
+   *  devices and mine each get their own copy in `copies` (old clients read `text`), the newest `perSide` of each;
+   *  `mineFirst` orders mine before theirs, for a caller that drops copies from the end. */
+  private async sealDirect(
+    identity: UserIdentity,
+    recipient: string,
+    plaintext: string,
+    perSide = Infinity,
+    mineFirst = false,
+  ): Promise<{ text: string; enc_pub: string; to_enc_pub: string; copies?: Record<string, string> }> {
+    const [toEncPub, peerEncs, myEncs] = await Promise.all([
+      this.encPubOf(recipient),
+      this.encPubsOf(recipient),
+      this.encPubsOf(identity.pubkey),
+    ]);
+    const text = await encryptDirectMessage(identity.secretKey, toEncPub, plaintext);
+    const newest = (keys: string[]) => keys.slice(-perSide).reverse();
+    const sides = [newest(peerEncs), newest(myEncs)];
+    if (mineFirst) sides.reverse();
+    const others = [...new Set(sides.flat())].filter((k) => k !== toEncPub && k !== identity.encPub);
+    const copies = Object.fromEntries(await Promise.all(others.map(async (k) => [k, await encryptDirectMessage(identity.secretKey, k, plaintext)])));
+    return { text, enc_pub: identity.encPub, to_enc_pub: toEncPub, ...(others.length ? { copies } : {}) };
+  }
+
+  // ---- Calls (TASK-084): signaling over the DM, `call_signal` entries in the inboxes ----
+
+  private callSends: Promise<unknown> = Promise.resolve();
+
+  /** Send a call signal, sealed, to `peer`'s inbox; `accept` and `decline` also to mine, so my other devices stop ringing. */
+  public sendCallSignal(identity: UserIdentity, peer: string, signal: CallSignal): Promise<void> {
+    // one at a time: a quick hang up must not overtake its invite, which it replaces in the log
+    const sent = this.callSends.then(async () => {
+      const answered = signal.kind === "accept" || signal.kind === "decline";
+      const body = { type: "call_signal", to: peer, ...(await this.sealDirect(identity, peer, JSON.stringify(signal), 4, answered)) };
+      // a call's description is large: drop the copies that do not fit the log's entry limit (log-contract MAX_BODY)
+      const keys = Object.keys(body.copies ?? {});
+      while (keys.length && JSON.stringify(body).length > 64 * 1024) delete body.copies![keys.pop()!];
+      if (answered) void this.logAppend(`inbox/${identity.pubkey}`, body).catch((e) => console.warn("[Freenet] call_signal:", e));
+      await this.logAppend(`inbox/${peer}`, body);
+    });
+    this.callSends = sent.catch(() => {});
+    return sent;
+  }
+
+  private callListeners = new Set<(signal: CallSignal, author: string, ts: number) => void>();
+  private callSeen = new Set<string>();
+  private callQueue: Promise<unknown> = Promise.resolve();
+
+  /** Hear the call signals in my inbox, my other devices' answers first; returns how to stop. */
+  public onCallSignal(cb: (signal: CallSignal, author: string, ts: number) => void): () => void {
+    this.callListeners.add(cb);
+    this.deliverCallSignals();
+    return () => void this.callListeners.delete(cb);
+  }
+
+  private deliverCallSignals(): void {
+    const identity = this.identity;
+    if (!identity || !this.callListeners.size) return;
+    for (const { e, b } of pendingCallEntries(this.logEntries(`inbox/${this.me}`), this.me, this.callSeen)) {
+      this.callQueue = this.callQueue
+        .then(async () => {
+          const mine = [identity.encPub, ...(await readEncPubs())];
+          const k = mine.find((x) => b.copies?.[x]);
+          const plain = k && b.enc_pub
+            ? await decryptDirectMessage(identity.secretKey, b.enc_pub, b.copies[k])
+            : await decryptDirectMessage(identity.secretKey, e.author === this.me ? b.to_enc_pub : b.enc_pub, b.text);
+          const signal = parseCallSignal(JSON.parse(plain));
+          if (signal) for (const cb of this.callListeners) cb(signal, e.author, e.ts);
+        })
+        .catch((err) => console.warn("[Freenet] Unreadable call signal:", err));
+    }
+  }
+
+  /** Whether `peer` may ring me: calls on, not blocked or hidden, and I have written to them in our direct messages. */
+  public canRingMe(peer: string): boolean {
+    if (!getCallsEnabled() || !this.me || !peer || peer === this.me) return false;
+    if (this.isBlocked(peer) || this.moderationPolicy().isAuthorHidden(peer)) return false;
+    return this.readJson<ChatMessage[]>(`freenet_chat_${this.getRoomId(this.me, peer)}`, "[]").some((m) => m.sender === this.me);
+  }
+
   public async sendChatMessage(
     identity: UserIdentity,
     recipientPubkey: string,
@@ -2784,19 +2867,8 @@ export class FreenetClient {
     const id = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     const timestamp = Date.now();
 
-    // 1-on-1 direct messages are end-to-end encrypted with X25519 ECDH + AES-256-GCM, to the key the recipient
-    // published in their profile (a Viso user's app key) or else to their persona key
-    const [toEncPub, peerEncs, myEncs] = await Promise.all([
-      this.encPubOf(recipientPubkey),
-      this.encPubsOf(recipientPubkey),
-      this.encPubsOf(identity.pubkey),
-    ]);
-    const encryptedText = await encryptDirectMessage(identity.secretKey, toEncPub, text);
-    // the recipient's other devices and mine: each gets its own copy (old clients read `text`, encrypted as before)
-    const others = [...new Set([...peerEncs, ...myEncs])].filter(
-      (k) => k !== toEncPub && k !== identity.encPub
-    );
-    const copies = Object.fromEntries(await Promise.all(others.map(async (k) => [k, await encryptDirectMessage(identity.secretKey, k, text)])));
+    const sealed = await this.sealDirect(identity, recipientPubkey, text);
+    const { text: encryptedText, to_enc_pub: toEncPub, copies } = sealed;
 
     const sigMsg = formatChatMessageSignatureMessage(id, roomId, identity.pubkey, recipientPubkey, encryptedText, timestamp);
     const sig = await identity.sign(sigMsg);
@@ -2811,7 +2883,7 @@ export class FreenetClient {
       sig,
       enc_pub: identity.encPub,
       to_enc_pub: toEncPub,
-      ...(others.length ? { copies } : {}),
+      ...(copies ? { copies } : {}),
       ...(replyTo ? { reply_to: replyTo } : {}),
     };
 

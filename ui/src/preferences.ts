@@ -8,6 +8,8 @@ import { setMaskBadWords } from "./caption.ts";
 import { CIRCLE_ONLY_KEY } from "./circleMode.ts";
 import { freenet } from "./freenet";
 import { durable } from "./durable.ts";
+import { callCaps, canCall, getCallBackend, getCallsEnabled, setCallBackend, setCallsEnabled, type CallBackend } from "./calls.ts";
+import { enableCalls } from "./callGlue.ts";
 
 /** What the preferences need from main.ts: its state stays there. */
 export interface PreferencesDeps {
@@ -195,6 +197,35 @@ export function reapplyDurablePreferences() {
   if (savedLang && LANGS[savedLang] && langSelect) langSelect.value = readerLang();
 }
 
+// ---- Calls (Settings): only in a native app that has them ----
+
+const BACKEND_LABELS: Partial<Record<CallBackend, string>> = {
+  auto: "Automatic",
+  webview: "Webview (WebRTC)",
+  rust: "Rust WebRTC (audio only)",
+  libp2p: "libp2p (rtc-node)",
+};
+
+function initCallSettings() {
+  const section = document.getElementById("settings-calls-section");
+  if (!section || !canCall()) return;
+  section.style.display = "";
+
+  const toggle = document.getElementById("calls-toggle") as HTMLInputElement;
+  toggle.checked = getCallsEnabled();
+  toggle.addEventListener("change", async () => {
+    if (!toggle.checked) setCallsEnabled(false);
+    else if (!(await enableCalls())) toggle.checked = false;
+  });
+
+  const select = document.getElementById("call-backend-select") as HTMLSelectElement;
+  for (const b of ["auto", ...callCaps()] as CallBackend[]) {
+    if (BACKEND_LABELS[b]) select.add(new Option(BACKEND_LABELS[b], b));
+  }
+  select.value = getCallBackend();
+  select.addEventListener("change", () => setCallBackend(select.value as CallBackend));
+}
+
 export function initPreferences(d: PreferencesDeps): void {
   deps = d;
   themeToggleBtn = document.getElementById("theme-toggle-btn") as HTMLButtonElement | null;
@@ -291,6 +322,7 @@ export function initPreferences(d: PreferencesDeps): void {
 
   layoutWidthSelect = document.getElementById("layout-width-select") as HTMLSelectElement | null;
   initFullWidth();
+  initCallSettings();
 
   if (widthToggleBtn) {
     widthToggleBtn.addEventListener("click", () => {

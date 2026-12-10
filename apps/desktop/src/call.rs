@@ -1,0 +1,504 @@
+//! Calls (TASK-084): the relay between the page, which signals and moderates, and the call window (`call.html`), which
+//! captures and plays. Every message is JSON with `v: 1`. This holds the one call and says what to do; `web.rs` does it.
+
+use serde_json::{Value, json};
+
+/// The largest message either side may send (an offer, or one video frame).
+pub const MAX_MESSAGE_BYTES: usize = 256 * 1024;
+
+/// What the page is told this app can do. Nothing without the call page in the binary. Linux's webview has no WebRTC;
+/// libp2p needs `rtc-node` and WebCodecs: x86-64 Windows only.
+pub fn backends(has_call_page: bool) -> &'static [&'static str] {
+    if !has_call_page {
+        &[]
+    } else if cfg!(all(windows, target_arch = "x86_64")) {
+        &["webview", "rust", "libp2p"]
+    } else if cfg!(any(windows, target_os = "macos")) {
+        &["webview", "rust"]
+    } else {
+        &["rust"]
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Action {
+    /// Create the call window; its `ready` brings the `open` message.
+    Open,
+    /// Destroy the call window, which releases the microphone and camera, and stop `rtc-node`.
+    Close,
+    /// Start `rtc-node` for this call, off the event loop; `node_ready` or `node_failed` follows.
+    StartNode(String),
+    /// The `rust` backend's engine (`call_rtc.rs`), which turns the microphone on. With an offer, it answers.
+    StartEngine(String, Option<String>),
+    EngineAnswer(String),
+    EngineMute(bool),
+    StopEngine,
+    ToWindow(Value),
+    ToPage(Value),
+}
+
+#[derive(Default)]
+pub struct Relay {
+    current: Option<Call>,
+}
+
+struct Call {
+    id: String,
+    /// The `open` message, until the window is ready for it.
+    open: Option<Value>,
+    ready: bool,
+    /// A libp2p call whose `open` still lacks the node's address.
+    needs_node: bool,
+    /// The `rust` backend does the media here; its window is controls only.
+    rust: bool,
+    /// A `rust` callee's offer, until Accept.
+    offer: Option<String>,
+}
+
+fn parse(text: &str) -> Option<Value> {
+    if text.len() > MAX_MESSAGE_BYTES {
+        return None;
+    }
+    let msg: Value = serde_json::from_str(text).ok()?;
+    (msg["v"] == 1).then_some(msg)
+}
+
+fn error(call: &str, code: &str, message: &str) -> Value {
+    json!({ "v": 1, "ev": "error", "call": call, "code": code, "message": message })
+}
+
+impl Relay {
+    fn is_current(&self, msg: &Value) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|c| msg["call"] == c.id.as_str())
+    }
+
+    pub fn from_page(&mut self, text: &str, backends: &[&str]) -> Vec<Action> {
+        let Some(mut msg) = parse(text) else {
+            return Vec::new();
+        };
+        match msg["op"].as_str() {
+            Some("open") => {
+                let Some(id) = msg["call"].as_str().map(str::to_owned) else {
+                    return Vec::new();
+                };
+                if !msg["backend"]
+                    .as_str()
+                    .is_some_and(|b| backends.contains(&b))
+                {
+                    let e = error(&id, "unsupported", "This app cannot make this call");
+                    return vec![Action::ToPage(e)];
+                }
+                if self.current.is_some() {
+                    let e = error(&id, "busy", "A call window is already open");
+                    return vec![Action::ToPage(e)];
+                }
+                // `node` (the libp2p sidecar's address and token) is only ever the host's to set
+                if let Some(o) = msg.as_object_mut() {
+                    o.remove("node");
+                }
+                let needs_node = msg["backend"] == "libp2p";
+                let rust = msg["backend"] == "rust";
+                let offer = msg["offer"].as_str().map(str::to_owned);
+                let callee = msg["role"] == "callee";
+                let start = if needs_node {
+                    Some(Action::StartNode(id.clone()))
+                } else {
+                    // a callee's microphone waits for Accept
+                    (rust && !callee).then(|| Action::StartEngine(id.clone(), None))
+                };
+                self.current = Some(Call {
+                    id,
+                    open: Some(msg),
+                    ready: false,
+                    needs_node,
+                    rust,
+                    offer: offer.filter(|_| rust && callee),
+                });
+                [Action::Open].into_iter().chain(start).collect()
+            }
+            Some("answer") if self.is_current(&msg) => {
+                let engine = self.current.as_ref().filter(|c| c.rust).and_then(|_| {
+                    msg["sdp"]
+                        .as_str()
+                        .map(|sdp| Action::EngineAnswer(sdp.to_owned()))
+                });
+                engine.into_iter().chain([Action::ToWindow(msg)]).collect()
+            }
+            Some("verdict") if self.is_current(&msg) => vec![Action::ToWindow(msg)],
+            Some("end") if self.is_current(&msg) => {
+                self.current = None;
+                vec![Action::Close]
+            }
+            // the debug build's hardware spike (`web.rs`) outlives the reset the page sends as it loads
+            Some("reset")
+                if cfg!(debug_assertions)
+                    && self.current.as_ref().is_some_and(|c| c.id == "spike") =>
+            {
+                Vec::new()
+            }
+            Some("reset") if self.current.take().is_some() => vec![Action::Close],
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn from_window(&mut self, text: &str) -> Vec<Action> {
+        let Some(msg) = parse(text) else {
+            return Vec::new();
+        };
+        match msg["ev"].as_str() {
+            Some("ready") => {
+                if let Some(c) = &mut self.current {
+                    c.ready = true;
+                }
+                self.send_open()
+            }
+            // a `rust` window is controls only: these two are for the host
+            Some("accept") if self.is_current(&msg) => self
+                .current
+                .as_mut()
+                .and_then(|c| {
+                    c.offer
+                        .take()
+                        .map(|o| Action::StartEngine(c.id.clone(), Some(o)))
+                })
+                .into_iter()
+                .collect(),
+            Some("mute") if self.is_current(&msg) => match msg["on"].as_bool() {
+                Some(on) => vec![Action::EngineMute(on)],
+                None => Vec::new(),
+            },
+            // the microphone goes off at once, not when the page's `end` comes back
+            Some("decline" | "hangup") if self.is_current(&msg) => {
+                vec![Action::StopEngine, Action::ToPage(msg)]
+            }
+            Some("offer" | "answer" | "connected" | "frame" | "report" | "hide" | "error")
+                if self.is_current(&msg) =>
+            {
+                vec![Action::ToPage(msg)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The `open` message, once the window can take it and it is complete.
+    fn send_open(&mut self) -> Vec<Action> {
+        self.current
+            .as_mut()
+            .filter(|c| c.ready && !c.needs_node)
+            .and_then(|c| c.open.take())
+            .map(Action::ToWindow)
+            .into_iter()
+            .collect()
+    }
+
+    /// `rtc-node` is up for `call`. `None` when that call is over: the caller drops the node.
+    pub fn node_ready(&mut self, call: &str, url: &str) -> Option<Vec<Action>> {
+        let c = self.current.as_mut().filter(|c| c.id == call)?;
+        if let Some(open) = &mut c.open {
+            open["node"] = url.into();
+        }
+        c.needs_node = false;
+        Some(self.send_open())
+    }
+
+    /// `rtc-node` is downloading: the window may show how far it is.
+    pub fn node_progress(&self, call: &str, received: u64, total: Option<u64>) -> Option<Action> {
+        let c = self.current.as_ref()?;
+        (c.id == call && c.ready).then(|| {
+            Action::ToWindow(json!({ "v": 1, "op": "progress", "call": call, "received": received, "total": total }))
+        })
+    }
+
+    /// `rtc-node` could not be had: the page hears why and ends the call.
+    pub fn node_failed(&self, call: &str, why: &str) -> Option<Value> {
+        let c = self.current.as_ref().filter(|c| c.id == call)?;
+        Some(error(
+            &c.id,
+            "libp2p",
+            &format!("libp2p is not available: {why}"),
+        ))
+    }
+
+    /// What the `rust` engine of `call` reports, as the messages the page and the window know.
+    pub fn engine_event(&self, call: &str, event: crate::call_rtc::Event) -> Vec<Action> {
+        use crate::call_rtc::Event;
+        if !self.current.as_ref().is_some_and(|c| c.id == call) {
+            return Vec::new();
+        }
+        let page = |ev: &str| Action::ToPage(json!({ "v": 1, "ev": ev, "call": call }));
+        let sdp = |ev: &str, sdp: String| {
+            Action::ToPage(json!({ "v": 1, "ev": ev, "call": call, "sdp": sdp }))
+        };
+        let state = |state: &str, message: Option<&str>| {
+            Action::ToWindow(
+                json!({ "v": 1, "op": "state", "call": call, "state": state, "message": message }),
+            )
+        };
+        match event {
+            Event::Offer(s) => vec![sdp("offer", s)],
+            Event::Answer(s) => vec![sdp("answer", s)],
+            Event::Connected => vec![state("connected", None), page("connected")],
+            Event::Disconnected => vec![state("disconnected", None)],
+            Event::Failed => vec![
+                state("failed", None),
+                Action::ToPage(json!({ "v": 1, "ev": "hangup", "call": call, "reason": "failed" })),
+            ],
+            Event::Error(why) => vec![
+                state("failed", Some(&why)),
+                Action::ToPage(error(call, "devices", &why)),
+            ],
+        }
+    }
+
+    /// The user closed the call window: it goes, and the page hangs up.
+    pub fn closed_by_user(&mut self) -> Vec<Action> {
+        let mut actions = vec![Action::Close];
+        if let Some(c) = self.current.take() {
+            actions.push(Action::ToPage(
+                json!({ "v": 1, "ev": "closed", "call": c.id }),
+            ));
+        }
+        actions
+    }
+
+    /// Carry out `actions` in order with `act`. A window that cannot be opened ends the call, so what was queued after
+    /// it (the microphone, `rtc-node`) must not start: the page's `end` would no longer reach it. Returns what the page
+    /// then has to hear.
+    pub fn perform(
+        &mut self,
+        actions: Vec<Action>,
+        mut act: impl FnMut(Action) -> Result<(), String>,
+    ) -> Option<Value> {
+        for action in actions {
+            if let Err(why) = act(action) {
+                return self.current.take().map(|c| error(&c.id, "window", &why));
+            }
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OPEN: &str = r#"{"v":1,"op":"open","call":"aa","backend":"webview","node":"ws://evil"}"#;
+
+    fn opened() -> Relay {
+        let mut relay = Relay::default();
+        assert_eq!(relay.from_page(OPEN, &["webview"]), [Action::Open]);
+        relay
+    }
+
+    #[test]
+    fn open_is_held_until_ready_and_carries_no_node() {
+        let mut relay = opened();
+        let held = relay.from_window(r#"{"v":1,"ev":"ready"}"#);
+        let [Action::ToWindow(msg)] = held.as_slice() else {
+            panic!("{held:?}");
+        };
+        assert_eq!(msg["op"], "open");
+        assert!(msg.get("node").is_none());
+        assert!(relay.from_window(r#"{"v":1,"ev":"ready"}"#).is_empty());
+    }
+
+    #[test]
+    fn a_second_call_is_busy_and_an_unknown_backend_unsupported() {
+        let mut relay = opened();
+        let second = r#"{"v":1,"op":"open","call":"bb","backend":"webview"}"#;
+        let reply = relay.from_page(second, &["webview"]);
+        assert!(
+            matches!(&reply[..], [Action::ToPage(m)] if m["code"] == "busy" && m["call"] == "bb")
+        );
+        let reply = Relay::default().from_page(OPEN, &[]);
+        assert!(matches!(&reply[..], [Action::ToPage(m)] if m["code"] == "unsupported"));
+    }
+
+    #[test]
+    fn only_the_current_call_gets_through() {
+        let mut relay = opened();
+        for stale in [
+            r#"{"v":1,"op":"end","call":"bb"}"#,
+            r#"{"v":1,"op":"answer","call":"bb"}"#,
+        ] {
+            assert!(relay.from_page(stale, &["webview"]).is_empty());
+        }
+        assert!(
+            relay
+                .from_window(r#"{"v":1,"ev":"offer","call":"bb"}"#)
+                .is_empty()
+        );
+        assert!(
+            relay
+                .from_window(r#"{"v":1,"ev":"closed","call":"aa"}"#)
+                .is_empty()
+        ); // host-made only
+        assert!(
+            relay
+                .from_window(r#"{"ev":"offer","call":"aa"}"#)
+                .is_empty()
+        ); // no version
+        let offer = relay.from_window(r#"{"v":1,"ev":"offer","call":"aa","sdp":"x"}"#);
+        assert!(matches!(&offer[..], [Action::ToPage(m)] if m["sdp"] == "x"));
+        let answer = relay.from_page(r#"{"v":1,"op":"answer","call":"aa"}"#, &["webview"]);
+        assert!(matches!(&answer[..], [Action::ToWindow(_)]));
+        assert_eq!(
+            relay.from_page(r#"{"v":1,"op":"end","call":"aa"}"#, &[]),
+            [Action::Close]
+        );
+        assert!(relay.from_page(r#"{"v":1,"op":"reset"}"#, &[]).is_empty());
+    }
+
+    #[test]
+    fn closing_the_window_tells_the_page_once() {
+        let mut relay = opened();
+        let actions = relay.closed_by_user();
+        assert!(
+            matches!(&actions[..], [Action::Close, Action::ToPage(m)] if m["ev"] == "closed" && m["call"] == "aa")
+        );
+        assert_eq!(relay.closed_by_user(), [Action::Close]);
+        assert_eq!(
+            opened().from_page(r#"{"v":1,"op":"reset"}"#, &[]),
+            [Action::Close]
+        );
+    }
+
+    #[test]
+    fn the_debug_spike_outlives_the_page_s_reset() {
+        let mut relay = Relay::default();
+        relay.from_page(&OPEN.replace("\"aa\"", "\"spike\""), &["webview"]);
+        let actions = relay.from_page(r#"{"v":1,"op":"reset"}"#, &[]);
+        assert_eq!(actions.is_empty(), cfg!(debug_assertions));
+    }
+
+    #[test]
+    fn oversized_messages_are_dropped() {
+        let big = format!(
+            r#"{{"v":1,"op":"reset","x":"{}"}}"#,
+            "a".repeat(MAX_MESSAGE_BYTES)
+        );
+        assert!(opened().from_page(&big, &["webview"]).is_empty());
+    }
+
+    #[test]
+    fn a_libp2p_open_waits_for_both_the_window_and_the_node() {
+        let open = r#"{"v":1,"op":"open","call":"aa","backend":"libp2p","node":"ws://evil"}"#;
+        let mut relay = Relay::default();
+        assert_eq!(
+            relay.from_page(open, &["libp2p"]),
+            [Action::Open, Action::StartNode("aa".into())]
+        );
+        assert!(relay.from_window(r#"{"v":1,"ev":"ready"}"#).is_empty());
+        assert!(relay.node_ready("bb", "ws://other").is_none());
+        assert!(relay.node_failed("bb", "no").is_none());
+        assert!(matches!(
+            relay.node_progress("aa", 1, None),
+            Some(Action::ToWindow(m)) if m["op"] == "progress"
+        ));
+        let sent = relay.node_ready("aa", "ws://mine").unwrap();
+        assert!(matches!(&sent[..], [Action::ToWindow(m)] if m["node"] == "ws://mine"));
+
+        // the other way round: node first, then the window
+        let mut relay = Relay::default();
+        relay.from_page(open, &["libp2p"]);
+        assert_eq!(relay.node_ready("aa", "ws://mine"), Some(vec![]));
+        let sent = relay.from_window(r#"{"v":1,"ev":"ready"}"#);
+        assert!(matches!(&sent[..], [Action::ToWindow(m)] if m["node"] == "ws://mine"));
+        assert_eq!(
+            relay.node_failed("aa", "no").map(|m| m["code"].clone()),
+            Some("libp2p".into())
+        );
+    }
+
+    #[test]
+    fn a_rust_caller_s_engine_starts_at_open_and_a_callee_s_at_accept() {
+        let caller = r#"{"v":1,"op":"open","call":"aa","backend":"rust","role":"caller"}"#;
+        let mut relay = Relay::default();
+        assert_eq!(
+            relay.from_page(caller, &["rust"]),
+            [Action::Open, Action::StartEngine("aa".into(), None)]
+        );
+        let answer = relay.from_page(r#"{"v":1,"op":"answer","call":"aa","sdp":"x"}"#, &["rust"]);
+        assert!(matches!(
+            &answer[..],
+            [Action::EngineAnswer(s), Action::ToWindow(_)] if s == "x"
+        ));
+
+        let callee =
+            r#"{"v":1,"op":"open","call":"bb","backend":"rust","role":"callee","offer":"o"}"#;
+        let mut relay = Relay::default();
+        assert_eq!(relay.from_page(callee, &["rust"]), [Action::Open]);
+        assert_eq!(
+            relay.from_window(r#"{"v":1,"ev":"mute","call":"bb","on":true}"#),
+            [Action::EngineMute(true)]
+        );
+        let accept = r#"{"v":1,"ev":"accept","call":"bb"}"#;
+        assert_eq!(
+            relay.from_window(accept),
+            [Action::StartEngine("bb".into(), Some("o".into()))]
+        );
+        assert!(relay.from_window(accept).is_empty()); // once
+        let hangup = relay.from_window(r#"{"v":1,"ev":"hangup","call":"bb"}"#);
+        assert!(matches!(
+            &hangup[..],
+            [Action::StopEngine, Action::ToPage(_)]
+        ));
+    }
+
+    #[test]
+    fn only_a_rust_callee_s_accept_starts_an_engine() {
+        let mut relay = opened();
+        assert!(
+            relay
+                .from_window(r#"{"v":1,"ev":"accept","call":"aa"}"#)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn engine_events_reach_only_their_own_call() {
+        use crate::call_rtc::Event;
+        let relay = opened();
+        assert!(relay.engine_event("bb", Event::Connected).is_empty());
+        let offer = relay.engine_event("aa", Event::Offer("s".into()));
+        assert!(matches!(&offer[..], [Action::ToPage(m)] if m["ev"] == "offer" && m["sdp"] == "s"));
+        let failed = relay.engine_event("aa", Event::Failed);
+        assert!(matches!(
+            &failed[..],
+            [Action::ToWindow(_), Action::ToPage(m)] if m["ev"] == "hangup" && m["reason"] == "failed"
+        ));
+    }
+
+    #[test]
+    fn a_window_that_cannot_open_starts_neither_microphone_nor_node() {
+        for backend in ["rust", "libp2p"] {
+            let open = format!(
+                r#"{{"v":1,"op":"open","call":"aa","backend":"{backend}","role":"caller"}}"#
+            );
+            let mut relay = Relay::default();
+            let actions = relay.from_page(&open, &[backend]);
+            assert_eq!(actions.len(), 2);
+            let mut done = Vec::new();
+            let told = relay.perform(actions, |a| {
+                done.push(a);
+                Err("no window".into())
+            });
+            assert_eq!(done, [Action::Open]);
+            assert!(told.is_some_and(|m| m["code"] == "window" && m["call"] == "aa"));
+            // the call is over: the next one is not "busy"
+            assert_eq!(relay.from_page(&open, &[backend])[0], Action::Open);
+        }
+    }
+
+    #[test]
+    fn no_call_page_means_no_calls() {
+        assert!(backends(false).is_empty());
+        assert!(backends(true).contains(&"rust"));
+        assert_eq!(
+            backends(true).contains(&"webview"),
+            cfg!(any(windows, target_os = "macos"))
+        );
+    }
+}

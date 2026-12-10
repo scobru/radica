@@ -9,6 +9,8 @@ import { playPopSound } from "./sound.ts";
 import { nodeOrigin } from "./caption.ts";
 import { shortenKey } from "./html.ts";
 import { confirmDialog, showToast } from "./dialogs.ts";
+import { initCalls, startCall } from "./callGlue.ts";
+import { maskProfanity } from "./moderation.ts";
 import { withMentionKeys } from "./mentionPicker.ts";
 import { createMessengerChat } from "./messengerChat.ts";
 import { createConversationState, dmPeerOf, tickBurnCountdowns, triggerRowBurnAnimation } from "./conversationState.ts";
@@ -745,6 +747,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
     showToast: (msg, type = "info") => showToast(msg, type),
     maskBadWords: () => safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0",
     onHideAuthor: hideChatAuthor,
+    onStartCall: (peer, media) => void startCall(peer, media),
     onReportMessage: reportChatMessage,
     isRoomContentHidden: (room, author, id) =>
       isRoomMessageHidden({ id, sender: author }, room, { policy: getModerationPolicy([]), held: freenet.aiHeldTargets(), me: S.currentIdentity?.pubkey }),
@@ -761,6 +764,16 @@ export function initChatGlue(deps: ChatGlueDeps) {
   }, 500);
 
   setVoiceEndedHandler((endedHash) => messengerChat.onVoiceEnded(endedHash));
+
+  initCalls({
+    identity: () => S.currentIdentity,
+    peerName: (pk) => {
+      const name = getAuthorDisplayName(pk);
+      return safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0" ? maskProfanity(name) : name;
+    },
+    isHidden: (pk) => isHiddenAuthor(pk),
+    hideAuthor: hideChatAuthor,
+  });
 
   chatBadge = document.getElementById("chat-badge") as HTMLElement;
 }
