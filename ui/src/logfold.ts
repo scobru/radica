@@ -717,6 +717,7 @@ const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   room_hide: (b) => b.roomId,
   river_access: (b) => b.roomId,
   dm_ref: (b) => b.room, // "a conversation of mine changed": one per conversation and author
+  call_signal: (b) => b.to, // TASK-084: only a call's latest signal matters, one per author and peer
   handle_claim: () => "",
   handle_release: () => "",
   handle_attest: (b) => norm(b.owner),
