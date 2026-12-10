@@ -355,6 +355,7 @@ In a terminal it runs full screen: conversations on the left (↑ ↓, Enter, De
 - **Freenet dApp Architecture**: [Freenet River](https://github.com/freenet/river) (WASM state contract patterns & P2P sync reference)
 - **Freenet Companion Ecosystem**:
   - [FreeTunes](https://github.com/scobru/freetunes) (Decentralized music player & releases; the attester can optionally seed live releases with `FT_SEED=1`, a backup copy on its node, off by default, no availability guarantee: see `attester/README.md`)
+  - [Clover Reader](https://github.com/free-network/clover-reader) (`74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us`) (Feed reader for Freenet sites and feeds, Radica included, by clover; in the Apps Launcher)
   - [FreePolls](https://github.com/scobru/freepolls) (Anonymous polls in posts & chat)
   - [FreeNames](https://github.com/scobru/freenames) (Decentralized names and resolver)
   - [Orto](https://github.com/scobru/orto) (Encrypted organizer & blog vault)

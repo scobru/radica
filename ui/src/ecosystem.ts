@@ -21,6 +21,7 @@ export const HIVE_SITE = "AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A";
 export const ATLAS_SITE = "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9";
 export const FOLIO_SITE = "pzYToSx8kK9xZmc1a5A4nvwy1npgcMMedA4xj7cLaqK";
 export const CLOVER_SEARCH_SITE = "933fpshxJ83kA3CAPRqLqqPJge1bbdbZtqLwDAfZsEvN";
+export const CLOVER_READER_SITE = "74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us";
 export const FEDLINK_WEB = "https://radica.freenet-fedlink.com";
 export const FEDLINK_PORTAL_SITE = "5XYeLigeakxWuvqwm31ejFjvv1Mb1oKFoEfxY7FWT5TM";
 export { FREEHOLE_SITE, FREEHOLE_REPO, WORMHOLE_SITE, WORMHOLE_REPO } from "./wormhole.ts";
@@ -82,6 +83,7 @@ export const ECOSYSTEM: EcosystemApp[] = [
   { name: "Atlas", launcherLabel: "Web App", what: "companion Freenet web app launched directly on your local node", key: ATLAS_SITE, repo: "", category: "affiliated", group: "tools", icon: "globe" },
   { name: "Folio", launcherLabel: "Write Article", what: "account-free Markdown writer: get a radica-article: token to paste into any post", key: FOLIO_SITE, repo: "https://github.com/scobru/folio", author: "by @scobru", category: "integrated", group: "media", icon: "fileText" },
   { name: "Clover Search", launcherLabel: "Search", what: "search engine for Freenet sites", key: CLOVER_SEARCH_SITE, repo: "https://github.com/free-network/clover-search", author: "by clover", category: "affiliated", group: "tools", icon: "search" },
+  { name: "Clover Reader", launcherLabel: "Feed Reader", what: "feed reader for Freenet sites and feeds, Radica included", key: CLOVER_READER_SITE, repo: "https://github.com/free-network/clover-reader", author: "by clover", category: "affiliated", group: "tools", icon: "radio" },
   { name: "Fedlink Portal", launcherLabel: "Fediverse Identity", what: "claim an ActivityPub (Mastodon-compatible) identity for your Freenet presence, outside Radica", key: FEDLINK_PORTAL_SITE, repo: "https://github.com/free-network/fedlink", author: "by clover", category: "affiliated", group: "identity", icon: "userCheck" },
   { name: "Fedlink", launcherLabel: "Fediverse Bridge", what: "bridge between Radica and ActivityPub (Mastodon & the Fediverse); a website outside Freenet", web: FEDLINK_WEB, repo: "https://github.com/free-network/fedlink", author: "by clover", category: "affiliated", group: "communication", icon: "share2" },
   { name: "maplesyrup", launcherLabel: "Matrix Bridge", what: "third-party bridge between Matrix and River/Radica; a website outside Freenet that reads bridged messages in clear", web: "https://maplesyrup.space/", repo: "https://github.com/free-network/maplesyrup", category: "affiliated", group: "communication", icon: "share2" },
