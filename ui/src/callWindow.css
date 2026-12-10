@@ -1,0 +1,87 @@
+/* The call window (call.html): the app's tokens and buttons, then its own layout. */
+@import "./styles/01-base.css";
+@import "./styles/03-posts.css";
+@import "./dialogs.css";
+
+.call-window [hidden] {
+  display: none;
+}
+
+.call-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100vh;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.call-main h1 {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.call-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+.call-stage[data-media="video"] {
+  background: #000;
+}
+
+/* an audio call never shows a picture, whatever the other side sends; hidden video elements still play the sound */
+.call-stage[data-media="audio"] > * {
+  display: none;
+}
+
+.call-remote {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.call-blurred {
+  filter: blur(40px);
+}
+
+.call-check {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  right: var(--space-2);
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  font-size: 0.85rem;
+}
+
+.call-local {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  width: 30%;
+  max-width: 160px;
+  border-radius: var(--radius-sm);
+  transform: scaleX(-1);
+}
+
+.call-controls,
+.call-moderation {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.call-controls [aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.call-controls .call-danger {
+  background: var(--danger);
+  color: var(--bg);
+}

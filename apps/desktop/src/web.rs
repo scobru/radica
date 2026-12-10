@@ -9,10 +9,11 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-use tao::window::WindowBuilder;
-use wry::{NewWindowResponse, WebContext, WebViewBuilder};
+use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
+use tao::window::{Window, WindowBuilder, WindowId};
+use wry::{NewWindowResponse, PermissionKind, PermissionResponse, WebContext, WebView, WebViewBuilder};
 
+use crate::call;
 use crate::host::{DesktopHost, InstallStep, MANUAL_INSTALL_URL, NodeProbe};
 
 /// Radica web, as the node serves it.
@@ -90,6 +91,117 @@ enum Ui {
     Offline,
     VoiceEvent(crate::audio::VoiceEvent),
     Mesh(String),
+    /// A call message from the page (`call:` IPC).
+    CallPage(String),
+    /// A call message from the call window of this id (`cw:` IPC).
+    CallWindow(WindowId, String),
+    /// `rtc-node` for this call id is up, or could not be.
+    Node(String, Result<crate::rtc_node::Node, String>),
+    /// `rtc-node` is downloading: call id, bytes received, total.
+    NodeProgress(String, u64, Option<u64>),
+    /// The `rust` backend's engine for this call id.
+    Engine(String, crate::call_rtc::Event),
+}
+
+/// `rtc-node` for `call`, downloaded and started off the event loop. A result nobody wants any more is dropped there,
+/// which kills the process.
+fn spawn_node(proxy: EventLoopProxy<Ui>, call: String, mode: AppMode) {
+    std::thread::spawn(move || {
+        let result = directories::ProjectDirs::from("", "Freenet", "Radica")
+            .ok_or_else(|| "no data folder".to_string())
+            .and_then(|d| {
+                let data = d.data_local_dir();
+                crate::rtc_node::start(
+                    &data.join("rtc-node"),
+                    &data.join(format!("{}-p2p", mode.webview_dir_name())),
+                    BUNDLED_ORIGIN,
+                    &mut |received, total| {
+                        let _ = proxy.send_event(Ui::NodeProgress(call.clone(), received, total));
+                    },
+                )
+            });
+        let _ = proxy.send_event(Ui::Node(call, result));
+    });
+}
+
+/// The second window, for a call's camera, microphone and controls. Fields drop in order: the webview first.
+struct CallWindow {
+    webview: WebView,
+    window: Window,
+}
+
+/// The call window may use the microphone and camera and play the other side; nothing else.
+fn call_permission(kind: PermissionKind) -> PermissionResponse {
+    match kind {
+        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::Autoplay => {
+            PermissionResponse::Allow
+        }
+        _ => PermissionResponse::Deny,
+    }
+}
+
+/// A window on the bundled `call.html` and nowhere else, without `__radicaNative`: it only speaks `cw:` messages.
+fn open_call_window(
+    target: &EventLoopWindowTarget<Ui>,
+    context: &mut WebContext,
+    proxy: EventLoopProxy<Ui>,
+    title: &str,
+) -> Result<CallWindow, String> {
+    let window = with_icon(
+        WindowBuilder::new()
+            .with_title(format!("{title} call"))
+            .with_inner_size(tao::dpi::LogicalSize::new(480.0, 640.0)),
+    )
+    .build(target)
+    .map_err(|e| e.to_string())?;
+    let id = window.id();
+    let url = format!("{BUNDLED_ORIGIN}call.html");
+    let only = url.clone();
+    // WebKitGTK registers a protocol once per context, and refuses the second call window otherwise
+    let registered = context.is_custom_protocol_registered("radica");
+    let mut builder = WebViewBuilder::new_with_web_context(context).with_url(url);
+    if !registered {
+        builder = builder.with_custom_protocol("radica".into(), |_, req| {
+            bundled_response(req.uri().path())
+        });
+    }
+    let builder = builder
+        .with_navigation_handler(move |url| url == only)
+        .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
+        .with_permission_handler(call_permission)
+        .with_ipc_handler(move |req| {
+            if req.uri().to_string().starts_with(BUNDLED_ORIGIN) {
+                if let Some(json) = req.body().strip_prefix("cw:") {
+                    if json.len() <= call::MAX_MESSAGE_BYTES {
+                        let _ = proxy.send_event(Ui::CallWindow(id, json.to_string()));
+                    }
+                }
+            }
+        });
+    #[cfg(target_os = "windows")]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder.with_https_scheme(true)
+    };
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let webview = builder.build(&window).map_err(|e| e.to_string())?;
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let webview = {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        builder
+            .build_gtk(window.default_vbox().ok_or("no window box")?)
+            .map_err(|e| e.to_string())?
+    };
+    Ok(CallWindow { webview, window })
+}
+
+/// Hand a call message to the page, only while the main window shows Radica.
+fn post_call_to_page(webview: &WebView, msg: &serde_json::Value) {
+    if webview.url().is_ok_and(|u| is_radica_url(&u)) {
+        let d = serde_json::json!({ "type": "radica_call", "msg": msg });
+        let _ = webview.evaluate_script(&post_to_frames(&d.to_string()));
+    }
 }
 
 const LOADING: &str = r#"<!doctype html><meta charset="utf-8"><title>Radica</title>
@@ -174,6 +286,7 @@ const OPEN_IN_BROWSER: &str = r#"window.open = function (url) {
 /// reopened. `window.__radicaNative` gives it a real, file-backed alternative that survives that; `initial` is
 /// read from disk once at startup and seeded here since the init script runs before the page's own JS does.
 fn native_storage_script(initial_blob: &str, mode: AppMode) -> String {
+    let calls = serde_json::json!({ "v": 1, "backends": call_backends() }).to_string();
     format!(
         r#"(function() {{
   if (!/^(?:http:\/\/(?:127\.0\.0\.1|localhost):7509\/v1\/contract\/web\/Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw(?:[/?#]|$)|https:\/\/radica\.localhost\/|radica:\/\/localhost\/)/.test(String(location.href || ""))) return;
@@ -231,13 +344,22 @@ fn native_storage_script(initial_blob: &str, mode: AppMode) -> String {
     }},
     meshSend: function(json) {{
       sendIpc("mesh:" + String(json));
+    }},
+    callCapabilities: function() {{ return {}; }},
+    call: function(json) {{
+      sendIpc("call:" + String(json));
     }}
   }};
 }})();"#,
         serde_json::to_string(initial_blob).unwrap_or_else(|_| "\"\"".to_string()),
         serde_json::to_string(mode.js_mode()).unwrap_or_else(|_| "\"full\"".to_string()),
-        serde_json::to_string(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| "\"\"".to_string())
+        serde_json::to_string(env!("CARGO_PKG_VERSION")).unwrap_or_else(|_| "\"\"".to_string()),
+        serde_json::to_string(&calls).unwrap_or_else(|_| "\"\"".to_string())
     )
+}
+
+fn call_backends() -> &'static [&'static str] {
+    call::backends(bundled::FILES.iter().any(|(p, _)| *p == "call.html"))
 }
 
 /// Script that posts the JSON value `payload` to the window and each of its frames (Radica runs in the node's iframe).
@@ -442,6 +564,11 @@ pub fn run_with_mode(mode: AppMode) -> wry::Result<()> {
         directories::ProjectDirs::from("", "Freenet", "Radica")
             .map(|d| d.data_local_dir().join(mode.webview_dir_name())),
     );
+    let mut call_context = WebContext::new(
+        directories::ProjectDirs::from("", "Freenet", "Radica")
+            .map(|d| d.data_local_dir().join(format!("{}-call", mode.webview_dir_name()))),
+    );
+    let call_proxy = event_loop.create_proxy();
     let retry = event_loop.create_proxy();
     let offline_proxy = event_loop.create_proxy();
     let voice_proxy = event_loop.create_proxy();
@@ -500,6 +627,10 @@ pub fn run_with_mode(mode: AppMode) -> wry::Result<()> {
                                 m.send(packet);
                             }
                         }
+                    } else if let Some(msg) = req.body().strip_prefix("call:") {
+                        if is_radica_url(&origin_uri) && msg.len() <= call::MAX_MESSAGE_BYTES {
+                            let _ = call_proxy.send_event(Ui::CallPage(msg.to_string()));
+                        }
                     } else if req.body() == "voice:stop" {
                         if is_radica_url(&origin_uri) {
                             voice_ctrl_ipc.stop();
@@ -544,13 +675,48 @@ pub fn run_with_mode(mode: AppMode) -> wry::Result<()> {
     let proxy = event_loop.create_proxy();
     // once the user goes on without a node, the node turning up later must not reload the chat under them
     let mut offline = false;
-    event_loop.run(move |event, _, flow| {
+    let mut relay = call::Relay::default();
+    let mut call_window: Option<CallWindow> = None;
+    // held for their Drop: the microphone goes off, rtc-node is killed
+    let mut _engine: Option<crate::call_rtc::Engine> = None;
+    let mut _node: Option<crate::rtc_node::Node> = None;
+    // core-1 spike (TASK-084), until the camera check on hardware has passed: `RADICA_CALL_SPIKE=1 cargo run` opens
+    // the call window at start
+    #[cfg(debug_assertions)]
+    if std::env::var_os("RADICA_CALL_SPIKE").is_some() {
+        let open = serde_json::json!({ "v": 1, "op": "open", "call": "spike", "media": "video", "backend": "webview" });
+        let _ = proxy.send_event(Ui::CallPage(open.to_string()));
+    }
+    event_loop.run(move |event, target, flow| {
         *flow = ControlFlow::Wait;
         let status = |text: &str, failed: bool| {
             let arg = serde_json::to_string(text).unwrap_or_default();
             let _ = webview.evaluate_script(&format!("setStatus({arg},{failed})"));
         };
+        let mut calls = Vec::new();
         match event {
+            Event::UserEvent(Ui::CallPage(msg)) => calls = relay.from_page(&msg, call_backends()),
+            Event::UserEvent(Ui::CallWindow(id, msg)) => {
+                if call_window.as_ref().is_some_and(|c| c.window.id() == id) {
+                    calls = relay.from_window(&msg);
+                }
+            }
+            Event::UserEvent(Ui::Node(call, Ok(started))) => {
+                if let Some(actions) = relay.node_ready(&call, &started.url) {
+                    _node = Some(started);
+                    calls = actions;
+                }
+            }
+            Event::UserEvent(Ui::Node(call, Err(e))) => {
+                eprintln!("Radica: {e}");
+                if let Some(msg) = relay.node_failed(&call, &e) {
+                    post_call_to_page(&webview, &msg);
+                }
+            }
+            Event::UserEvent(Ui::NodeProgress(call, received, total)) => {
+                calls.extend(relay.node_progress(&call, received, total));
+            }
+            Event::UserEvent(Ui::Engine(call, event)) => calls = relay.engine_event(&call, event),
             Event::UserEvent(Ui::Status(s)) => status(&s, false),
             Event::UserEvent(Ui::Failed(e)) => status(&e, true),
             Event::UserEvent(Ui::Open) if offline => {}
@@ -577,13 +743,64 @@ pub fn run_with_mode(mode: AppMode) -> wry::Result<()> {
                 let _ = webview.evaluate_script(&post_to_frames(&d.to_string()));
             }
             Event::WindowEvent {
+                window_id,
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                voice_ctrl_close.cancel();
-                *flow = ControlFlow::Exit;
+                if window_id == window.id() {
+                    // `run` exits the process without running destructors
+                    call_window = None;
+                    _node = None;
+                    _engine = None;
+                    voice_ctrl_close.cancel();
+                    *flow = ControlFlow::Exit;
+                } else if call_window.as_ref().is_some_and(|c| c.window.id() == window_id) {
+                    calls = relay.closed_by_user();
+                }
             }
             _ => {}
+        }
+        let failed = relay.perform(calls, |action| {
+            match action {
+                call::Action::Open => {
+                    let opened = open_call_window(target, &mut call_context, proxy.clone(), mode.title())
+                        .inspect_err(|e| eprintln!("Radica: could not open the call window: {e}"))?;
+                    call_window = Some(opened);
+                }
+                call::Action::Close => {
+                    call_window = None;
+                    _node = None;
+                    _engine = None;
+                }
+                call::Action::StartEngine(call, offer) => {
+                    let events = proxy.clone();
+                    _engine = Some(crate::call_rtc::Engine::start(offer, move |e| {
+                        let _ = events.send_event(Ui::Engine(call.clone(), e));
+                    }));
+                }
+                call::Action::EngineAnswer(sdp) => {
+                    if let Some(e) = &_engine {
+                        e.accept(sdp);
+                    }
+                }
+                call::Action::EngineMute(on) => {
+                    if let Some(e) = &_engine {
+                        e.set_muted(on);
+                    }
+                }
+                call::Action::StopEngine => _engine = None,
+                call::Action::StartNode(call) => spawn_node(proxy.clone(), call, mode),
+                call::Action::ToWindow(msg) => {
+                    if let Some(c) = &call_window {
+                        let _ = c.webview.evaluate_script(&format!("window.radicaCall&&window.radicaCall({msg})"));
+                    }
+                }
+                call::Action::ToPage(msg) => post_call_to_page(&webview, &msg),
+            }
+            Ok(())
+        });
+        if let Some(msg) = failed {
+            post_call_to_page(&webview, &msg);
         }
     });
 }
@@ -653,5 +870,18 @@ mod tests {
         let full_script = native_storage_script("{}", AppMode::Full);
         assert!(full_script.contains("getAppMode: function() { return \"full\"; }"));
         assert!(full_script.contains(&format!("getAppVersion: function() {{ return \"{}\"; }}", env!("CARGO_PKG_VERSION"))));
+        assert!(full_script.contains("callCapabilities: function() { return \"{\\\"backends\\\":["));
+        assert!(full_script.contains("sendIpc(\"call:\" + String(json))"));
+    }
+
+    #[test]
+    fn the_call_window_gets_devices_and_nothing_else() {
+        use PermissionKind::*;
+        for kind in [Camera, Microphone, Autoplay] {
+            assert_eq!(call_permission(kind), PermissionResponse::Allow);
+        }
+        for kind in [Geolocation, Notifications, ClipboardRead, Other] {
+            assert_eq!(call_permission(kind), PermissionResponse::Deny);
+        }
     }
 }

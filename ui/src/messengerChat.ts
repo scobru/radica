@@ -69,6 +69,7 @@ import { bridgeDisplayName, isBridgeSender, maskedRelay } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
 import { formatTtlLabel } from "./secretChat.ts";
+import { canCall } from "./calls.ts";
 import { drLevel } from "./secretRatchet.ts";
 import { burnAtOf, checksHtml, deliveryOf, nextTtl, tickBurnCountdowns, type ConversationState } from "./conversationState.ts";
 import { type ChatMessage, type Community, type PrivateRoom, type UserIdentity } from "./types.ts";
@@ -117,6 +118,7 @@ export interface MessengerDeps {
   onClearActiveChat: () => Promise<void>;
   onResetSecretSession?: (peerPubkey: string) => Promise<void>;
   onRemovePeer: (peerPubkey: string, secret?: boolean) => void;
+  onStartCall?: (peerPubkey: string, media: "audio" | "video") => void;
   isPeerBlocked?: (pubkey: string) => boolean;
   onToggleBlockPeer?: (pubkey: string) => Promise<void>;
   onLeavePrivateRoom: (room: PrivateRoom) => Promise<void>;
@@ -288,6 +290,14 @@ export function createMessengerChat(deps: MessengerDeps) {
   const inviteTopBtn = rootEl.querySelector("#rm-btn-invite-top") as HTMLButtonElement;
   const safetyTopBtn = rootEl.querySelector("#rm-btn-safety-verify") as HTMLButtonElement;
   const resetSecretTopBtn = rootEl.querySelector("#rm-btn-reset-secret") as HTMLButtonElement | null;
+  const callBtns = (["audio", "video"] as const).map((media) => {
+    const btn = rootEl.querySelector(`#rm-btn-call-${media}`) as HTMLButtonElement;
+    btn.addEventListener("click", () => {
+      const peer = deps.getActiveState().peer;
+      if (peer) deps.onStartCall?.(peer, media);
+    });
+    return btn;
+  });
   const drawerToggleBtn = rootEl.querySelector("#rm-btn-drawer-toggle") as HTMLButtonElement;
 
   const threadSearchBarEl = rootEl.querySelector("#rm-thread-search-bar") as HTMLElement;
@@ -788,6 +798,9 @@ export function createMessengerChat(deps: MessengerDeps) {
     if (!hasActiveConv) {
       attachBtnEl.disabled = true;
     }
+    // calls: a plain DM with someone else, not blocked, in an app that has them
+    const callable = canSendMedia && !!st.peer && !st.isSecret && st.peer !== me && canCall();
+    for (const b of callBtns) b.style.display = callable ? "inline-flex" : "none";
     pttBtnEl.disabled = !canSendMedia || !canRecordVoice();
     vnoteBtnEl.disabled = !canSendMedia || !canCaptureVideoNote();
     walkieBtnEl.disabled = !hasActiveConv;

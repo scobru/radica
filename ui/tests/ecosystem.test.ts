@@ -58,7 +58,14 @@ test("ecosystem: includes all requested projects", () => {
   assert.equal(freetree?.author, "by @scobru");
 
   assert.ok(names.includes("Aula"));
-  assert.ok(!names.includes("Spore"));
+  const spore = ECOSYSTEM.find((e) => e.name === "Spore")!;
+  assert.equal(spore.repo, "https://github.com/scobru/spore/releases");
+  assert.equal(spore.launcherLabel, "Radio");
+  assert.equal(spore.category, "affiliated");
+  // a desktop app: nothing to open on the node or the web, so every link is the releases page
+  assert.equal(spore.key ?? spore.web, undefined);
+  assert.equal(hrefOf(spore, "http://127.0.0.1:7509"), spore.repo);
+  assert.ok(ecosystemCard("http://127.0.0.1:7509").includes(`href="${spore.repo}"`));
   const aula = ECOSYSTEM.find((e) => e.name === "Aula");
   assert.equal(aula?.key, "GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes");
   assert.equal(hrefOf(aula!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes/#/");

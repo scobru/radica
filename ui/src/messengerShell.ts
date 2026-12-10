@@ -98,6 +98,8 @@ export function messengerShellHtml(): string {
           </div>
 
           <div class="rm-header-controls">
+            <button type="button" class="rm-icon-btn" id="rm-btn-call-audio" style="display: none;" title="Voice call" aria-label="Voice call"><svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg></button>
+            <button type="button" class="rm-icon-btn" id="rm-btn-call-video" style="display: none;" title="Video call" aria-label="Video call">${renderIcon("video", { className: "icon-sm" })}</button>
             <button type="button" class="rm-icon-btn rm-walkie-btn" id="rm-btn-walkie" aria-pressed="false" title="Walkie-Talkie mode: fast 10s push-to-talk &amp; auto-play incoming voice notes">${renderIcon("radio", { className: "icon-sm" })}</button>
             <div class="rm-menu-wrap">
               <button type="button" class="rm-icon-btn" data-menu="rm-header-menu" aria-haspopup="menu" aria-expanded="false" title="More"><svg viewBox="0 0 24 24" class="svg-icon icon-md"><circle cx="12" cy="5" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/></svg></button>

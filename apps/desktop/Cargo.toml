@@ -29,7 +29,19 @@ directories = "6"
 wry = "0.57.1"
 tao = "0.37.2"
 cpal = "0.15"
+getrandom = "0.3" # rtc-node's token (rtc_node.rs)
+# the `rust` call backend (call_rtc.rs), spore's versions. `opus` builds libopus with cmake.
+webrtc = "0.21"
+rtc = "0.21"
+opus = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+async-trait = "0.1"
+bytes = "1"
 
 # The icon inside radica.exe (build.rs). Built on Windows only.
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
+
+# rtc_node.rs: the job object that kills rtc-node with the app
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

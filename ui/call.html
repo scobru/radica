@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Radica call</title>
+    <link rel="stylesheet" href="/src/callWindow.css" />
+  </head>
+  <!-- The desktop app's call window (TASK-084): all of a call's UI and webview media. It talks only to the native host. -->
+  <body class="call-window">
+    <main class="call-main">
+      <h1 id="call-name">Radica call</h1>
+      <p id="call-status" role="status">Waiting for the call…</p>
+
+      <p id="call-audio-only" hidden>Audio only</p>
+
+      <div id="call-stage" class="call-stage" data-media="audio">
+        <video id="call-remote" class="call-remote call-blurred" autoplay playsinline aria-label="The other person's video"></video>
+        <p id="call-check" class="call-check" role="status">Blurred until checked on this device</p>
+        <video id="call-local" class="call-local" autoplay muted playsinline aria-label="Your camera"></video>
+      </div>
+
+      <div class="call-controls" role="group" aria-label="Call controls">
+        <button type="button" class="btn-primary" id="call-accept" hidden>Accept</button>
+        <button type="button" class="btn-secondary call-danger" id="call-decline" hidden>Decline</button>
+        <button type="button" class="btn-secondary" id="call-mute" aria-pressed="false" hidden>Mute</button>
+        <button type="button" class="btn-secondary" id="call-camera" aria-pressed="false" hidden>Camera off</button>
+        <button type="button" class="btn-secondary call-danger" id="call-hangup" hidden>Hang up</button>
+      </div>
+
+      <div class="call-moderation" role="group" aria-label="Moderation">
+        <button type="button" class="btn-secondary btn-sm" id="call-report" hidden>Report</button>
+        <button type="button" class="btn-secondary btn-sm" id="call-hide" hidden>Hide Author</button>
+      </div>
+    </main>
+    <script type="module" src="/src/callWindow.ts"></script>
+  </body>
+</html>

@@ -1371,6 +1371,26 @@
           </label>
         </div>
 
+        <!-- Section: Voice and video calls (shown only where the app supports them) -->
+        <div class="identity-section" id="settings-calls-section" style="display: none;">
+          <h4>
+            <span class="btn-icon-text">
+              <svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span>Voice &amp; Video Calls</span>
+            </span>
+          </h4>
+          <p>Calls connect the two devices directly: the other person sees your IP address, and Google's STUN server sees it too. Only people you have written to can ring you, and only while Radica is open. On this device only.</p>
+          <label style="display: flex; gap: 6px; align-items: center; font-size: 0.85rem;">
+            <input type="checkbox" id="calls-toggle" />
+            Enable voice and video calls
+          </label>
+          <div class="identity-field">
+            <label for="call-backend-select">Call backend:</label>
+            <select id="call-backend-select"></select>
+          </div>
+          <p><b>Rust WebRTC</b> is audio only. <b>libp2p</b> (Windows) downloads <code>rtc-node</code> (about 43 MB, from libp2p-rtc's nightly build) on first use; the other person needs the same setting, and relays see your IP address.</p>
+        </div>
+
         <!-- Section: App Version & Updates -->
         <div class="identity-section" id="settings-app-update-section" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
           <div>
@@ -1574,6 +1594,12 @@
           <p>Inside <b>Moments</b> (shortcut <code>g v</code>), switch to the <b>🎬 Reels</b> filter for a vertical short-video player with keyboard navigation (<code>↑</code>/<code>↓</code>) and mobile fullscreen swipe, likes, comments, and moderation controls.</p>
         </details>
 
+        <details><summary>📻 Spore radio</summary>
+          <p><b>Spore</b> is a desktop app for live peer-to-peer radio: get it from <b>Apps → Radio</b>. Paste a station link (<code>spore:radio:&lt;id&gt;</code>) in a post, chat or community message to show its radio card, or put it in your profile bio to show the card in your profile's <b>Connections</b> tab. <b>Tune In on Spore</b> opens the station in the Spore app.</p>
+          <p>The card says <b>LIVE NOW</b>, <b>OFFLINE</b> or, when your node cannot read the station, <b>STATUS UNKNOWN</b>. It refreshes by itself, within about half a minute. With a Spore release that does not yet refresh its station while on air, a live station reads offline after 90 seconds; so does one whose computer clock is far off.</p>
+          <p><b>Station text is not verified</b>: anyone who knows the station link can change the name, the track or the on-air status. Offensive words follow your <b>Settings → Offensive Words</b> choice. People you hide or block have no radio card on their profile; use <b>Hide Author</b> there, or <b>Report</b> and <b>Hide author</b> on the post that carries a link.</p>
+        </details>
+
         <details><summary>✉️ Mail on all your devices</summary>
           <p>In <b>Mail</b>, your <b>Sent</b>, <b>Drafts</b> and <b>Contacts</b> follow you to every device that uses the same identity: send a mail from the computer and it shows in Sent on your phone. A mail or contact you delete on one device goes away on the others too, and so does a mail you delete from the Inbox. To rename a contact, press ✏️ next to it in <b>Contacts</b>.</p>
           <p>They are sealed so only you can open them; the network sees only that you keep some records, not who you wrote to or what. Another device catches up when you open Mail or press <b>Refresh</b>. Up to the newest 200 sent mails, 50 drafts and 500 contacts are copied over the first time, and a very long mail reaches your other devices cut short (the device that wrote it keeps the full text).</p>
@@ -1622,7 +1648,7 @@
 
         <details><summary>🧩 Apps Launcher (Freenet Ecosystem)</summary>
           <ul>
-            <li><b>One home for Freenet apps</b>: Open <b>Apps</b> in the left rail (or press <code>g e</code>) to browse built-in Radica experiences (Moments, Communities, Articles, Chat, Mail, Music) and ecosystem dApps like River, Freenet Mail, Viso, FreeTunes, FreePolls, FreeNames, Delta, Orto (also as separate Notes, Calendar, Tasks, Contacts, Files and Secrets cards), Asocial, Fisherman's Horizon, FreeHole, Freetree, Aula, Hive, Atlas, Folio, Clover Search (a search engine for Freenet sites), Clover Reader (a feed reader for Freenet sites and feeds) and Fedlink Portal (claim an ActivityPub / Mastodon identity for your Freenet presence, on Freenet). <b>Fedlink</b> (a bridge between Radica and Mastodon / the Fediverse) is marked <b>⚠ Outside Freenet</b>: it is a normal website, so it sees your IP address like any site.</li>
+            <li><b>One home for Freenet apps</b>: Open <b>Apps</b> in the left rail (or press <code>g e</code>) to browse built-in Radica experiences (Moments, Communities, Articles, Chat, Mail, Music) and ecosystem dApps like River, Freenet Mail, Viso, FreeTunes, FreePolls, FreeNames, Delta, Orto (also as separate Notes, Calendar, Tasks, Contacts, Files and Secrets cards), Asocial, Fisherman's Horizon, FreeHole, Freetree, Spore (radio, a desktop app), Aula, Hive, Atlas, Folio, Clover Search (a search engine for Freenet sites), Clover Reader (a feed reader for Freenet sites and feeds) and Fedlink Portal (claim an ActivityPub / Mastodon identity for your Freenet presence, on Freenet). <b>Fedlink</b> (a bridge between Radica and Mastodon / the Fediverse) is marked <b>⚠ Outside Freenet</b>: it is a normal website, so it sees your IP address like any site.</li>
             <li><b>Launch on your own node</b>: Apps with a Freenet site key open straight on your local node (<code>/v1/contract/web/&lt;key&gt;/#/</code>) in a dedicated tab so Freenet's gateway wraps each app in its own isolated shell, while built-in tools (Articles, Chat, Mail, Music) can also jump right into Radica's native views.</li>
             <li><b>Pin &amp; customize</b>: Star favorites to keep them at the top, copy node URLs in 1 click, or click <b>+ Add site</b> to save any Freenet contract key/URL to your personal launcher (persisted in your durable node package).</li>
           </ul>
@@ -1724,6 +1750,15 @@
             <li><b>Circular Video Messages (🎥)</b>: Tap <b>🎥</b> (or <b>📎 → Video message</b>) to record or attach up to 60s circular 1:1 video bubbles. Frames are scanned on your device by <b>Desert Ant</b> before AES-GCM encryption, cropped/transcoded to fragmented MP4 via WebCodecs (<code>mediabunny</code>), and decrypted progressively on playback.</li>
             <li><b>Native Apps &amp; Sandboxed Browsers</b>: Freenet's web gateway (<code>shell.html</code>) sandboxes web contracts in an opaque-origin iframe without <code>allow="microphone; camera"</code>. Radica's native <b>Desktop</b> (<code>radica</code>, <code>radica-messenger</code>, via Rust <code>cpal</code>) and <b>Android</b> (<code>org.freenet.radica</code>, via native <code>MediaRecorder</code> + camera video capture) wrappers bridge real mic &amp; camera recording through <code>window.__radicaNative</code> directly inside the sandbox, and mobile browsers use native <code>&lt;input capture="user"&gt;</code> camera capture. On plain desktop browsers inside the Freenet sandbox, redundant capture buttons are hidden automatically while <b>📻 Walkie-Talkie</b> auto-play and circular video playback stay enabled.</li>
           </ul>
+        </details>
+
+        <details><summary>📞 Voice and video calls (Desktop app)</summary>
+          <p>In <b>Radica Desktop</b> and <b>Radica Messenger</b> on Windows, macOS and Linux, open a direct message and press <b>Voice call</b> or <b>Video call</b> in its header. The call opens in its own window, where you can <b>Mute</b>, turn the <b>camera off</b> and <b>Hang up</b>. <b>Linux calls are audio only.</b> Browsers and Android have no calls, and neither do Secret Chats or groups.</p>
+          <p><b>Backends</b> (<b>Settings → Voice &amp; Video Calls</b>): <b>Automatic</b> and <b>Webview</b> calls work with each other and with <b>Rust WebRTC</b>, which is audio only: a video call with it becomes a voice call, and the call window says <b>Audio only</b>. <b>libp2p</b> (Windows) needs both people to choose it, downloads <code>rtc-node</code> (about 43 MB) on first use, and relays see your IP address.</p>
+          <p><b>Turn them on</b>: calls are off until you enable them, on the first call button you press or in <b>Settings → Voice &amp; Video Calls</b>. Both people need calls on and a recent Radica.</p>
+          <p><b>Who can ring you</b>: only people you have sent at least one message to, and never someone you hid or blocked. It rings only while Radica is open; with no answer within 60 seconds the call ends. Your camera and microphone turn on only when you press <b>Accept</b>.</p>
+          <p><b>Privacy</b>: unlike voice and video messages, a call connects the two devices directly, so the other person sees your IP address, and Google's STUN server sees it too. There is no relay (TURN) server, so some networks cannot connect. The call is set up through your encrypted direct message; others can still see that a call signal was sent, to whom and when. Nothing is recorded.</p>
+          <p><b>Moderation</b>: the other person's video stays blurred until the on-device filter has checked it, and blurs again if a later picture is flagged or cannot be checked. The call window has <b>Report</b> (goes on your blocklist) and <b>Hide Author</b> (hides them and hangs up).</p>
         </details>
 
         <details><summary>📄 Single Post View, Threaded Comments &amp; Media</summary>
