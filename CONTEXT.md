@@ -40,7 +40,7 @@ Terms the code and its reviews use. Keep them exact.
 ## Calls (TASK-084)
 
 - **Call signal** (`call_signal` in `inbox/<peer>`) — ring, accept, decline or hang up of a 1:1 call, with the SDP or libp2p PeerId and hint, sealed like a direct message. One state slot per author and peer. Never a chat message: no bubble, preview, unread or notification.
-- **Call window** — a second native window on the bundled origin that holds the call UI and, for webview and libp2p media, the camera and microphone, because the sandboxed page cannot capture. The page signals and moderates; the host relays between them.
+- **Call window** — a second native window (on Android, a second WebView over the app's) on the bundled origin that holds the call UI and, for webview and libp2p media, the camera and microphone, because the sandboxed page cannot capture. The page signals and moderates; the host relays between them.
 - **Call backend** (`auto` / `webview` / `rust` / `libp2p`) — who carries the media. `webview` and `rust` interoperate (WebRTC); `libp2p` needs both ends. `rust` (`call_rtc.rs`, `webrtc-rs` + `cpal`) is audio only, keeps audio out of the webview and is Linux's only backend; its call window is controls only.
 - **rtc-node** — the libp2p backend's sidecar (free-network/libp2p-rtc, `rtc_node.rs`), x86-64 Windows only: downloaded on first use, loopback WebSocket behind a random token the page never sees, stopped after each call and killed with the app by a job object. Media channels count only if their PeerId is the one in the sealed signal.
 

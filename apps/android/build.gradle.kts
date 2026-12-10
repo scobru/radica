@@ -68,6 +68,12 @@ android {
     }
 }
 
+dependencies {
+    // CallRelayTest runs on the JVM, where Android's own org.json is a stub that throws
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+}
+
 // Radica web inside the APK (MainActivity's BUNDLED): opened when no Freenet node answers, so chat over the local network
 // still works. Only the app itself: the image filter, translation engine and GIFs (~58 MB) stay in their Freenet
 // containers. Build the UI first (npm --prefix ui run build); without ui/dist the APK simply has no offline mode.
