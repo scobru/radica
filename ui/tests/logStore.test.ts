@@ -357,3 +357,90 @@ describe("LogStore stateful engine", () => {
     store.dispose();
   });
 });
+
+// TASK-088: a state slot (`call_signal`, `chat_read`, `dm_ref`...) keeps one key per author and subject, so a newer
+// entry arrives under a key this device already holds. It used to be dropped until a page reload.
+describe("LogStore: a replaced state slot is a change", () => {
+  const KEY = "alice:call_signal:abc";
+  const slot = (ts: number, sig: string) => entry("alice", "call_signal:abc", ts, `{"type":"call_signal","n":${ts}}`, sig);
+  const other = entry("bob", "dm_ref:r1", 50, '{"type":"dm_ref"}', "sig-bob");
+
+  function rig() {
+    const changed: string[] = [];
+    const synced: string[] = [];
+    const pushed: Record<string, LogEntry>[] = [];
+    const store = new LogStore({
+      storage: makeMemoryStorage(),
+      net: { get: async () => null, push: async (_id, v) => void pushed.push((v as { entries: Record<string, LogEntry> }).entries), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => null,
+      onApplied: () => {},
+      onChanged: (n) => changed.push(n),
+      onSynced: (n) => synced.push(n),
+      verify: async (_msg, sig) => !sig.startsWith("forged"),
+    });
+    const stored = () => store.record("inbox/B")[KEY];
+    return { store, changed, synced, pushed, stored };
+  }
+
+  it("take stores a newer entry under a key it holds and fires onChanged once", async () => {
+    const r = rig();
+    r.store.save("inbox/B", [slot(100, "s1"), other]);
+    await r.store.take("inbox/B", { [KEY]: slot(200, "s2"), "bob:dm_ref:r1": other });
+    assert.equal(r.stored().ts, 200);
+    assert.equal(r.stored().sig, "s2");
+    assert.equal(r.store.entries("inbox/B").length, 2);
+    assert.deepEqual(r.changed, ["inbox/B"]);
+    assert.deepEqual(r.pushed, [], "nothing of mine to send back");
+  });
+
+  it("applyChange delta and state both deliver a replaced slot", async () => {
+    const r = rig();
+    r.store.save("inbox/B", [slot(100, "s1")]);
+    await r.store.applyChange("inbox/B", { delta: JSON.stringify({ entries: { [KEY]: slot(200, "s2") } }) });
+    assert.equal(r.stored().ts, 200);
+    await r.store.applyChange("inbox/B", { state: JSON.stringify({ entries: { [KEY]: slot(300, "s3") } }) });
+    assert.equal(r.stored().ts, 300);
+    assert.deepEqual(r.changed, ["inbox/B", "inbox/B"]);
+  });
+
+  it("an identical remote stays a no-op", async () => {
+    const r = rig();
+    r.store.save("inbox/B", [slot(100, "s1"), other]);
+    const before = r.store.raw("inbox/B");
+    for (let i = 0; i < 3; i++) await r.store.take("inbox/B", { [KEY]: slot(100, "s1"), "bob:dm_ref:r1": other });
+    assert.equal(r.store.raw("inbox/B"), before);
+    assert.deepEqual([r.changed, r.pushed], [[], []]);
+    assert.deepEqual(r.synced, ["inbox/B", "inbox/B", "inbox/B"]);
+  });
+
+  it("an older remote under the same key keeps mine and sends it back", async () => {
+    const r = rig();
+    r.store.save("inbox/B", [slot(300, "s3")]);
+    await r.store.take("inbox/B", { [KEY]: slot(150, "s0") });
+    assert.equal(r.stored().ts, 300);
+    assert.deepEqual(r.changed, []);
+    assert.equal(r.pushed.length, 1);
+    assert.equal(r.pushed[0][KEY].ts, 300);
+  });
+
+  it("the same time breaks the tie by the larger signature, as the contract does", async () => {
+    const r = rig();
+    r.store.save("inbox/B", [slot(100, "s5")]);
+    await r.store.take("inbox/B", { [KEY]: slot(100, "s1") }); // smaller: mine stays and goes back
+    assert.equal(r.stored().sig, "s5");
+    assert.deepEqual([r.changed.length, r.pushed.length], [0, 1]);
+    await r.store.take("inbox/B", { [KEY]: slot(100, "s9") }); // larger: theirs wins
+    assert.equal(r.stored().sig, "s9");
+    assert.deepEqual([r.changed.length, r.pushed.length], [1, 1]);
+  });
+
+  it("a forged newer entry under my key does not replace it", async () => {
+    const r = rig();
+    r.store.save("inbox/B", [slot(100, "s1")]);
+    await r.store.take("inbox/B", { [KEY]: slot(999, "forged-sig") });
+    assert.equal(r.stored().sig, "s1");
+    assert.deepEqual(r.changed, []);
+    assert.equal(r.pushed[0]?.[KEY]?.sig, "s1", "the verified one is sent back");
+  });
+});

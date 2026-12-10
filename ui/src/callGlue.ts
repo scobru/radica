@@ -1,6 +1,6 @@
 // Calls, the page's side (TASK-084): wires the controller (calls.ts) to the DM signals and the native call window, and
 // does what the window cannot: check remote frames with the on-device filter, Report and Hide Author.
-import { callHost, canCall, createCallController, getCallsEnabled, readCallEvent, setCallsEnabled, type CallController, type CallMediaKind } from "./calls.ts";
+import { callHost, canCall, createCallController, getCallsEnabled, inboxPollMs, readCallEvent, setCallsEnabled, type CallController, type CallMediaKind } from "./calls.ts";
 import { confirmDialog, showToast } from "./dialogs.ts";
 import { freenet } from "./freenet";
 import { isFrameBlocked } from "./mediaStream.ts";
@@ -32,7 +32,11 @@ function calls(): CallController | null {
         me: identity.pubkey,
         send: (peer, signal) => freenet.sendCallSignal(identity, peer, signal),
         host: (msg) => {
-          if (msg.op === "open") current = { call: msg.call, peer: msg.peer.key };
+          if (msg.op === "open") {
+            current = { call: msg.call, peer: msg.peer.key };
+            // fetch the peer's inbox now, so the invite or accept written into it later does not wait for that GET
+            void freenet.refreshLog(`inbox/${msg.peer.key}`, false, true);
+          }
           else if (msg.op === "end" && current?.call === msg.call) current = null;
           callHost(msg);
         },
@@ -108,8 +112,17 @@ export function initCalls(d: CallGlueDeps): void {
   });
   freenet.onCallSignal((signal, author, ts) => calls()?.onSignal(signal, author, ts));
 
+  let lastPoll = 0;
   // hidden or blocked while on the line, from here or another device: the call ends
   setInterval(() => {
     if (current && (deps.isHidden(current.peer) || freenet.isBlocked(current.peer))) calls()?.end();
+    // re-read my inbox: a call signal whose notification was lost still arrives (TASK-088)
+    const me = deps.identity()?.pubkey;
+    const ms = inboxPollMs({ on: getCallsEnabled(), visible: !document.hidden, waiting: calls()?.waiting() ?? false });
+    // half a tick of slack: a timer firing a few ms early must not skip a whole tick
+    if (me && ms !== null && Date.now() - lastPoll >= ms - 1000) {
+      lastPoll = Date.now();
+      void freenet.refreshLog(`inbox/${me}`, true, true);
+    }
   }, 2000);
 }

@@ -273,7 +273,9 @@ export class LogStore {
       return !r || e.ts > r.ts || (e.ts === r.ts && e.sig > r.sig);
     });
     const remoteCount = Object.keys(checkedRemote).length;
-    if (missing.length === 0 && verifiedLocal.length === remoteCount && verifiedLocal.length === local.length) {
+    // equal key sets: a newer entry under a key I hold (a replaced state slot) still counts as a change
+    const same = Object.entries(checkedRemote).every(([k, e]) => localByKey.get(k)?.sig === e.sig);
+    if (missing.length === 0 && verifiedLocal.length === remoteCount && verifiedLocal.length === local.length && same) {
       this.unsentLogs.delete(name);
       this.deps.onSynced?.(name);
       return;
