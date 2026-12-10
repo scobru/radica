@@ -7,7 +7,9 @@ import { registerHooks } from "node:module";
 import * as ed from "@noble/ed25519";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
+  CALL_POLL_MS,
   CONNECT_TIMEOUT_MS,
+  IDLE_POLL_MS,
   INVITE_MAX_AGE_MS,
   RING_TIMEOUT_MS,
   SETUP_TIMEOUT_MS,
@@ -15,6 +17,7 @@ import {
   createCallController,
   getCallBackend,
   getCallsEnabled,
+  inboxPollMs,
   localBackend,
   offerTransport,
   parseCallSignal,
@@ -52,7 +55,7 @@ registerHooks({
 });
 delete (globalThis as any).BroadcastChannel; // the client singleton would keep the test process open
 const { FreenetClient, freenet } = await import("../src/freenet.ts");
-const { initCalls } = await import("../src/callGlue.ts");
+const { initCalls, startCall } = await import("../src/callGlue.ts");
 
 const ME = "a".repeat(64);
 const PEER = "b".repeat(64);
@@ -405,6 +408,128 @@ test("calls: a signal that cannot be sent ends the call", async (t) => {
   assert.deepEqual(r.notes, ["Could not send the call signal"]);
 });
 
+// ---- TASK-088: ringing counts from the invite written; what the inbox poll needs ----
+
+const flush = () => new Promise((done) => setImmediate(done));
+/** A `send` the test settles by hand, oldest signal first. */
+function held() {
+  const queue: (() => void)[] = [];
+  return {
+    send: () => new Promise<void>((ok) => void queue.push(ok)),
+    release: async () => {
+      queue.shift()!();
+      await flush();
+    },
+  };
+}
+
+test("calls: the caller rings RING_TIMEOUT_MS from the invite written, not from the window opening", async (t) => {
+  const w = held();
+  const r = rig(t, { send: w.send });
+  r.calls.start(PEER, "audio");
+  t.mock.timers.tick(4_000); // ICE gathering
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call: r.callId(), sdp: "o" });
+  t.mock.timers.tick(20_000); // sealing, PoW, the GET of a peer inbox this node never fetched
+  await w.release();
+  t.mock.timers.tick(RING_TIMEOUT_MS - 1);
+  assert.deepEqual(r.ops(), ["open"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(r.ops(), ["open", "end"]);
+  assert.deepEqual(r.kinds(), ["invite", "hangup:timeout"]);
+  assert.deepEqual(r.notes, ["No answer from Bob"]);
+});
+
+test("calls: an invite write that never ends still stops ringing RING_TIMEOUT_MS after the offer", (t) => {
+  const r = rig(t, { send: () => new Promise(() => {}) });
+  r.calls.start(PEER, "audio");
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call: r.callId(), sdp: "o" });
+  t.mock.timers.tick(RING_TIMEOUT_MS - 1);
+  assert.deepEqual(r.ops(), ["open"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(r.ops(), ["open", "end"]);
+});
+
+test("calls: a failed invite write closes the call and does not ring again", async (t) => {
+  const r = rig(t, { send: () => Promise.reject(new Error("offline")) });
+  r.calls.start(PEER, "audio");
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call: r.callId(), sdp: "o" });
+  await flush();
+  assert.deepEqual(r.ops(), ["open", "end"]);
+  t.mock.timers.tick(10 * RING_TIMEOUT_MS);
+  assert.deepEqual(r.ops(), ["open", "end"]);
+  assert.deepEqual(r.kinds(), ["invite"], "no hang up for a call that was closed");
+  assert.deepEqual(r.notes, ["Could not send the call signal"]);
+});
+
+test("calls: an invite written after the answer came keeps the connect timer", async (t) => {
+  const w = held();
+  const r = rig(t, { send: w.send });
+  r.calls.start(PEER, "audio");
+  const call = r.callId();
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call, sdp: "o" });
+  t.mock.timers.tick(5_000);
+  r.ring({ call, kind: "accept", sdp: "a" }); // the node passed the invite on before the push returned
+  t.mock.timers.tick(5_000);
+  await w.release();
+  t.mock.timers.tick(CONNECT_TIMEOUT_MS - 5_000);
+  assert.deepEqual(r.kinds(), ["invite", "hangup:failed"]);
+  assert.deepEqual(r.notes, ["The call failed"]);
+});
+
+test("calls: an invite written after its call ended leaves the next call alone", async (t) => {
+  const w = held();
+  const r = rig(t, { send: w.send });
+  r.calls.start(PEER, "audio");
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call: r.callId(), sdp: "o1" });
+  r.calls.end();
+  r.calls.start(PEER, "audio");
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call: (r.host.at(-1) as { call: string }).call, sdp: "o2" });
+  t.mock.timers.tick(30_000);
+  await w.release(); // the first call's invite
+  await w.release(); // its hang up
+  t.mock.timers.tick(10_000);
+  await w.release(); // the second call's invite, 40 s in
+  t.mock.timers.tick(RING_TIMEOUT_MS - 1);
+  assert.deepEqual(r.ops(), ["open", "end", "open"]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(r.ops(), ["open", "end", "open", "end"]);
+});
+
+test("calls: waiting() from ringing until connected, on either side", (t) => {
+  const r = rig(t);
+  assert.equal(r.calls.waiting(), false, "no call");
+  r.calls.start(PEER, "audio");
+  const call = r.callId();
+  assert.equal(r.calls.waiting(), true, "caller, before the invite");
+  r.calls.onWindowEvent({ v: 1, ev: "offer", call, sdp: "o" });
+  assert.equal(r.calls.waiting(), true, "caller, ringing");
+  r.ring({ call, kind: "accept", sdp: "a" });
+  assert.equal(r.calls.waiting(), true, "caller, connecting");
+  r.calls.onWindowEvent({ v: 1, ev: "connected", call });
+  assert.equal(r.calls.waiting(), false, "caller, connected");
+  r.calls.end();
+  assert.equal(r.calls.waiting(), false, "ended");
+  r.ring();
+  assert.equal(r.calls.waiting(), true, "callee, ringing");
+  r.calls.onWindowEvent({ v: 1, ev: "answer", call: CALL, sdp: "a" });
+  assert.equal(r.calls.waiting(), true, "callee, after Accept");
+  r.calls.onWindowEvent({ v: 1, ev: "connected", call: CALL });
+  assert.equal(r.calls.waiting(), false, "callee, connected");
+  r.calls.end();
+  r.ring({ call: "2".repeat(32) });
+  t.mock.timers.tick(RING_TIMEOUT_MS);
+  assert.equal(r.calls.waiting(), false, "missed");
+});
+
+test("calls: how often the inbox is re-read", () => {
+  for (const visible of [true, false]) for (const waiting of [true, false]) assert.equal(inboxPollMs({ on: false, visible, waiting }), null, "calls off");
+  assert.equal(inboxPollMs({ on: true, visible: true, waiting: true }), CALL_POLL_MS);
+  assert.equal(inboxPollMs({ on: true, visible: false, waiting: true }), CALL_POLL_MS, "a call window may cover the page");
+  assert.equal(inboxPollMs({ on: true, visible: true, waiting: false }), IDLE_POLL_MS);
+  assert.equal(inboxPollMs({ on: true, visible: false, waiting: false }), null);
+  assert.deepEqual([CALL_POLL_MS, IDLE_POLL_MS], [2_000, 10_000]);
+});
+
 // ---- libp2p and rust backends (phases B and C) ----
 
 const P2P = { peerId: "p", hint: "h" };
@@ -636,6 +761,37 @@ test("calls: device copies are dropped so a large signal still fits a log entry"
   assert.deepEqual(b.heard, [[offer, alice.pk]]);
 });
 
+test("calls: a second call between the same two people rings, and its accept reaches the caller (TASK-088)", async () => {
+  const [alice, bob] = [await person(), await person()];
+  const [a, b] = [client(alice), client(bob)];
+  for (const c of [a, b]) c.logs.grind = () => 0; // proof of work is the node's check, not this test's
+  const at = (ms: number) => (a.logs.now = b.logs.now = () => ms);
+  /** `write` reaches the node, whose change notification reaches `to`, which still holds what it had before. */
+  const viaNode = async (to: any, name: string, write: () => Promise<unknown>) => {
+    const key = `freenet_log_${name}`;
+    const before = safeStorage.getItem(key);
+    await write();
+    const remote = safeStorage.getItem(key)!;
+    if (before === null) safeStorage.removeItem(key);
+    else safeStorage.setItem(key, before);
+    await to.logChanged(name, { state: JSON.stringify({ entries: JSON.parse(remote) }) });
+    await to.callQueue;
+  };
+  const heard = (c: any, from: string) => c.heard.filter(([, au]: [CallSignal, string]) => au === from).map(([s]: [CallSignal]) => `${s.kind}:${s.call[0]}`);
+  for (const [n, call] of [[1, "4".repeat(32)], [2, "5".repeat(32)]] as const) {
+    at(n * 100_000);
+    await viaNode(b, `inbox/${bob.pk}`, () => a.sendCallSignal(alice.identity, bob.pk, sig({ call, from: alice.pk, to: bob.pk })));
+    at(n * 100_000 + 1_000);
+    await viaNode(a, `inbox/${alice.pk}`, () => b.sendCallSignal(bob.identity, alice.pk, sig({ call, kind: "accept", from: bob.pk, to: alice.pk, sdp: "answer" })));
+    // Bob's own copy of his accept (for his other devices) is written in the background: wait, so both sides hold it
+    const copied = () => log(`inbox/${bob.pk}`).some((e) => e.author === bob.pk && e.ts === n * 100_000 + 1_000);
+    for (let i = 0; i < 1000 && !copied(); i++) await flush();
+    assert.ok(copied());
+  }
+  assert.deepEqual(heard(b, alice.pk), ["invite:4", "invite:5"], "the second invite rings");
+  assert.deepEqual(heard(a, bob.pk), ["accept:4", "accept:5"], "the second accept arrives");
+});
+
 // ---- callGlue: what the window cannot do ----
 
 test("calls: the page checks frames fail-closed, reports and hides, only for the current call", async (t) => {
@@ -706,4 +862,80 @@ test("calls: the page checks frames fail-closed, reports and hides, only for the
   isHidden = true;
   t.mock.timers.tick(2000);
   assert.deepEqual(toHost, [{ v: 1, op: "end", call: "3".repeat(32) }]);
+});
+
+test("calls: the page re-reads my inbox while a call waits and while idle on screen, and fetches the peer's (TASK-088)", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const [me, peer] = [await person(), await person()];
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 5_000_000 });
+  const toHost: any[] = [];
+  setBridge(["webview"], { call: (json: string) => toHost.push(JSON.parse(json)) });
+  setCallsEnabled(true);
+  setCallBackend("auto");
+
+  let listener: (e: unknown) => void = () => {};
+  const shell = {};
+  (globalThis as any).window = { parent: shell, addEventListener: (_: string, f: typeof listener) => (listener = f) };
+  const el = () => ({ appendChild() {}, setAttribute() {}, addEventListener() {}, remove() {}, classList: { add() {}, remove() {} }, style: {}, dataset: {} });
+  const doc = { hidden: false, baseURI: "https://radica.localhost/", getElementById: () => null, createElement: el, body: el() };
+  (globalThis as any).document = doc;
+
+  const reads: string[] = [];
+  let onSignal: (s: CallSignal, author: string, ts: number) => void = () => {};
+  Object.assign(freenet, {
+    canRingMe: () => true,
+    isBlocked: () => false,
+    sendCallSignal: async () => {},
+    onCallSignal: (cb: typeof onSignal) => ((onSignal = cb), () => {}),
+    refreshLog: async (name: string, force?: boolean, urgent?: boolean) => void reads.push(`${name}${force ? " forced" : ""}${urgent ? " urgent" : ""}`),
+  });
+  let identity: any = me.identity;
+  initCalls({ identity: () => identity, peerName: () => "Bob", isHidden: () => false, hideAuthor: () => {} });
+
+  const mine = `inbox/${me.pk} forced urgent`;
+  const warm = `inbox/${peer.pk} urgent`; // not forced: a GET already done or on its way is enough
+  // one interval at a time: a single long tick would run every interval at its end time
+  const over = (ms: number) => {
+    for (let i = 0; i < ms; i += 2_000) t.mock.timers.tick(2_000);
+    return reads.splice(0);
+  };
+  const times = (n: number) => Array(n).fill(mine);
+  const fromWindow = (msg: object) => listener({ data: { type: "radica_call", msg: { v: 1, ...msg } }, source: shell });
+
+  assert.deepEqual(over(60_000), times(6), "idle and visible: every 10 s");
+  doc.hidden = true;
+  assert.deepEqual(over(60_000), [], "idle and hidden: never");
+
+  // caller, while the call window covers the page
+  await startCall(peer.pk, "audio");
+  const call = toHost.findLast((m) => m.op === "open").call;
+  assert.deepEqual(reads.splice(0), [warm]);
+  assert.deepEqual(over(10_000), times(5), "waiting for an answer: every 2 s");
+  fromWindow({ ev: "offer", call, sdp: "o" });
+  onSignal(sig({ call, kind: "accept", from: peer.pk, to: me.pk, sdp: "a" }), peer.pk, Date.now());
+  assert.deepEqual(over(4_000), times(2), "connecting");
+  fromWindow({ ev: "connected", call });
+  assert.deepEqual(over(60_000), [], "connected, hidden");
+  fromWindow({ ev: "hangup", call });
+
+  // callee: ringing, then after Accept
+  const call2 = "6".repeat(32);
+  onSignal(sig({ call: call2, from: peer.pk, to: me.pk }), peer.pk, Date.now());
+  assert.equal(toHost.at(-1).op, "open");
+  assert.deepEqual(reads.splice(0), [warm]);
+  assert.deepEqual(over(4_000), times(2), "ringing here");
+  fromWindow({ ev: "answer", call: call2, sdp: "a" });
+  assert.deepEqual(over(4_000), times(2), "after Accept");
+  fromWindow({ ev: "connected", call: call2 });
+  assert.deepEqual(over(10_000), []);
+  fromWindow({ ev: "hangup", call: call2 });
+
+  doc.hidden = false;
+  setCallsEnabled(false);
+  assert.deepEqual(over(60_000), [], "calls off");
+  setCallsEnabled(true);
+  identity = null;
+  assert.deepEqual(over(60_000), [], "no identity");
+  identity = me.identity;
+  assert.equal(over(10_000).length, 1, "back on");
 });

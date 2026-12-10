@@ -66,6 +66,15 @@ export const CONNECT_TIMEOUT_MS = 60_000;
 export const INVITE_MAX_AGE_MS = 120_000;
 /** A libp2p caller's wait for its own offer: the first call downloads rtc-node. */
 export const SETUP_TIMEOUT_MS = 6 * 60_000;
+/** How often to re-read `inbox/<me>` while a call is not connected yet, and while idle with the page visible. */
+export const CALL_POLL_MS = 2_000;
+export const IDLE_POLL_MS = 10_000;
+
+/** How often to re-read `inbox/<me>` for call signals (a lost notification), or null not to. */
+export function inboxPollMs(s: { on: boolean; visible: boolean; waiting: boolean }): number | null {
+  if (!s.on) return null;
+  return s.waiting ? CALL_POLL_MS : s.visible ? IDLE_POLL_MS : null;
+}
 
 const REASONS: readonly CallReason[] = ["busy", "declined", "unsupported", "timeout", "ended", "failed"];
 const HOST_BACKENDS: readonly HostBackend[] = ["webview", "rust", "libp2p"];
@@ -174,6 +183,8 @@ export interface CallController {
   onWindowEvent(msg: CallWindowEvent): void;
   /** Hang up (or decline) the current call, if any. */
   end(reason?: CallReason): void;
+  /** A call is on and not connected yet: ringing either way, or connecting. */
+  waiting(): boolean;
 }
 
 type Current = {
@@ -204,15 +215,17 @@ export function createCallController(deps: CallControllerDeps): CallController {
     }[reason];
   };
 
-  const send = (peer: string, signal: CallSignal) => {
+  /** Settles when the signal is written, or after a failure has been told and its call closed. */
+  const send = (peer: string, signal: CallSignal): Promise<unknown> => {
     const failed = () => {
       deps.notify("Could not send the call signal");
       if (cur?.call === signal.call) close();
     };
     try {
-      void Promise.resolve(deps.send(peer, signal)).catch(failed);
+      return Promise.resolve(deps.send(peer, signal)).catch(failed);
     } catch {
       failed();
+      return Promise.resolve();
     }
   };
 
@@ -328,13 +341,17 @@ export function createCallController(deps: CallControllerDeps): CallController {
       const c = cur;
       if (!c || m.call !== c.call) return;
       switch (m.ev) {
-        case "offer":
+        case "offer": {
           if (c.role !== "caller" || c.invited || !(m.sdp || m.p2p)) return;
           c.invited = true;
-          // ringing starts when the invite leaves, not while rtc-node was downloading
-          if (c.transport === "libp2p") arm(c, RING_TIMEOUT_MS, () => expire(c, "timeout"));
-          signal(c, "invite", { ...(m.sdp ? { sdp: m.sdp } : {}), ...(m.p2p ? { p2p: m.p2p } : {}) });
+          // ringing counts from the invite written, not from gathering, rtc-node's download, sealing or the peer inbox's GET
+          const ring = () => arm(c, RING_TIMEOUT_MS, () => expire(c, "timeout"));
+          ring();
+          void signal(c, "invite", { ...(m.sdp ? { sdp: m.sdp } : {}), ...(m.p2p ? { p2p: m.p2p } : {}) }).then(() => {
+            if (cur === c && c.state === "ringing") ring();
+          });
           return;
+        }
         case "answer":
           if (c.role !== "callee" || c.state !== "ringing" || !(m.sdp || m.p2p)) return;
           c.state = "connecting";
@@ -360,5 +377,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
     },
 
     end,
+
+    waiting: () => !!cur && cur.state !== "connected",
   };
 }
