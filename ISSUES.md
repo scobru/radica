@@ -87,6 +87,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-083` | Music waveform invisible (bars drawn as lines, painted with fill) | 🟢 DONE (2026-12-09) | High | [`tasks/083-wave-bars-invisible.md`](tasks/083-wave-bars-invisible.md) |
 | `TASK-082` | Timed comments on the real waveform (avatars + tooltip), Radica-only log | 🟢 DONE (2026-12-09) | Medium | [`tasks/082-wave-timed-comments.md`](tasks/082-wave-timed-comments.md) |
 | `TASK-081` | The attester seeds FreeTunes releases (backup copy on its node) | 🟡 IN_PROGRESS | Medium | [`tasks/081-ft-seeding.md`](tasks/081-ft-seeding.md) |
+| `TASK-086` | Clover Reader in Apps | 🟢 DONE (2026-12-10) | Low | [`tasks/086-clover-reader-app.md`](tasks/086-clover-reader-app.md) |
 | `TASK-084` | Desktop voice/video calls: webview WebRTC, Rust WebRTC, libp2p | 🟡 IN_PROGRESS | High | [`tasks/084-desktop-calls.md`](tasks/084-desktop-calls.md) |
 | `TASK-085` | Spore in Apps; radio online/offline in profile Connections | 🟡 IN_PROGRESS | Medium | [`tasks/085-spore-app-radio-status.md`](tasks/085-spore-app-radio-status.md) |
 | `TASK-078` | Community links on the landing page | 🟢 DONE (2026-12-08) | Low | [`tasks/078-landing-community-links.md`](tasks/078-landing-community-links.md) |

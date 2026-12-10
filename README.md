@@ -357,6 +357,7 @@ In a terminal it runs full screen: conversations on the left (↑ ↓, Enter, De
 - **Freenet Companion Ecosystem**:
   - [Spore](https://github.com/scobru/spore/releases) (Desktop app for live peer-to-peer radio: a `spore:radio:<id>` link in a post, chat or profile bio shows the station with its live, offline or unknown status; station text is not verified)
   - [FreeTunes](https://github.com/scobru/freetunes) (Decentralized music player & releases; the attester can optionally seed live releases with `FT_SEED=1`, a backup copy on its node, off by default, no availability guarantee: see `attester/README.md`)
+  - [Clover Reader](https://github.com/free-network/clover-reader) (`74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us`) (Feed reader for Freenet sites and feeds, Radica included, by clover; in the Apps Launcher)
   - [FreePolls](https://github.com/scobru/freepolls) (Anonymous polls in posts & chat)
   - [FreeNames](https://github.com/scobru/freenames) (Decentralized names and resolver)
   - [Orto](https://github.com/scobru/orto) (Encrypted organizer & blog vault)
