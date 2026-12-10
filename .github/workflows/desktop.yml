@@ -120,6 +120,7 @@ jobs:
         if: env.KEYSTORE_BASE64 != ''
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > apps/android/release.keystore
+      - run: gradle -p apps/android testFullDebugUnitTest
       - run: gradle -p apps/android assembleRelease
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

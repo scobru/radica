@@ -121,7 +121,7 @@ export function getCallBackend(): CallBackend {
 }
 export const setCallBackend = (b: CallBackend): void => safeStorage.setItem(BACKEND_KEY, b);
 
-/** The call backends this native app offers; empty in a browser, on Android and in an app too old for calls. */
+/** The call backends this native app offers; empty in a browser and in an app too old for calls. */
 export function callCaps(): HostBackend[] {
   try {
     const bridge = getNativeBridge();

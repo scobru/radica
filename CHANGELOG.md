@@ -1,6 +1,8 @@
 5.8.0 / 2026-11-23
 ==================
 
+  * **NEW** Voice and video calls on Android, TASK-087 (`apps/android/{build.gradle.kts,src/main/java/org/freenet/radica/{CallRelay,MainActivity}.java,src/test/java/org/freenet/radica/CallRelayTest.java}`, `.github/workflows/desktop.yml`, `ui/src/{calls,updates}.ts`, `ui/index.html`, `CONTEXT.md`, `README.md`): the **Radica** and **Messenger** apps make and receive the 1:1 calls of TASK-084 (webview WebRTC only), in a second WebView over the app that loads the bundled `call.html`. Same IPC contract and moderation as Desktop; no signal or contract change. Foreground only (no ringing when closed or in the background), Back hangs up, no libp2p. The `android` CI job now runs the Java unit tests. Not yet built by CI or run on a phone.
+
   * **RELEASE** Desktop & Android apps v1.2.0 (`package.json`, `apps/Cargo.toml`, `apps/Cargo.lock`, `ui/index.html`, `ui/src/versionCheck.ts`): ships TASK-084 calls (experimental, no live call tested yet), TASK-085 Spore radio status and TASK-086 Clover Reader.
 
   * **NEW** Clover Reader in Apps, TASK-086 (`ui/src/{ecosystem,updates}.ts`, `ui/index.html`, `ui/tests/ecosystem.test.ts`, `README.md`): clover's feed reader for Freenet sites and feeds is listed in **Apps** (card **Feed Reader**) and opens on your own node. A plain link; no data or contract change.

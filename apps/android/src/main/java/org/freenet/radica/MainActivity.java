@@ -28,8 +28,11 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 
 import java.io.ByteArrayInputStream;
@@ -50,6 +53,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -89,6 +93,10 @@ public class MainActivity extends Activity {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WebView web;
+    private FrameLayout root;
+    /** Calls (TASK-087): `call.html` in its own WebView over the page; null when no call is up. Main thread only. */
+    private WebView callView;
+    private final CallRelay calls = new CallRelay();
     private volatile String currentTopUrl = "";
     private volatile boolean pageCanStepBack = false;
     private volatile boolean pageBackBridgeReady = false;
@@ -176,7 +184,8 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
         web.addJavascriptInterface(new NativeStorage(isMessengerApp()), "__radicaNative");
-        setContentView(fitted(web));
+        root = fitted(web);
+        setContentView(root);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             android.window.OnBackInvokedCallback cb = this::handleBackNavigation;
             backInvokedCallback = cb;
@@ -219,6 +228,7 @@ public class MainActivity extends Activity {
             backInvokedCallback = null;
         }
         if (nativeRecorder != null) finishNativeVoiceRecording(true);
+        closeCall();
         stopMesh();
         storageExecutor.shutdown();
         super.onDestroy();
@@ -231,6 +241,10 @@ public class MainActivity extends Activity {
     }
 
     private void handleBackNavigation() {
+        if (callView != null) {
+            runCall(calls.closedByUser()); // desktop's window close
+            return;
+        }
         if (opened && web != null && isRadicaUrl(currentTopUrl)) {
             if (pageBackBridgeReady) {
                 if (pageCanStepBack) {
@@ -369,8 +383,8 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL("radica://status", html, "text/html", "utf-8", null);
     }
 
-    private boolean hasBundledUi() {
-        try (InputStream in = getAssets().open("radica-ui/index.html")) {
+    private boolean hasBundled(String file) {
+        try (InputStream in = getAssets().open("radica-ui/" + file)) {
             return true;
         } catch (Exception e) {
             return false;
@@ -378,7 +392,7 @@ public class MainActivity extends Activity {
     }
 
     private String offlineLink() {
-        return hasBundledUi()
+        return hasBundled("index.html")
                 ? "<a class=l href=\"radica://offline\">Open without Freenet (chat with people on this Wi-Fi only)</a>"
                 : "";
     }
@@ -661,6 +675,109 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Carry out what CallRelay says. */
+    private void runCall(List<CallRelay.Action> actions) {
+        for (CallRelay.Action a : actions) {
+            switch (a.kind) {
+                case OPEN:
+                    try {
+                        openCall();
+                    } catch (Exception e) {
+                        closeCall();
+                        postCall(calls.openFailed(String.valueOf(e.getMessage())));
+                        return;
+                    }
+                    break;
+                case CLOSE:
+                    closeCall();
+                    break;
+                case TO_WINDOW:
+                    if (callView != null) {
+                        callView.evaluateJavascript("window.radicaCall&&window.radicaCall(" + a.msg + ")", null);
+                    }
+                    break;
+                case TO_PAGE:
+                    postCall(a.msg);
+                    break;
+            }
+        }
+    }
+
+    private void postCall(JSONObject msg) {
+        if (msg == null || !isRadicaUrl(currentTopUrl)) return;
+        try {
+            dispatchNativeVoiceEvent(new JSONObject().put("type", "radica_call").put("msg", msg).toString());
+        } catch (JSONException ignored) {}
+    }
+
+    /** The bundled `call.html` and nowhere else, without `__radicaNative`: it only speaks `cw:` messages. */
+    private void openCall() {
+        if (nativeRecorder != null) finishNativeVoiceRecording(true);
+        InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(web.getWindowToken(), 0);
+        WebView view = new WebView(this);
+        callView = view;
+        WebSettings s = view.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        view.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                Uri uri = req.getUrl();
+                return uri.toString().startsWith(BUNDLED) ? bundledAsset(uri) : null;
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                return true;
+            }
+        });
+        view.setWebChromeClient(new Chrome()); // microphone and camera, asked at call time
+        view.addJavascriptInterface(new CallIpc(view), "ipc");
+        root.addView(view);
+        view.requestFocus();
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        view.loadUrl(BUNDLED + "call.html");
+    }
+
+    /** Destroying the view releases the microphone and camera. */
+    private void closeCall() {
+        WebView view = callView;
+        if (view == null) return;
+        callView = null;
+        if (pendingMic != null) {
+            pendingMic.deny();
+            pendingMic = null;
+            pendingMediaResources = null;
+        }
+        root.removeView(view);
+        view.destroy();
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /** `window.ipc` of the call window, as on desktop. */
+    public class CallIpc {
+        private final WebView view;
+
+        CallIpc(WebView view) {
+            this.view = view;
+        }
+
+        @JavascriptInterface
+        public void postMessage(String message) {
+            if (message == null || !message.startsWith("cw:") || message.length() - 3 > CallRelay.MAX_MESSAGE_BYTES) {
+                return;
+            }
+            main.post(() -> {
+                if (view == callView) runCall(calls.fromWindow(message.substring(3)));
+            });
+        }
+    }
+
     private WebResourceResponse tryInjectRadicaBridgeDocument(WebResourceRequest req, String urlStr) {
         if (req.getMethod() != null && !"GET".equalsIgnoreCase(req.getMethod())) return null;
         if (!isLikelyHtmlUrl(urlStr) || !isLikelyHtmlRequest(req, urlStr)) return null;
@@ -934,6 +1051,19 @@ public class MainActivity extends Activity {
         public void cancelVoiceRec() {
             if (!isRadicaUrl(currentTopUrl)) return;
             main.post(() -> finishNativeVoiceRecording(true));
+        }
+
+        /** What `callCaps()` (calls.ts) reads: the webview backend, when the call page is in the APK. */
+        @JavascriptInterface
+        public String callCapabilities() {
+            boolean can = isRadicaUrl(currentTopUrl) && hasBundled("call.html");
+            return "{\"v\":1,\"backends\":[" + (can ? "\"webview\"" : "") + "]}";
+        }
+
+        @JavascriptInterface
+        public void call(String json) {
+            if (!isRadicaUrl(currentTopUrl) || json == null || json.length() > CallRelay.MAX_MESSAGE_BYTES) return;
+            main.post(() -> runCall(calls.fromPage(json, hasBundled("call.html"))));
         }
 
         @JavascriptInterface
