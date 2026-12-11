@@ -85,6 +85,7 @@ test("the supporter panel answers a bad receipt", async ({ page }) => {
   await signIn(page);
   await page.click("#rail-more-btn"); // Identity lives behind More on desktop too
   await page.click("#open-identity-btn");
+  await page.click("#identity-tab-extra"); // supporter panel lives on the Extra tab
   await page.fill("#redeem-receipt-input", "RADICA-RECEIPT-V1:not-a-receipt");
   await page.click("#redeem-receipt-btn");
   await expect(page.locator("#redeem-receipt-msg")).not.toHaveText(/^(|Verifying receipt\.\.\.)$/);
