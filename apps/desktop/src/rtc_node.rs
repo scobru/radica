@@ -186,6 +186,11 @@ fn node_args(state_dir: &Path, origin: &str, listen: SocketAddr, token: &str) ->
         listen.to_string(),
         "--token".into(),
         token.into(),
+        // Only Radica's sha256-checked download may change the binary, and no crash report may leak the user's IP.
+        "--auto-update".into(),
+        "false".into(),
+        "--crash-reports".into(),
+        "false".into(),
     ]
 }
 
@@ -318,7 +323,11 @@ mod tests {
                 "--ws-listen",
                 "127.0.0.1:5000",
                 "--token",
-                "secret"
+                "secret",
+                "--auto-update",
+                "false",
+                "--crash-reports",
+                "false"
             ]
         );
         let token = random_token().unwrap();
