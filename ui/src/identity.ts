@@ -22,6 +22,7 @@ import { renderSupporterStatus } from "./supporterPanel.ts";
 import { isSoundEnabled, toggleSoundEnabled } from "./sound.ts";
 import { checkNativeAppUpdate, getAppVersion, GITHUB_RELEASES_PAGE } from "./versionCheck.ts";
 import { renderMailList, updateMailBadges } from "./mailGlue.ts";
+import { isIdentityTab, nextIdentityTab, resolveIdentityTab, visibleIdentityTabs, type IdentityTab, type IdentityTabContext } from "./identityTabs.ts";
 
 /** main.ts state the block reads and writes: live getters/setters, the variables stay in main.ts. */
 export interface IdentityState {
@@ -208,6 +209,48 @@ function initStateBackup(onImported: () => void) {
   });
 }
 
+let activeTab: IdentityTab = "profile"; // in memory only: every open starts from the default or the requested tab
+
+const identityTabContext = (): IdentityTabContext => ({ signedIn: !!S.currentIdentity, messenger: isMessengerMode() });
+
+function showIdentityTab(tab: IdentityTab) {
+  const changed = document.getElementById(`identity-tab-${tab}`)?.getAttribute("aria-selected") !== "true";
+  activeTab = tab;
+  document.querySelectorAll<HTMLElement>("#identity-tabs [data-identity-tab]").forEach((button) => {
+    const selected = button.dataset.identityTab === tab;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    document.getElementById(`identity-panel-${button.dataset.identityTab}`)!.hidden = !selected;
+  });
+  const card = identityModal.querySelector<HTMLElement>(".identity-modal-card");
+  if (changed && card) card.scrollTop = 0;
+}
+
+function applyIdentityTabs() {
+  const ctx = identityTabContext();
+  const visible = visibleIdentityTabs(ctx);
+  document.getElementById("identity-tabs")!.hidden = visible.length <= 1;
+  document.querySelectorAll<HTMLElement>("#identity-tabs [data-identity-tab]").forEach((button) => {
+    button.hidden = !visible.includes(button.dataset.identityTab as IdentityTab);
+  });
+  showIdentityTab(resolveIdentityTab(activeTab, ctx));
+}
+
+function initIdentityTabs() {
+  const tablist = document.getElementById("identity-tabs");
+  tablist?.addEventListener("click", (e) => {
+    const tab = (e.target as Element).closest<HTMLElement>("[data-identity-tab]")?.dataset.identityTab;
+    if (isIdentityTab(tab)) showIdentityTab(tab);
+  });
+  tablist?.addEventListener("keydown", (e) => {
+    const next = nextIdentityTab(activeTab, e.key, identityTabContext());
+    if (!next) return;
+    e.preventDefault();
+    showIdentityTab(next);
+    document.getElementById(`identity-tab-${next}`)?.focus();
+  });
+}
+
 export function renderIdentityModal() {
   const canBrowseGuest = !S.currentIdentity && !isMessengerMode();
   identityCloseBtn.style.display = S.currentIdentity || canBrowseGuest ? "" : "none"; // nothing to go back to before signing in in Messenger
@@ -244,6 +287,7 @@ export function renderIdentityModal() {
   localImportMsg.textContent = "";
 
   void renderDevices();
+  document.getElementById("identity-key-section")!.hidden = !S.currentIdentity;
   document.getElementById("identity-state-backup-section")!.hidden = !S.currentIdentity;
   document.getElementById("id-maintainer-notice-box")!.hidden = S.currentIdentity?.pubkey !== RADICA_MAINTAINER;
   renderMigrationBanners();
@@ -319,9 +363,11 @@ export function renderIdentityModal() {
     renderSupporterStatus();
     updateMailBadges();
   }
+  applyIdentityTabs();
 }
 
-export function openIdentityModal() {
+export function openIdentityModal(tab?: IdentityTab) {
+  activeTab = resolveIdentityTab(tab, identityTabContext());
   renderIdentityModal();
   identityModal.style.display = "flex";
   identityModal.scrollTop = 0;
@@ -401,16 +447,17 @@ export function initIdentity(deps: IdentityDeps) {
   fmailStatusMsg = document.getElementById("fmail-status-msg") as HTMLElement | null;
 
   initStateBackup(deps.onBackupImported);
+  initIdentityTabs();
 
   if (openIdentityBtn) {
-    openIdentityBtn.addEventListener("click", openIdentityModal);
+    openIdentityBtn.addEventListener("click", () => openIdentityModal());
   }
 
   identityCloseBtn.addEventListener("click", () => {
     identityModal.style.display = "none";
   });
 
-  guestSigninBtn?.addEventListener("click", openIdentityModal);
+  guestSigninBtn?.addEventListener("click", () => openIdentityModal());
 
   idBrowseReadonlyBtn?.addEventListener("click", () => {
     identityModal.style.display = "none";

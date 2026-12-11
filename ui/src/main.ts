@@ -733,7 +733,7 @@ function openSupportPage() {
   identityBtn.style.display = supSec && getComputedStyle(supSec).display !== "none" ? "" : "none";
   identityBtn.addEventListener("click", () => {
     supportPage.style.display = "none";
-    openIdentityBtn?.click();
+    openIdentityModal("extra");
     supSec?.scrollIntoView({ behavior: "smooth" });
   });
   supportPage.style.display = "flex";
@@ -8364,7 +8364,7 @@ document.getElementById("pp-share-wall-btn")?.addEventListener("click", () => {
   if (currentIdentity?.pubkey) void copyUserWallLink(currentIdentity.pubkey);
 });
 document.getElementById("pp-edit-btn")!.addEventListener("click", () => document.getElementById("edit-profile-btn")?.click());
-document.getElementById("pp-backup-btn")!.addEventListener("click", () => document.getElementById("open-identity-btn")?.click());
+document.getElementById("pp-backup-btn")!.addEventListener("click", () => openIdentityModal("access"));
 // anything picked in the right panel (a community, my posts) shows up in the feed; my picture, name and handle open the profile
 document.querySelector(".sidebar")?.addEventListener("click", (e) => {
   if ((e.target as HTMLElement).closest("#sidebar-avatar, #sidebar-name, #sidebar-handle")) return;
