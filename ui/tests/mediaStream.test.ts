@@ -231,6 +231,23 @@ async function withFakeMse(run: (f: ReturnType<typeof fakeMse>) => Promise<void>
 }
 
 describe("createFragmentedMp4Streamer on a long video (TASK-121)", () => {
+  it("calls onNoStream once for a video that is not fragmented, and plays it whole", async () => {
+    await withFakeMse(async (f) => {
+      let noStream = 0;
+      let fellBack = 0;
+      const streamer = createFragmentedMp4Streamer(f.video as unknown as HTMLVideoElement, {
+        onNoStream: () => noStream++,
+        onFallback: () => fellBack++,
+      });
+      streamer.onPart(new Uint8Array(64), 0); // no "mvex": not streamable
+      streamer.onPart(new Uint8Array(64), 1);
+      assert.equal(await streamer.finish("blob:full"), true);
+      assert.equal(noStream, 1);
+      assert.equal(fellBack, 1);
+      assert.equal(f.video.src, "blob:full");
+    });
+  });
+
   it("drops what was played more than 30 s ago on QuotaExceededError and retries the append", async () => {
     const head = await tinyFragmentedMp4();
     assert.equal(isFragmentedMp4(head), true);
