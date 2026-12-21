@@ -43,6 +43,8 @@ export function createFragmentedMp4Streamer(
   opts: {
     onStreamReady?: () => void;
     onFallback?: (url: string) => void;
+    /** The video cannot stream (not fragmented, no MediaSource for it, or an append failed): it plays once whole. */
+    onNoStream?: () => void;
   } = {},
 ): FragmentedMp4Streamer {
   let ms: MediaSource | null = null;
@@ -177,6 +179,7 @@ export function createFragmentedMp4Streamer(
         })
         .catch(() => {
           streaming = false;
+          if (!cancelled) opts.onNoStream?.();
         });
     },
     async finish(fullUrl: string | null): Promise<boolean> {

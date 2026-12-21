@@ -319,6 +319,14 @@ export function videoPosterUrl(uri: string, get: (hash: string) => Promise<Uint8
   return resolveChatMediaUrl({ raw: "", kind: "img", mime: "image/jpeg", hash: ref.posterHash, keyHex: ref.keyHex }, get);
 }
 
+/** Like ChunkProgress; `whole` is true when the video cannot stream and starts only once fully downloaded. */
+export type VideoProgress = (done: number, total: number, missing: number, whole: boolean) => void;
+
+/** The loading line shown until a post video can play. */
+export function videoLoadingText(done: number, total: number, whole: boolean): string {
+  return `Loading video… ${done}/${total} pieces${whole ? " · starts once fully downloaded" : ""}`;
+}
+
 /**
  * A <video> for the video a media_uri names. A fragmented MP4 (posted since streaming) starts playing as its pieces
  * arrive, through MediaSource; older videos, or a browser without MediaSource for its codecs, play once whole.
@@ -327,7 +335,7 @@ export function videoPosterUrl(uri: string, get: (hash: string) => Promise<Uint8
 export function playVideo(
   uri: string,
   get: (hash: string) => Promise<Uint8Array | null>,
-  onProgress?: ChunkProgress,
+  onProgress?: VideoProgress,
   onReady?: (video: HTMLVideoElement) => void
 ): { video: HTMLVideoElement; done: Promise<boolean>; cancel: () => void } {
   const video = document.createElement("video");
@@ -340,12 +348,20 @@ export function playVideo(
     shown = true;
     onReady?.(video);
   };
+  // true once we know the video cannot stream: it only starts when every piece is here
+  let whole = typeof MediaSource === "undefined";
+  let last: [number, number, number] = [0, 0, 0];
   const progress: ChunkProgress | undefined = onProgress
     ? (doneN, totalN, missingN) => {
-        if (!cancelled) onProgress(doneN, totalN, missingN);
+        last = [doneN, totalN, missingN];
+        if (!cancelled) onProgress(doneN, totalN, missingN, whole);
       }
     : undefined;
   const streamer = createFragmentedMp4Streamer(video, {
+    onNoStream: () => {
+      whole = true;
+      if (onProgress && !cancelled && !shown) onProgress(...last, true);
+    },
     // the stream opens before any piece is in it: shown then, the player is a black frame at 0:00 while the loading
     // progress is gone, so it waits for the first frame
     onStreamReady: () => video.addEventListener("loadeddata", show, { once: true }),

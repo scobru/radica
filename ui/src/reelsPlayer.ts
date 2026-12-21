@@ -1,7 +1,7 @@
 // Vertical Short-Video Reels Player inside Moments (#media-modal) — TASK-006.
 import { escapeHtml as esc } from "./html.ts";
 import { filterVideoReels, stepReelIndex } from "./reels.ts";
-import { videoRef } from "./video.ts";
+import { videoLoadingText, videoRef } from "./video.ts";
 import { maskProfanity } from "./moderation.ts";
 import type { Post } from "./types.ts";
 
@@ -22,7 +22,7 @@ export interface ReelsPlayerDeps {
   shouldMaskBadWords: () => boolean;
   mountVideo: (
     post: Post,
-    onProgress: (done: number, total: number, missing: number) => void,
+    onProgress: (done: number, total: number, missing: number, whole: boolean) => void,
     onReady: (video: HTMLVideoElement) => void
   ) => MountedReelVideo;
   toggleLike: (author: string, postId: string) => Promise<void>;
@@ -131,14 +131,14 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
     if (videoWrap) {
       activeMount = deps.mountVideo(
         targetPost,
-        (doneN, total, missing) => {
+        (doneN, total, missing, whole) => {
           if (!isShown || myToken !== renderToken || reels[currentIdx]?.id !== targetPost.id || !loadingEl) return;
           if (missing && doneN === 0) {
             loadingEl.textContent = total
               ? `${missing} of ${total} pieces not found on this node yet.`
               : "Video not found on this node yet.";
           } else if (total > 0) {
-            loadingEl.textContent = `Loading video… ${doneN}/${total} pieces`;
+            loadingEl.textContent = videoLoadingText(doneN, total, whole);
           }
         },
         (vid) => {
