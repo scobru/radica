@@ -75,27 +75,30 @@ CapRover app (`RADICA_SERVICES`). Telegram can read every bridged message (see i
 fedlink is a separate project: [github.com/free-network/fedlink](https://github.com/free-network/fedlink). Its README
 ("Running the bridge", "Portal", "Extracted contracts") is the reference; this is what Radica needs from it.
 
+Running one is optional: Radica uses `freenet-fedlink.com` by default (`DEFAULT_FEDLINK_BRIDGE` in
+`ui/src/fedlinkConfig.ts`) and needs no configuration for it. To develop, use the testnet, which starts its own bridge
+([README: Testnet fediverse](../README.md)), never the default one.
+
 1. **Build** the bridge, admin UI and portal: `nix build .#fedlink-bridge .#fedlink-admin .#fedlink-portal`.
    Radica's claim/follow flow runs through the portal, so `portal` is required.
-2. **Configure** `fedlink.toml` and run `fedlink-bridge -c fedlink.toml`:
-   - `domain`: served over HTTPS behind a TLS reverse proxy that passes the `Host` header;
-   - `bind`, and `admin_bind` on loopback only (the admin API has no authentication; use an SSH tunnel);
-   - `admin_ui` and `portal`: the build outputs above;
-   - `database`: SQLite or Postgres;
-   - `node`: the Freenet node's WebSocket (port 7509);
-   - `client_apps`: Radica's web app path (`/v1/contract/web/<Radica's web app id>/`), so Radica app keys are admitted.
-3. **DNS and TLS**: wildcard DNS and a wildcard certificate for `*.<domain>`. Both the `radica.<domain>` extractor
-   subdomain and the user subdomains from the portal need it.
-4. **Add Radica** in the admin UI as an "Extracted contract" multi-user source (e.g. `radica`): give it the id of
-   Radica's `directory` log. Personas become `@name@radica.<domain>`. fedlink's README cites
-   `B9yiawF7J2p7tPoRDickzgRFxFafeZHtkaGCgJBJQYZ7` as an example; the id changes when `log.wasm` changes
-   (`CURRENT.log` in `ui/src/legacy.ts`), so update the source after such a change. There is no command in this
-   repository that prints the production id.
+2. **Configure**: copy [`bridge-fedlink/fedlink.toml.example`](../bridge-fedlink/fedlink.toml.example) to
+   `fedlink.toml`, set `domain` and the paths of the build outputs, and run `fedlink-bridge -c fedlink.toml`. Keep
+   `admin_bind` on loopback (the admin API has no authentication; use an SSH tunnel). `database` can also be Postgres.
+   On NixOS, `fedlink.nixosModules.default` runs the same settings as a service (`services.fedlink-bridge.settings`).
+3. **DNS and TLS**: `<domain>` and `radica.<domain>` must reach the bridge over HTTPS, through a proxy that passes the
+   `Host` header: [`bridge-fedlink/Caddyfile.example`](../bridge-fedlink/Caddyfile.example). The portal's user
+   subdomains also need wildcard DNS and a wildcard certificate for `*.<domain>`.
+4. **Add Radica**: with the bridge running, `npm ci --prefix ui && npm run fedlink:setup` (`-- --admin-port <port>` if
+   not 8081) adds Radica's `directory` log as the bridge's `radica` source and prints the values for step 6. The log is
+   `96nKb99ypu3A9qRF8r2DKhUzpMSpDsFaULZc2SUbMwCe` today; the id changes when `log.wasm` changes (`CURRENT.log` in
+   `ui/src/legacy.ts`), so run it again after such a change, with a fedlink whose clover-extract knows
+   the new hash (`LOG_CODE_HASH` in its `radica.rs`). fedlink's README cites the id of an earlier `log.wasm`, which
+   today's extractor does not read.
 5. **Approvals** (portal settings in the admin UI): manual, LLM moderation (`OPENAI_API_KEY`, `[moderation]` in
    `fedlink.toml`), or always allow.
 6. **In Radica**: **Settings -> Fediverse bridge**, enter the domain and the bridge's public key (base58 Ed25519,
-   not a secret). Read it from the admin UI or from `GET http://127.0.0.1:8081/api/status` -> `bridge_key`
-   (when `admin_bind` is `127.0.0.1:8081`).
+   not a secret) printed in step 4. This is per device; to make your bridge the default for everyone, change
+   `DEFAULT_FEDLINK_BRIDGE` and publish Radica again (step 2 of this guide).
 
 Anonymity: the bridge ties a public domain, and its operator, to Freenet content and to the personas that follow
 through it.
@@ -117,11 +120,12 @@ Back these up; never commit them or paste them in logs or issues.
 | Telegram `bridge.key` | `/data/telegram/bridge.key` | [bridge-telegram](../bridge-telegram/README.md#run-your-own-bridge-without-the-attester) |
 | `TELEGRAM_BOT_TOKEN` | environment or `bridge.env` | [bridge-telegram](../bridge-telegram/README.md#setup) |
 | `DEPLOYER_KEY`, `ETHERSCAN_API_KEY` | environment, at deploy time only | [donation-contract](../donation-contract/README.md#deploy) |
-| fedlink `database` (SQLite file or Postgres), the bridge's data directory, `OPENAI_API_KEY` (LLM approvals only) | fedlink host | [fedlink](https://github.com/free-network/fedlink) |
+| fedlink `database` (SQLite file or Postgres): holds the bridge's private key and every account's; `OPENAI_API_KEY` (LLM approvals only) | fedlink host | [fedlink](https://github.com/free-network/fedlink) |
 | Freenet node data (`freenet-data`, `freenet-config` volumes; CapRover `/root/.local/share/freenet`) | node host | [attester](../attester/README.md#caprover) |
 
-fedlink's README does not say where the bridge keeps its own signing key; check in fedlink before relying on the
-backup above.
+The fedlink bridge makes its signing key at the first start and keeps it only in that database (table `meta`, key
+`inbox_key`, plain hex). Without a backup a new bridge gets a new public key, which every Radica that uses it must enter
+again, and the accounts lose their ActivityPub keys.
 
 Not secrets, no need to hunt for them:
 

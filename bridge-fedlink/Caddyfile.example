@@ -1,0 +1,7 @@
+# HTTPS in front of the fedlink bridge. DNS: point both names at this host. Caddy gets their certificates by itself and
+# passes the Host header through, which the bridge needs. Do not add the admin port (8081) here.
+# The portal's user subdomains (<name>.fedlink.example.com, optional) also need wildcard DNS and a `*.` site, whose
+# certificate takes a Caddy DNS provider plugin. Radica's own handles do not use them.
+fedlink.example.com, radica.fedlink.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
