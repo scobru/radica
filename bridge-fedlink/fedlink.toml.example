@@ -1,0 +1,27 @@
+# fedlink bridge config for the published Radica. Copy to fedlink.toml, replace example.com and the paths, then run
+#   fedlink-bridge -c fedlink.toml
+# and, in this repository, `npm run fedlink:setup`. Guide: docs/SELF-HOSTING.md, section 7.
+# Keys as in fedlink 60a606a (crates/fedlink-bridge/src/main.rs, `Config`); the bridge refuses to start on an unknown one.
+
+# The bridge's public domain, served over HTTPS. Personas become @name@radica.<domain>. Choose it once: fediverse
+# servers remember handles, so changing it later loses every follower.
+domain = "fedlink.example.com"
+# Where the reverse proxy (Caddyfile.example) reaches it.
+bind = "127.0.0.1:8080"
+# The admin API has no authentication: loopback only, never behind the proxy.
+admin_bind = "127.0.0.1:8081"
+# SQLite, or postgres://user@host/db. It holds the bridge's private keys: back it up, never share it.
+database = "sqlite:///var/lib/fedlink/fedlink.sqlite?mode=rwc"
+# Your own Freenet node, not a hosted-mode one (it refuses clients without a user token).
+node = "ws://127.0.0.1:7509/v1/contract/command?encodingProtocol=native"
+# Outputs of `nix build .#fedlink-portal` and `.#fedlink-admin`. Radica's claim and follow need the portal.
+portal = "/opt/fedlink/portal"
+admin_ui = "/opt/fedlink/admin"
+# Radica's app path (RADICA_APP_PATH in ui/src/whoiam.ts); without it Radica says "This bridge does not support Radica
+# yet". A fork puts its own.
+client_apps = ["/v1/contract/web/Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw/"]
+
+# Optional: the "LLM" approval mode of the admin UI. The key comes from the OPENAI_API_KEY environment variable.
+# [moderation]
+# model = "gpt-4o-mini"
+# api_base = "http://127.0.0.1:8000/v1"   # any OpenAI-compatible endpoint
