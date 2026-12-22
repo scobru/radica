@@ -22,24 +22,18 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 
 ### 1. 🛡️ On-Device AI Moderation (Desert Ant Labs)
 - **Zero-Tolerance Visual Moderation**: Integrated [`@desert-ant-labs/moderator`](https://desertant.com/models/moderator/) running WebAssembly and [LiteRT.js](https://www.npmjs.com/package/@litertjs/core) directly in the client.
-- **Client-Side Blocking**: Evaluates images on-device before upload. Any media detected as adult, sensitive, or explicit is immediately blocked from publication (`Publishing Prohibited`).
+- **Client-Side Blocking**: Evaluates images on-device before upload. Clearly explicit media is blocked from publication (`Publishing Prohibited`); possibly sensitive media is posted blurred until clicked, and the author can untick that when the scanner is wrong.
 - **No Cloud Telemetry or Leakage**: Image scanning executes entirely in the user's browser sandbox, protecting user privacy.
 
-### 2. 🔒 Automated PII Redaction & Text Censorship
-- **Automatic Sensitive Data Masking**: Post captions, comments, and chat messages are scanned on-device for Personally Identifiable Information (PII) and automatically redacted before publishing:
-  - 💳 Credit Card numbers ➔ `[💳 CARD DATA REDACTED]`
-  - 🏦 European & Italian IBANs ➔ `[🏦 IBAN REDACTED]`
-  - 🪪 Tax IDs & Codici Fiscali ➔ `[🪪 TAX ID REDACTED]`
-  - 📧 Email addresses ➔ `[📧 EMAIL REDACTED]`
-  - 📱 Phone numbers ➔ `[📱 PHONE NUMBER REDACTED]`
-- **Profanity & Hate Speech Filtering**: Inappropriate language, insults, and hate speech (Italian and English) are masked with asterisks (`*****`).
-- **Transparent User Feedback**: Users are notified with an informative alert detailing which categories of sensitive data or language were redacted prior to publishing.
+### 2. 🔒 Personal Data Check & Bad-Word Masking
+- **Asked, Never Silently Removed**: post captions, comments and chat messages are checked on-device before publishing. If they contain a card number, IBAN, tax ID (Codice Fiscale), email address or phone number, Radica says which and asks: publish as written, or go back and edit.
+- **Bad Words Are the Reader's Choice**: text is published as written; each reader sees offensive words (Italian and English) masked with asterisks or not (**Settings → Offensive Words**, on by default).
 
 ### 3. ⏱️ Decentralized Anti-Flooding & Rate Limiting
-- **15-Second Post Cooldown**: Enforces a minimum interval between posts with an active, real-time button countdown (`⏳ Cooldown (15s)`).
-- **Sliding-Window Rate Limit**: Prevents automated scripts from flooding the network by limiting publication to a maximum of **3 posts per 60-second window**.
+- **Post Cooldown**: 15 seconds between posts for newcomers, 2 seconds once vouched for (trusted by someone in your network, a supporter receipt or a GhostKey), with a real-time button countdown (`⏳ Cooldown (15s)`).
+- **Sliding-Window Rate Limit**: Prevents automated scripts from flooding the network by limiting publication to a maximum of **10 posts per 60-second window**.
 - **Duplicate Post Detection**: Normalized duplicate checking prevents posting the exact same content repeatedly.
-- **Comment & Chat Throttling**: 4-second cooldown between comments and 2-second cooldown between chat messages to ensure timeline and room readability.
+- **Comment & Chat Throttling**: 1-second cooldown between comments; in chat only an accidental double send of the same text is dropped.
 
 ### 4. 🌐 Cryptographic Personas & Decentralized Storage
 - **Read-Only Guest Browse**: Outside standalone Radica Messenger, fresh visits open directly into Explore, Communities, Moments, Articles, Music, Greenhouse, Living Tree, and public User Profiles with full Layer 2 moderation (curator blocklists, AI holds, local hides) before creating a keypair or signing in with Viso, while write and private actions open **Identity & keys** on demand.
@@ -77,11 +71,11 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 
 ### 7. 🎨 Offline SVG Identicons & Custom Avatar Upload
 - **100% Offline Deterministic Avatars**: Generates vibrant, unique SVG identicons derived mathematically from each persona's Ed25519 public key. Eliminates external CDN dependencies (e.g. Dicebear) that fail in air-gapped or sandboxed Freenet environments.
-- **Client-Side Image Upload & Compression**: Upload profile photos directly from local device. Automatically center-cropped and compressed via HTML5 Canvas to 80x80 JPEG (~2 KB) to fit within decentralized state limits.
+- **Client-Side Image Upload & Compression**: Upload profile photos directly from local device. Automatically center-cropped and compressed via HTML5 Canvas to 64x64 WebP or JPEG (~2 KB) to fit within decentralized state limits.
 - **Aspect-Ratio Protected UI**: Strict 1:1 circular display rules preventing image distortion or oval stretching.
 
 ### 8. 📸 Moments Compression & Sandboxed Persistence Engine
-- **Automatic High-Res Downscaling**: Uploaded Moment photos are automatically compressed client-side (max 360px, JPEG quality 0.58), transforming 5-10 MB camera files into lightweight ~2.5-3.8 KB payloads.
+- **Automatic High-Res Downscaling**: Uploaded Moment photos are compressed client-side (at most 1024 px on the long side, WebP or JPEG at quality 0.8), turning 5-10 MB camera files into payloads of typically 50-200 KB.
 - **Long videos in posts (up to ~1 hour)**: a post video can run up to 61 minutes (128 MiB cap, chat attachments stay at 25 MB). It is scanned frame by frame on your device before encoding (up to 600 frames across the whole length), transcoded in the browser to a fragmented H.264 MP4 whose quality drops with length (720p up to ~18 min, 480p ~31, 360p ~47, 240p to 61), then sealed as end-to-end encrypted FEC chunks on `media-contract`. Readers stream it while it loads, a few chunks at a time so the rest of the app stays quick, and Report / Hide Author, curator and AI holds work on it like on any post.
 - **Tube (browse and watch videos)**: the **Tube** page in the left rail (More on phones) shows every video posted on Radica as a grid, newest first, with **All** / **Following** tabs and a channel per author. A video plays wide in the post view with its caption and comments, keeps playing through feed refreshes, and frees its memory when closed. Hidden authors, curator and AI holds and reported media are filtered out (authors still see their own), sensitive thumbnails stay blurred and do not autostart, and every card has Report / Hide Author. Built on the existing post videos: no new upload flow or protocol.
 - **Composer unification**: the feed composer is now reused for Moments. Thoughts, Moments and Events all share one composer card with identical styling, so posting looks the same for every post type. The Moment tab only toggles the media and file inputs inside the shared card — no separate moments composer exists any more.
@@ -89,6 +83,7 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 - **Resilient Feed Trimming**: Keeps identity, profile, and recent posts/Moments fully persistent across `F5` and `Ctrl+F5` hard reloads without state corruption.
 
 ### 9. 🌱 Anonymous Supporter Badges (ZK proofs on Base)
+- **In testing**: donations run on a test network (Base Sepolia, free test USDC) for now; badges and receipts may be reset when Radica moves to Base mainnet.
 - **Donate without a middleman**: the [donate page](https://scobru.github.io/radica/donate/) takes USDC on Base and sends it straight to the treasury through `RadicaSupport`, a contract with no owner and no admin function: nobody can change its rules or touch the funds.
 - **Zero-knowledge tiers**: each donation adds the donor's [Semaphore](https://semaphore.pse.dev) identity commitment to the group of its tier (🌱 Sprout $1+, 🌿 Root $50+, 🌳 Oak $250+). The donor then proves "I am an Oak supporter", bound to their Radica key, without revealing which wallet paid. A nullifier stops one donation from backing two identities.
 - **Automatic attester**: a bot (`attester/`, Freenet node + Node.js in one container) reads proofs from a Freenet log, checks them on-chain, and publishes signed receipts; Radica picks the receipt up and shows the badge. No human in the loop, and every proof stays public so anyone can re-check the bot.
@@ -119,29 +114,29 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 - **Shareable Proposal Permalinks (`#greenhouse&seed=<author:id>`)**: every idea or bug report card features a dedicated 1-click **Share** button that copies a direct permalink to the clipboard (with mobile native share support). Following a proposal permalink automatically opens the Greenhouse modal and smoothly scrolls to and flashes the card with a highlight animation. Links shared in chat or post captions format as clean `↪ Greenhouse proposal` pills.
 - **One plant per persona**: a procedural SVG whose whole shape comes from the persona's key. It grows from seed to elder tree without reshuffling; the leaves of the last week are drawn lighter.
 
-### 13. 🖼️ Moments Gallery (Media Explore)
+### 12. 🖼️ Moments Gallery (Media Explore)
 - **Moved to sidebar**: the Moments view opens from the left rail (with unified sidebar-to-header iconography shared across every page and modal). Renders a card-based gallery of network photos and videos with filter tabs (`All Moments`, `Photos`, `Videos`, `Following`), a live counter pill, a clean quick-post composer, and cards showing author avatars, clickable attribution, caption previews, multi-photo badges, frosted like pills, and comment counts. Category filters (Thoughts/Moments/Events/Polls) stay in the feed; in Moments view they are hidden automatically since only media posts are shown. No new contract, storage or network path.
 - **Timed Comments on the Music Waveform**: the Music page draws each track's real FreeTunes waveform; click, drag or use the arrow keys to seek. Comments sit under it as the author's avatar at the second they refer to, with a popover on hover, focus or tap, and you comment at the current play position. They live in a Radica log per release (no contract change), carry local, curator/WoT and manual moderation (Report, Hide author, Remove), and exist only in Radica: FreeTunes' own comments are not shown here and these do not appear in FreeTunes.
 
-### 12. 🔁 Reposts Without a Contract Change
+### 13. 🔁 Reposts Without a Contract Change
 - **Share a post on your feed**: the Repost button stages a post in the composer; add your own words or plant it as it is. The shared post is drawn inside yours, and its author is notified.
 - **No new contract key**: a repost is an ordinary post whose signed caption carries the shared post's permalink, so the feed contract is untouched and older clients show it as a link.
 - **Moderation holds**: a reposted post by someone you hide or block, or a reported post, stays hidden.
 - **Reposts tab** on every profile, beside Posts.
 - **Comments tab** on every profile: the comments a persona wrote, newest first, each with the post it answers. Counted from the feeds this node holds (comments live in the feed of the post they answer), with the same hidden/blocked/reported/AI-held filtering as the feed.
 
-### 13. ⚙️ Dedicated Settings, Decluttered Rail & Wall-First Profiles
+### 14. ⚙️ Dedicated Settings, Decluttered Rail & Wall-First Profiles
 - **Clean Separation of Concerns**: Interface preferences (themes, full-width layout, translation languages, offensive words mask, notification audio alerts) and a quick-navigation **Account, Safety & Guide** hub live in Settings (`g ,`), keeping the primary left rail compact (`Feed`, `Chat`, `Mail`, `Activity`, `Moments`, `Tree`, `Communities`, `Greenhouse`, `Apps`, `Settings`) while tucking utility/illustrative pages (`Identity`, `Blocklists`, `Updates`, `Guide`) cleanly under `More`.
 - **Apps Launcher (`#apps-modal`, `g e`)**: Built-in Freenet ecosystem hub where you can search, filter (`All`, `Pinned`, `On Node`, `Built-in`), pin (`★`) companion dApps, jump into built-in Radica experiences (**Moments**, **Communities**, **Articles**, **Chat**, **Mail**, **Music**), launch contracts in a dedicated tab on your own Freenet node (so Freenet's gateway wraps each app in its own isolated shell), and save custom Freenet site keys in durable storage.
 - **Wall-First Profiles, Markdown Bios & Shareable Wall Links (`#user=<pubkey>`)**: Public profiles show a persona's Wall (`Posts` / `Reposts`) immediately on the left with Linfa, channels, and companion Freenet apps in a sticky right sidebar, render profile bios with full Markdown formatting (`@mentions`, `#hashtags`, links, and preserved line breaks/spacing), and include 1-click **Share Wall** (`#user=<pubkey>`, formatted automatically as `↪ Name's Wall`) and **View in Feed** controls.
 - **Instant Synchronization**: Theme accents (Radici, Ocean, Plum, Slate) and full-width layout changes persist across reloads and sync seamlessly with the node.
 
-### 14. 🌳 Living Tree: Visual Network & Conversation Graph
+### 15. 🌳 Living Tree: Visual Network & Conversation Graph
 - **An Evolving Social Organism**: Opens from the left rail (`Tree`, shortcut `g f`) or the roots counter in the header, evolving across six stages (`Seed` to `Ancient Yggdrasil`) as more personas, communities, posts, and replies appear on your node.
 - **Roots, Branches & Leaves**: Underground roots map known personas arranged by Web-of-Trust tier; upper boughs are communities (`r/...`) and post categories; branches are posts sized by engagement; and replies sprout as leaves along each post's branch.
 - **Visual Navigation & Time-Lapse**: Includes `Full Tree` / `Canopy` / `Roots` lenses, a `▶ Watch Grow` time-lapse scrubber, search highlighting, sap filament tracing between authors and their posts/comments, GPU-composited pan/pinch-zoom without SVG DOM rebuilds on mobile, and an inspector panel to jump straight to any post, profile, or community.
 
-### 15. 🗣️ Reddit-Style Communities (`r/slug`) & Standalone Single Post View
+### 16. 🗣️ Reddit-Style Communities (`r/slug`) & Standalone Single Post View
 - **Dedicated Forum Page (`g r`)**: Open **Communities** from the left rail (`More` -> `Communities`, shortcut `g r`, or **Reddit View** in any community banner) for a classic forum layout (`r/all` and per-community `r/slug` views) without altering the main timeline filter.
 - **Upvote Gutters, Ranking & Flairs**: Threads feature left-hand upvote/downvote score columns (`computeNetScore`), `Hot` / `New` / `Top 24h` / `Top 7d` / `Top All` sorting (`communitiesPage.ts`), flair filters (`Discussion`, `Media`, `Event`, `Poll`), `Card` / `Compact` density modes, an inline thread composer with threaded **Reply** / collapsible comment branches (`commentThread.ts`), and a right-hand `About Community`, `Community Etiquette`, `Moderators`, and `Communities Directory` sidebar.
 - **Standalone Single Post View**: Open any post directly on its own distraction-free surface (`#single-post-modal`) from Communities thread titles / `Open` buttons or from Feed timestamps / `Open post` menu items, with full comments, embeds, and all three moderation layers.
@@ -149,16 +144,16 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 
 ---
 
-### 16. 📅 Events, RSVP & Calendar
+### 17. 📅 Events, RSVP & Calendar
 - **Structured events**: start/end with timezone, capacity, cover image and a linked private group or channel, carried in the signed post (no contract change).
 - **Signed RSVPs**: `Going` / `Interested` / `Not going` as entries in the host's reactions log; counts skip hidden authors, avatars show only your Web of Trust.
 - **Upcoming panel & reminders**: sidebar **Events** shows upcoming events as a list or month calendar, and a local reminder arrives one hour before the events you said you would attend.
 
-### 17. 💾 State Backup & Migration Notices
+### 18. 💾 State Backup & Migration Notices
 - **Download / restore backup** (Identity & keys): posts, profile, chats, room keys, mail and settings in one unencrypted file (keep it private; it holds no identity key). Restore merges without wiping and republishes to the current contracts.
 - **Migration banner**: a maintainer-signed notice warns on Feed and Messenger before a planned contract migration.
 
-### 18. 🐘 Follow Mastodon Accounts (fedlink)
+### 19. 🐘 Follow Mastodon Accounts (fedlink)
 - **Your persona on the fediverse**: [fedlink](https://github.com/free-network/fedlink) mirrors every Radica persona as `@name@radica.<bridge>`. In **Identity → Fediverse** you claim that account with your persona (Viso or local, no badge needed) and follow anyone on Mastodon, GoToSocial and other ActivityPub servers by `user@host` or profile address; the tab lists who you follow (pending or accepted), who follows you, the bridge's limits (100 follows and unfollows and 500 likes a day, 2000 followed accounts) and any error it reports.
 - **Their posts in your feed**: notes from accounts you follow appear in Explore and Following as fediverse cards (badge, handle, content warning, Open original), merged by time with Radica posts. **Like** and **Reply** go back through the bridge, which adds the mention; replies, mentions, likes, boosts and new followers show in Activity.
 - **Fediverse tab**: the **Fediverse** tab in the feed's scope bar, next to Following, shows only those cards, newest first, with the same moderation, search and tags; empty, it lists the setup steps and **Set up Fediverse** opens Identity → Fediverse (open to guests too, who are told to sign in first).
@@ -392,7 +387,7 @@ nix develop .#e2e -c npm run e2e:matrix  # the Matrix bridge e2e alone (-- --fre
 ## 🔒 Security & Privacy Model
 
 - **No Remote Telemetry**: Zero external tracking, analytics, or third-party cookies.
-- **On-Device Artificial Intelligence**: Visual content moderation and text redaction execute entirely on the user's hardware via WebAssembly.
+- **On-Device Artificial Intelligence**: Visual content moderation and the personal data check execute entirely on the user's hardware via WebAssembly.
 - **Cryptographic Non-Repudiation**: State transitions require valid Ed25519 signatures corresponding to the author's public key.
 - **Sybil & Flood Mitigation**: Cooldown timers, sliding-window limits, and duplicate checking prevent client-side network spam.
 - **Fediverse Is Opt-In and Public**: nothing reaches a fedlink bridge until you open Identity → Fediverse; claiming and following publish your handle and follows on the fediverse, visible to the bridge operator. Fediverse pictures load only when you tap them, since loading one tells its server your IP.
@@ -419,6 +414,7 @@ nix develop .#e2e -c npm run e2e:matrix  # the Matrix bridge e2e alone (-- --fre
     - Orto mini-apps: Notes, Calendar, Tasks, Contacts, Files (with Photos) and Secrets open on their own (`?app=`) as separate cards in the Apps launcher, same sign-in and data as Orto
   - [Fisherman's Horizon](https://github.com/scobru/FH) (Curated Freenet bookmark lists)
   - [FreeHole](https://github.com/scobru/freehole) (Decentralized file transfer via Freenet chunk contracts with Reed-Solomon redundancy)
+  - [Asocial](https://gitlab.com/porky11/asocial) (Browser and HTML5/WASM games on Freenet, by porky11: a game link opens a sandboxed player in posts and chat, and creators can link their Asocial profile)
   - [Freetree](https://github.com/scobru/freetree) (Decentralized Linktree for Freenet & Delta)
   - [Aula](https://github.com/scobru/aula) (`GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes`) (Decentralized classroom & coursework on Freenet: classes, assignments, grades)
   - **Hive** (`AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A`) (Decentralized Git & code collaboration on Freenet, by `@holdmylatte`)

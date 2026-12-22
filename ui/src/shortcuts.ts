@@ -26,6 +26,8 @@ export const SHORTCUTS_LIST: ShortcutItem[] = [
   { keyLabel: "g v", category: "Navigation", description: "Go to Moments" },
   { keyLabel: "g f", category: "Navigation", description: "Go to Living Tree (Network Graph)" },
   { keyLabel: "g r", category: "Navigation", description: "Go to Communities (r/...)" },
+  { keyLabel: "g a", category: "Navigation", description: "Go to Articles & Newsletters" },
+  { keyLabel: "g y", category: "Navigation", description: "Go to Music (FreeTunes Stream)" },
   { keyLabel: "g e", category: "Navigation", description: "Go to Apps Launcher (Freenet Ecosystem)" },
   { keyLabel: "?", category: "Navigation", description: "Open Keyboard Shortcuts Help" },
 

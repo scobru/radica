@@ -346,13 +346,14 @@ over a second WebSocket; the services use a separate node without hosted mode, a
 
 | What | Leaves Freenet to | What it exposes |
 |---|---|---|
-| WebRTC calls | STUN `stun.l.google.com:19302`, no TURN **[code]** (`ui/src/callMedia.ts`, `apps/desktop/src/call_rtc.rs`) | each side's IP to the other; off by default, with a warning; desktop only **[docs]** ([CONTEXT.md Decisions](../CONTEXT.md#decisions), 2026-12-09) |
+| WebRTC calls | STUN `stun.l.google.com:19302`, no TURN **[code]** (`ui/src/callMedia.ts`, `apps/desktop/src/call_rtc.rs`) | each side's IP to the other; off by default, with a warning; desktop and Android apps only **[docs]** ([CONTEXT.md Calls](../CONTEXT.md#calls-task-084)) |
 | libp2p calls | rtc-node, downloaded from libp2p-rtc's GitHub `nightly`, sha256-checked **[code]** (`apps/desktop/src/rtc_node.rs`); the sidecar: [CONTEXT.md Calls](../CONTEXT.md#calls-task-084) "rtc-node" **[docs]** | — |
 | LAN mesh | UDP broadcast on port 47509, desktop and Android **[code]** (`apps/desktop/src/mesh.rs` `PORT`, `ui/src/lanMesh.ts`) | the same sealed DM packets **[code]** (`ui/src/lanMesh.ts`) |
 | Matrix and Telegram bridges | a Matrix homeserver; `api.telegram.org` **[code]** (`bridge-matrix/src/config.js`, `bridge-telegram/src/telegram.js`) | the bridged group, read in clear by the bridge **[docs]** ([CONTEXT.md Bridge](../CONTEXT.md#bridge)) |
 | fedlink | the fediverse, over ActivityPub; Radica reaches fedlink only through Freenet **[docs]** ([CONTEXT.md Fediverse](../CONTEXT.md#fediverse-task-105)) | — |
 | Fediverse pictures | the remote server, on tap, no cookies, no referrer **[code]** (`ui/src/fediFeed.ts`) | — |
 | Spore shared station invite | Spore's web listener **[docs]** ([CONTEXT.md Spore Radio](../CONTEXT.md#spore-radio-task-085-task-116)) | the listener's IP **[docs]** |
+| SporeFM link | the SporeFM site, opened in the browser from the Radio page **[code]** (`ui/src/sporeRadio.ts` `SPOREFM_URL`) | the visitor's IP **[docs]** ([README](../README.md)) |
 | Attester | OpenRouter and a Base RPC **[code]** (`attester/src/main.js`) | — |
 | Desktop downloads | Freenet from GitHub releases, refused without `SHA256SUMS.txt.sig` **[code]** (`apps/desktop/src/release.rs`); rtc-node (above) | — |
 | Donate app | a static page outside Freenet; the donation contract on Base **[docs]** ([CONTEXT.md Supporters](../CONTEXT.md#supporters)) | — |
