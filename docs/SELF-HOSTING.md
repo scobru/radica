@@ -12,6 +12,8 @@ details; this page only gives the order, how the pieces connect, and what to bac
 - **Donation contract + donate app**: donations on Base; the donate page makes a ZK proof (`RADICA-ZK-V1:` token)
   that the supporter pastes in Radica, and the attester turns it into a badge.
 - **Matrix / Telegram bridges**: each is a member of the Radica groups that add it.
+- **Archive** (optional): keeps a compressed copy of public feeds and logs; reads only, holds no key. Run it with
+  Docker, or add `archive` to the attester container's `RADICA_SERVICES` ([archive/README.md](../archive/README.md)).
 - **fedlink** (external): mirrors Radica's `directory` log to the fediverse.
 
 ```
@@ -19,6 +21,7 @@ node <- web app (readers)
 node <- attester:  supporter-claims -> supporter-receipts, handles, reports
 donate app -> RadicaSupport (Base) -> ZK token pasted in Radica -> attester
 node <- Matrix / Telegram bridge (group member)
+node -> archive (public feeds and logs, read only)
 node <- fedlink bridge: directory -> @name@radica.<domain>
 ```
 

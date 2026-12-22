@@ -30,6 +30,7 @@ test("shortcuts: SHORTCUTS_LIST contains all essential categories and valid entr
     assert.ok(item.keyLabel.length > 0);
     assert.ok(item.description.length > 0);
   }
+  for (const key of ["g a", "g y"]) assert.ok(SHORTCUTS_LIST.some((s) => s.keyLabel === key), `the help lists ${key}`);
 });
 
 test("shortcuts: isEditableTarget accurately distinguishes editable inputs from non-editable elements", () => {

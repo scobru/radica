@@ -156,12 +156,10 @@ Radica's core vision is to serve as a **single decentralized Hub on Freenet** th
 - **Telegram / Signal → P2P Chat**: DMs, E2EE Private Rooms & Broadcast Channels, Community Chats, and Secret Chats (TTL / burn).
 - **Luma / Meetup → Events (`TASK-009`)**: Start/end with timezone, capacity and cover, signed RSVPs (`Going` / `Interested` / `Not going`), Upcoming list / month calendar, and reminders in notifications.
 - **Email → Radica Mail**: Post-quantum encrypted email client (`ML-KEM-768` + `ML-DSA-65`) interoperable with native Freenet Mail.
-
-### Planned (`TODO`)
-1. **Substack / Medium (`TASK-004`)**: Long-form Markdown articles, drafts, and optional newsletter delivery via Radica Mail.
-3. **TikTok / YouTube (`TASK-006`)**: Vertical short-video player in Moments plus `freenet-blob`-backed long-form video channels and playlists.
-4. **Pinterest / Are.na (`TASK-007`)**: Public and private curated *Boards* displayed on User Walls with shareable `#board=...` permalinks.
-5. **Spotify / FreeTunes (`TASK-008`)**: Persistent global audio mini-player, podcasts/audio posts, and FreeTunes companion integration.
+- **Substack / Medium → Articles (`TASK-004`)**: Long-form Markdown articles, drafts, and newsletter delivery via Radica Mail.
+- **TikTok / YouTube → Reels & Tube (`TASK-006`, `TASK-121`, `TASK-122`)**: Vertical short-video player in Moments, videos up to about an hour, and a video page with a channel per author.
+- **Pinterest / Are.na → Boards (`TASK-007`)**: Public and private curated *Boards* on User Walls with shareable `#board=...` permalinks.
+- **Spotify / FreeTunes → Music & Radio (`TASK-008`, `TASK-116`)**: Persistent mini-player, FreeTunes integration, live Spore stations and FreeTunes Radio channels.
 
 ---
 
