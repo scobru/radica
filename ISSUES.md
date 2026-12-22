@@ -93,6 +93,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-111` | Move a Mastodon account's followers to the fedlink handle (aliases) | 🟢 DONE (2026-12-14) | Medium | [`tasks/111-fedlink-aliases.md`](tasks/111-fedlink-aliases.md) |
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
 | `TASK-132` | Ready config for your own fedlink bridge | 🟢 DONE (2026-12-22) | Medium | [`tasks/132-own-fedlink-bridge-config.md`](tasks/132-own-fedlink-bridge-config.md) |
+| `TASK-131` | "Fediverse" tab in the home feed scope bar, with a setup placeholder | 🟢 DONE (2026-12-19) | Medium | [`tasks/131-fediverse-feed-tab.md`](tasks/131-fediverse-feed-tab.md) |
 | `TASK-130` | First DM sometimes arrives only after reopening the chat (intermittent, e2e) | 🟡 IN_PROGRESS | High | [`tasks/130-first-dm-not-live.md`](tasks/130-first-dm-not-live.md) |
 | `TASK-129` | Radica's stack on Freenet: `docs/STACK.md` with diagrams | 🟢 DONE (2026-12-18) | Medium | [`tasks/129-stack-page.md`](tasks/129-stack-page.md) |
 | `TASK-128` | Link preview (Open Graph / Twitter card) for radica.scobrudot.dev | 🟢 DONE (2026-12-17) | Medium | [`tasks/128-link-preview.md`](tasks/128-link-preview.md) |
