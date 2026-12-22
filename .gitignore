@@ -111,6 +111,7 @@ apps/android/release.keystore
 
 # Telegram bridge: secrets and runtime data
 bridge-telegram/.env
+bridge-fedlink/fedlink.toml
 bridge-telegram/data/
 
 # Local testnet state (TASK-093: node data, keys, builds, seed stores)

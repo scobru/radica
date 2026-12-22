@@ -209,7 +209,7 @@ import { growRoots } from "./rootsfx.ts";
 import { fillFreetunes, freetunesCard, freetunesProfileCard, fillFreetunesProfile, localFreetunesArtist, localFreetunesReleases } from "./freetunes.ts";
 import { createPoll, fillFreepolls, freepollsCard, freepollsLink, type PollNet } from "./freepolls.ts";
 import { keepMedia, dataUrlBytes, mediaRef, mediaUrl, mediaUris, MEDIA_PREFIX } from "./media.ts";
-import { classifyMomentFile, forgetVideoUrl, playVideo, prepareVideo, publishVideo, videoPosterUrl, videoRef } from "./video.ts";
+import { classifyMomentFile, forgetVideoUrl, playVideo, prepareVideo, publishVideo, videoLoadingText, videoPosterUrl, videoRef } from "./video.ts";
 import { LANGS, readerLang, translatableFrom, translateText } from "./translate.ts";
 import { initPostActions, toggleCommentLikeFromButton, deleteCommentFromCard, modDeleteFromCard, deletePostFromCard, toggleLikeFromCard, toggleDislikeFromCard, submitCommentFromCard, openSharePostModal, reactionsByHtml, editingCommentsOf, collapsedKeysForPost, commentThreadStateOf, commentReplyBannerHtml, commentEditBtnHtml, commentEditorHtml } from "./postActions.ts";
 import { initCommunities, selectCommunity, renderCommunities, populateEventRoomPicker } from "./communities.ts";
@@ -4009,9 +4009,9 @@ function playVideoFullscreen(uri: string) {
   const { done, cancel } = playVideo(
     uri,
     (h) => freenet.getMedia(h),
-    (doneN, total) => {
+    (doneN, total, _missing, whole) => {
       if (closed || !box.isConnected) return;
-      loading.textContent = `Loading video… ${doneN}/${total} pieces`;
+      loading.textContent = videoLoadingText(doneN, total, whole);
     },
     (v) => {
       if (closed || !box.isConnected) {
@@ -4778,10 +4778,10 @@ function bindPostCardListeners(container: HTMLElement) {
       btn.textContent = "Loading video…";
       let got = { done: 0, total: 0, missing: 0 };
       let entryCancelled = false;
-      const onProgress = (done: number, total: number, missing: number) => {
+      const onProgress = (done: number, total: number, missing: number, whole: boolean) => {
         if (entryCancelled || !btn.isConnected) return;
         got = { done, total, missing };
-        btn.textContent = `Loading video… ${done}/${total} pieces`;
+        btn.textContent = videoLoadingText(done, total, whole);
       };
       const missingText = () =>
         // total 0: not even the list of pieces (the manifest) arrived
@@ -6924,11 +6924,12 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
           const likes = Object.values(p.likes ?? {}).filter((l) => l.liked).length;
           const comments = Object.values(p.comments ?? {}).filter((c) => c.text !== "").length;
           const cap = captionOf(p) || "Video";
-          const vref = videoRef(p.media_uri);
-          const badge = vref ? "Moment Video" : "Blob Video";
+          // a sensitive video shows no poster here: Watch opens it behind the sensitive gate
+          const poster = !p.is_nsfw && videoRef(p.media_uri)?.posterHash;
           return `<div class="uview-video-card" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(pubkey)}">
             <div class="uview-video-thumb">
-              <span class="uview-video-badge">${badge}</span>
+              ${poster ? `<img class="uview-video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(p.media_uri!)}" alt="" />` : ""}
+              ${p.is_nsfw ? `<span class="uview-video-badge">Sensitive</span>` : ""}
               <button type="button" class="btn-primary btn-sm uview-watch-btn" data-post-id="${escapeHtml(p.id)}" aria-label="Watch video">▶ Watch</button>
             </div>
             <div class="uview-video-info">
@@ -6938,6 +6939,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
           </div>`;
         })
         .join("")}</div>`;
+      showMedia(uviewPostsGallery);
       uviewPostsGallery.querySelectorAll<HTMLButtonElement>(".uview-watch-btn").forEach((btn) => {
         btn.addEventListener("click", (ev) => {
           ev.stopPropagation();
@@ -8733,7 +8735,7 @@ const reelsPlayer = createReelsPlayer({
         },
       };
     }
-    onProgress(0, 0, 1);
+    onProgress(0, 0, 1, false);
     return { cleanup: () => {} };
   },
   toggleLike: async (author, postId) => {
