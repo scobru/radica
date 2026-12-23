@@ -1,0 +1,66 @@
+name: sync-apps
+
+# The Freenet apps in Apps come from scobru/radica-apps, shared with Liliput. When that list changes, open (or update) a pull request with it.
+# Needs Settings, Actions, General, "Allow GitHub Actions to create and approve pull requests".
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency: sync-apps
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/checkout@v4
+        with:
+          repository: scobru/radica-apps
+          ref: main
+          path: radica-apps
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Open a pull request if the list changed
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node radica-apps/check.mjs
+          cp radica-apps/apps.json ui/src/apps.json
+          if git diff --quiet; then echo "Up to date."; exit 0; fi
+          open=$(gh pr list --head sync-apps --state open --json number --jq '.[].number')
+          # leave an open pull request alone until the list changes again: it may hold a person's commits
+          if [ -n "$open" ] && git fetch -q origin sync-apps && git diff --quiet FETCH_HEAD -- ui/src/apps.json; then
+            echo "Already in #$open."; exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C sync-apps
+          git commit -am "Freenet apps: update from radica-apps"
+          git push --force origin sync-apps
+          if [ -z "$open" ]; then
+            gh pr create --base master --head sync-apps --title "Freenet apps: update from radica-apps" \
+              --body "The list in [radica-apps](https://github.com/scobru/radica-apps) changed. Check any changed contract key before merging."
+          fi
+          # a push made with GITHUB_TOKEN does not start nodejs.yml by itself; a dispatch does
+          gh workflow run nodejs.yml --ref sync-apps
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+
+      # after the pull request, so a changed key of an app Radica integrates can be fixed on its branch
+      - name: Check the keys Radica's own code uses
+        if: steps.pr.outputs.updated
+        run: |
+          npm ci --ignore-scripts --prefix ui
+          cd ui && node --experimental-strip-types --test tests/ecosystem.test.ts

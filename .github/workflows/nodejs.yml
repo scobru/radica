@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch: # sync-apps.yml starts it on its pull request
 
 # one run per PR / branch; a newer push cancels the older run, except on master (every merge keeps its check)
 concurrency:
