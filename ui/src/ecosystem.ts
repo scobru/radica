@@ -1,31 +1,15 @@
 // The Freenet apps Radica works with, and how to support its development: a quiet footer in the right panel, a
 // card on the Updates page and the Support Radica page. Apps with a known site key open on the reader's own node; the others on their repository.
 import type { IconName } from "./icons.ts";
-import { FREEPOLLS_SITE } from "./freepolls.ts";
-import { FREENAMES_KEY } from "./freenames.ts";
-import { DELTA_WEB } from "./delta.ts";
+import appList from "./apps.json" with { type: "json" };
+import { ORTO_SITE } from "./orto.ts";
 import { VISO_KEY } from "./whoiam.ts";
-import { FREETUNES_SITE } from "./freetunes.ts";
-import { ASOCIAL_SITE, ASOCIAL_REPO } from "./asocial.ts";
-import { FH_SITE, FH_REPO } from "./fh.ts";
-import { FREEHOLE_SITE, FREEHOLE_REPO, WORMHOLE_SITE, WORMHOLE_REPO } from "./wormhole.ts";
-import { FREETREE_SITE, FREETREE_REPO } from "./freetree.ts";
-import { FREENET_MAIL_CONTAINER_KEY } from "./freenetMail.ts";
 import { escapeHtml as esc } from "./html.ts";
 
 export const SUPPORT_URL = "https://buymeacoffee.com/scobru";
 export const DONATE_URL = "https://scobru.github.io/radica/donate/";
-export const ORTO_SITE = "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ";
-export const AULA_SITE = "GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes";
-export const HIVE_SITE = "AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A";
-export const ATLAS_SITE = "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9";
-export const FOLIO_SITE = "pzYToSx8kK9xZmc1a5A4nvwy1npgcMMedA4xj7cLaqK";
 export const CLOVER_SEARCH_SITE = "933fpshxJ83kA3CAPRqLqqPJge1bbdbZtqLwDAfZsEvN";
-export const CLOVER_READER_SITE = "74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us";
-export const FEDLINK_WEB = "https://radica.freenet-fedlink.com";
-export const FEDLINK_PORTAL_SITE = "5XYeLigeakxWuvqwm31ejFjvv1Mb1oKFoEfxY7FWT5TM";
-export { FREEHOLE_SITE, FREEHOLE_REPO, WORMHOLE_SITE, WORMHOLE_REPO } from "./wormhole.ts";
-export { FREETREE_SITE, FREETREE_REPO } from "./freetree.ts";
+export { ORTO_SITE };
 
 export type AppGroup = "communication" | "media" | "tools" | "identity";
 export type AppFilter = "all" | "pinned" | "node" | "builtin";
@@ -65,31 +49,53 @@ export interface EcosystemApp {
   web?: string;
 }
 
-export const ECOSYSTEM: EcosystemApp[] = [
-  { name: "River", what: "standalone Freenet group chat app", key: "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv", repo: "https://github.com/freenet/river", author: "Freenet core", category: "affiliated", group: "communication", icon: "messageSquare" },
-  { name: "Freenet Mail", launcherLabel: "Mail", what: "decentralized post-quantum encrypted email", key: FREENET_MAIL_CONTAINER_KEY, repo: "https://github.com/freenet/mail", author: "Freenet core", category: "integrated", group: "communication", icon: "messageCircle", builtInBtn: "open-mail-btn" },
-  { name: "Viso", launcherLabel: "Identity", what: "identity and sign-in", key: VISO_KEY, repo: "https://github.com/scobru/viso", author: "by @scobru", category: "integrated", group: "identity", icon: "shield" },
-  { name: "FreeTunes", launcherLabel: "Music", what: "music releases, played inside posts", key: FREETUNES_SITE, repo: "https://github.com/scobru/freetunes", author: "by @scobru", category: "integrated", group: "media", icon: "music", builtInBtn: "open-music-btn" },
-  { name: "Spore", launcherLabel: "Radio", what: "desktop app for live peer-to-peer radio; stations linked in Radica show on-air status", repo: "https://github.com/scobru/spore/releases", author: "by @scobru", category: "affiliated", group: "media", icon: "radio" },
-  { name: "FreePolls", launcherLabel: "Polls", what: "anonymous polls in posts and chat", key: FREEPOLLS_SITE, repo: "https://github.com/scobru/freepolls", author: "by @scobru", category: "integrated", group: "tools", icon: "barChart2" },
-  { name: "FreeNames", launcherLabel: "Names", what: "short names, profile sites and resolved links in posts", key: FREENAMES_KEY, repo: "https://github.com/scobru/freenames", author: "by @scobru", category: "integrated", group: "identity", icon: "globe" },
-  { name: "Delta", launcherLabel: "Blog", what: "blogs linked from profiles", key: DELTA_WEB, repo: "https://github.com/freenet/delta", author: "Freenet core", category: "integrated", group: "media", icon: "fileText" },
-  { name: "Orto", launcherLabel: "Organizer", what: "encrypted organizer; reads your Radica feed in its Feeds tab", key: ORTO_SITE, repo: "https://github.com/scobru/orto", author: "by @scobru", category: "integrated", group: "tools", icon: "calendar" },
-  { name: "Asocial", launcherLabel: "Games", what: "browser & HTML5 games, played inside posts", key: ASOCIAL_SITE, repo: ASOCIAL_REPO, author: "by porky11", category: "integrated", group: "media", icon: "smile" },
-  { name: "Fisherman's Horizon", launcherLabel: "Bookmarks", what: "curate & pin Freenet sites; shared bookmark lists", key: FH_SITE, repo: FH_REPO, author: "by @scobru", category: "integrated", group: "tools", icon: "bookmark" },
-  { name: "FreeHole", launcherLabel: "File Transfer", what: "sovereign P2P & Freenet file transfer; send & receive files via mnemonic codes", key: FREEHOLE_SITE, repo: FREEHOLE_REPO, author: "by @scobru", category: "integrated", group: "tools", icon: "share2" },
-  { name: "Freetree", launcherLabel: "Linktree", what: "decentralized linktree; transforms Delta link pages into profile hubs", key: FREETREE_SITE, repo: FREETREE_REPO, author: "by @scobru", category: "integrated", group: "identity", icon: "link" },
-  { name: "Aula", launcherLabel: "Classroom", what: "decentralized classroom & coursework on Freenet (classes, assignments, grades)", key: AULA_SITE, repo: "https://github.com/scobru/aula", author: "by @scobru", category: "affiliated", group: "tools", icon: "layers" },
-  { name: "Hive", launcherLabel: "Git", what: "decentralized Git & code collaboration on Freenet", key: HIVE_SITE, repo: "", author: "by @holdmylatte", category: "affiliated", group: "tools", icon: "folder" },
-  { name: "Atlas", launcherLabel: "Web App", what: "companion Freenet web app launched directly on your local node", key: ATLAS_SITE, repo: "", category: "affiliated", group: "tools", icon: "globe" },
-  { name: "Folio", launcherLabel: "Write Article", what: "account-free Markdown writer: get a radica-article: token to paste into any post", key: FOLIO_SITE, repo: "https://github.com/scobru/folio", author: "by @scobru", category: "integrated", group: "media", icon: "fileText" },
-  { name: "Clover Search", launcherLabel: "Search", what: "search engine for Freenet sites", key: CLOVER_SEARCH_SITE, repo: "https://github.com/free-network/clover-search", author: "by clover", category: "affiliated", group: "tools", icon: "search" },
-  { name: "Clover Reader", launcherLabel: "Feed Reader", what: "feed reader for Freenet sites and feeds, Radica included", key: CLOVER_READER_SITE, repo: "https://github.com/free-network/clover-reader", author: "by clover", category: "affiliated", group: "tools", icon: "radio" },
-  { name: "Fedlink Portal", launcherLabel: "Fediverse Identity", what: "claim an ActivityPub (Mastodon-compatible) identity for your Freenet presence, outside Radica", key: FEDLINK_PORTAL_SITE, repo: "https://github.com/free-network/fedlink", author: "by clover", category: "affiliated", group: "identity", icon: "userCheck" },
-  { name: "Fedlink", launcherLabel: "Fediverse Bridge", what: "bridge between Radica and ActivityPub (Mastodon & the Fediverse); a website outside Freenet", web: FEDLINK_WEB, repo: "https://github.com/free-network/fedlink", author: "by clover", category: "affiliated", group: "communication", icon: "share2" },
-  { name: "maplesyrup", launcherLabel: "Matrix Bridge", what: "third-party bridge between Matrix and River/Radica; a website outside Freenet that reads bridged messages in clear", web: "https://maplesyrup.space/", repo: "https://github.com/free-network/maplesyrup", category: "affiliated", group: "communication", icon: "share2" },
-  { name: "Liliput", launcherLabel: "Android Launcher", what: "minimalist Android launcher with built-in Freenet node, Radica feed, encrypted DMs/calls and Orto sync, alongside Radica and Radica Messenger on Android", repo: "https://github.com/scobru/liliput", author: "by @scobru", category: "affiliated", group: "tools", icon: "home" },
-];
+/** An entry of apps.json, a copy of github.com/scobru/radica-apps (sync-apps.yml): change it there, never here. */
+interface ListedApp extends Pick<EcosystemApp, "name" | "key" | "author" | "web"> {
+  id: string;
+  group: AppGroup;
+  label?: string;
+  what?: string;
+  repo?: string;
+}
+
+const GROUP_ICON: Record<AppGroup, IconName> = { communication: "messageSquare", media: "image", tools: "layers", identity: "shield" };
+
+/** What only Radica knows about a listed app, by its `id`. An app not here is `affiliated`, with its group's icon. */
+const RADICA_EXTRAS: Record<string, Partial<EcosystemApp>> = {
+  "freenet-mail": { category: "integrated", icon: "messageCircle", builtInBtn: "open-mail-btn" },
+  viso: { category: "integrated", key: VISO_KEY }, // the testnet build has its own Viso
+  freetunes: { category: "integrated", icon: "music", builtInBtn: "open-music-btn" },
+  spore: { icon: "radio" },
+  freepolls: { category: "integrated", icon: "barChart2" },
+  freenames: { category: "integrated", icon: "globe" },
+  delta: { category: "integrated", icon: "fileText" },
+  orto: { category: "integrated", icon: "calendar" },
+  asocial: { category: "integrated", icon: "smile" },
+  "fishermans-horizon": { category: "integrated", icon: "bookmark" },
+  freehole: { category: "integrated", icon: "share2" },
+  freetree: { category: "integrated", icon: "link" },
+  hive: { icon: "folder" },
+  atlas: { icon: "globe" },
+  folio: { category: "integrated", icon: "fileText" },
+  "clover-search": { icon: "search" },
+  "clover-reader": { icon: "radio" },
+  "fedlink-portal": { icon: "userCheck" },
+  fedlink: { icon: "share2" },
+  maplesyrup: { icon: "share2" },
+  liliput: { icon: "home" },
+};
+
+export const ECOSYSTEM: EcosystemApp[] = (appList.apps as ListedApp[])
+  .filter((a) => a.id !== "radica")
+  .map(({ id, label, ...app }) => ({
+    what: "Freenet app",
+    repo: "",
+    category: "affiliated",
+    icon: GROUP_ICON[app.group],
+    ...app,
+    ...(label && { launcherLabel: label }),
+    ...RADICA_EXTRAS[id],
+  }));
 
 export const RADICA_BUILTIN_APPS: EcosystemApp[] = [
   {

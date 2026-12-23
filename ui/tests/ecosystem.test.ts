@@ -15,128 +15,92 @@ import {
   customRecordToApp,
   filterLauncherApps,
   ORTO_MINI_APPS,
+  CLOVER_SEARCH_SITE,
 } from "../src/ecosystem.ts";
+import appList from "../src/apps.json" with { type: "json" };
+import { ASOCIAL_SITE } from "../src/asocial.ts";
+import { DELTA_WEB } from "../src/delta.ts";
+import { FH_SITE } from "../src/fh.ts";
+import { FREENAMES_KEY } from "../src/freenames.ts";
+import { FREENET_MAIL_CONTAINER_KEY } from "../src/freenetMail.ts";
+import { FREEPOLLS_SITE } from "../src/freepolls.ts";
+import { FREETREE_SITE } from "../src/freetree.ts";
+import { FREETUNES_SITE } from "../src/freetunes.ts";
+import { GHOSTKEYS_VAULT } from "../src/ghostkey.ts";
+import { RADICA_APP_PATH, VISO_KEY } from "../src/whoiam.ts";
+import { FREEHOLE_SITE } from "../src/wormhole.ts";
 
-test("ecosystem: includes all requested projects", () => {
-  const names = ECOSYSTEM.map((e) => e.name);
-  assert.ok(names.includes("River"));
-  const river = ECOSYSTEM.find((e) => e.name === "River");
-  assert.equal(river?.key, "raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv");
-  assert.equal(river?.category, "affiliated");
-  assert.equal(river?.builtInBtn, undefined);
-  assert.equal(hrefOf(river!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv/#/");
-  assert.ok(names.includes("Viso"));
-  assert.ok(names.includes("FreeTunes"));
-  const freetunes = ECOSYSTEM.find((e) => e.name === "FreeTunes");
-  assert.equal(freetunes?.key, "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev");
-  assert.ok(names.includes("FreePolls"));
-  assert.ok(names.includes("FreeNames"));
-  assert.ok(names.includes("Delta"));
-  assert.ok(names.includes("Orto"));
-  assert.ok(names.includes("Asocial"));
-  const asocial = ECOSYSTEM.find((e) => e.name === "Asocial");
-  assert.equal(asocial?.repo, "https://gitlab.com/porky11/asocial");
-  assert.equal(asocial?.key, "BhhLhAiMAcZaSEJ31Zwri59D3F3E112DY6w3J51iLJT9");
-  assert.ok(names.includes("Fisherman's Horizon"));
-  const fh = ECOSYSTEM.find((e) => e.name === "Fisherman's Horizon");
-  assert.equal(fh?.key, "GyMDcXWozt4JNAz7mwPSpt9hjNyvijQRe4JhXzPAXPWm");
-  assert.equal(fh?.repo, "https://github.com/scobru/FH");
-  const orto = ECOSYSTEM.find((e) => e.name === "Orto");
-  assert.equal(orto?.key, "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ");
-  assert.equal(ORTO_SITE, "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ");
+// apps.json is synced from scobru/radica-apps: test rules and Radica's own keys here, never values the list owns.
+const listed = appList.apps as { id: string; name: string; group: string; key?: string }[];
 
-  assert.ok(names.includes("FreeHole"));
-  const freehole = ECOSYSTEM.find((e) => e.name === "FreeHole");
-  assert.equal(freehole?.key, "6d7GS576m4QBnsHh6fjdYYJfBZbCkR1W7Cu2xaqa78sp");
-  assert.equal(freehole?.repo, "https://github.com/scobru/freehole");
-  assert.equal(freehole?.author, "by @scobru");
+test("ecosystem: the keys Radica's own code uses are those of the shared list", () => {
+  const own: Record<string, string> = {
+    radica: RADICA_APP_PATH.split("/")[4],
+    "freenet-mail": FREENET_MAIL_CONTAINER_KEY,
+    viso: VISO_KEY,
+    freetunes: FREETUNES_SITE,
+    freepolls: FREEPOLLS_SITE,
+    freenames: FREENAMES_KEY,
+    delta: DELTA_WEB,
+    orto: ORTO_SITE,
+    asocial: ASOCIAL_SITE,
+    "fishermans-horizon": FH_SITE,
+    freehole: FREEHOLE_SITE,
+    freetree: FREETREE_SITE,
+    "clover-search": CLOVER_SEARCH_SITE,
+    "ghostkey-vault": GHOSTKEYS_VAULT,
+  };
+  for (const [id, key] of Object.entries(own)) assert.equal(listed.find((a) => a.id === id)?.key, key, id);
+});
 
-  assert.ok(names.includes("Freetree"));
-  const freetree = ECOSYSTEM.find((e) => e.name === "Freetree");
-  assert.equal(freetree?.key, "4SC5QCzLzKWH9BSFFybivTynfBRkPw3PtXwegjXbPm8x");
-  assert.equal(freetree?.repo, "https://github.com/scobru/freetree");
-  assert.equal(freetree?.author, "by @scobru");
+test("ecosystem: every listed app but Radica, in list order, with unique ids", () => {
+  assert.deepEqual(ECOSYSTEM.map((a) => a.name), listed.filter((a) => a.id !== "radica").map((a) => a.name));
+  assert.ok(!ECOSYSTEM.some((a) => a.key === RADICA_APP_PATH.split("/")[4]));
+  const ids = ECOSYSTEM.map(appId);
+  assert.equal(new Set(ids).size, ids.length);
+});
 
-  assert.ok(names.includes("Aula"));
-  const spore = ECOSYSTEM.find((e) => e.name === "Spore")!;
-  assert.equal(spore.repo, "https://github.com/scobru/spore/releases");
-  assert.equal(spore.launcherLabel, "Radio");
-  assert.equal(spore.category, "affiliated");
-  // a desktop app: nothing to open on the node or the web, so every link is the releases page
-  assert.equal(spore.key ?? spore.web, undefined);
-  assert.equal(hrefOf(spore, "http://127.0.0.1:7509"), spore.repo);
-  assert.ok(ecosystemCard("http://127.0.0.1:7509").includes(`href="${spore.repo}"`));
-  const aula = ECOSYSTEM.find((e) => e.name === "Aula");
-  assert.equal(aula?.key, "GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes");
-  assert.equal(hrefOf(aula!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes/#/");
-  assert.equal(aula?.repo, "https://github.com/scobru/aula");
-  assert.equal(aula?.author, "by @scobru");
-  assert.equal(aula?.category, "affiliated");
+test("ecosystem: an app Radica does not know needs no code change", async () => {
+  const icons = { communication: "messageSquare", media: "image", tools: "layers", identity: "shield" };
+  const groups = Object.keys(icons) as (keyof typeof icons)[];
+  const before = listed.length;
+  listed.push(...groups.map((group) => ({ id: `new-${group}`, name: `New ${group}`, group })));
+  listed.push({ id: "new-full", name: "Full", label: "Short", what: "does it", group: "tools", key: "K", repo: "https://r", author: "by x" } as (typeof listed)[number]);
+  try {
+    // the query loads ecosystem.ts again, over the same (extended) list
+    const fresh = (await import("../src/ecosystem.ts?extended")) as typeof import("../src/ecosystem.ts");
+    // deepEqual on whole entries: no id, label or undefined fields left over
+    assert.deepStrictEqual(fresh.ECOSYSTEM.slice(-5), [
+      ...groups.map((group) => ({ name: `New ${group}`, what: "Freenet app", repo: "", category: "affiliated", group, icon: icons[group] })),
+      { name: "Full", launcherLabel: "Short", what: "does it", key: "K", repo: "https://r", author: "by x", category: "affiliated", group: "tools", icon: "layers" },
+    ]);
+  } finally {
+    listed.length = before;
+  }
+});
 
-  assert.ok(names.includes("Hive"));
-  const hive = ECOSYSTEM.find((e) => e.name === "Hive");
-  assert.equal(hive?.key, "AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A");
-  assert.equal(hive?.author, "by @holdmylatte");
-  assert.equal(hrefOf(hive!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A/#/");
+test("ecosystem: a link opens the node, else the website, else the repository; websites are marked", () => {
+  const origin = "http://127.0.0.1:7509";
+  const app = { name: "X", what: "", repo: "https://repo", category: "affiliated", group: "tools", icon: "globe" } as const;
+  assert.equal(hrefOf({ ...app, key: "K", web: "https://web" }, origin), `${origin}/v1/contract/web/K/#/`);
+  assert.equal(hrefOf({ ...app, web: "https://web" }, origin), "https://web");
+  assert.equal(hrefOf(app, origin), "https://repo");
 
-  const clover = ECOSYSTEM.find((e) => e.name === "Clover Search");
-  assert.equal(clover?.launcherLabel, "Search");
-  assert.equal(clover?.author, "by clover");
-  assert.equal(clover?.repo, "https://github.com/free-network/clover-search");
-  assert.equal(hrefOf(clover!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/933fpshxJ83kA3CAPRqLqqPJge1bbdbZtqLwDAfZsEvN/#/");
-
-  const reader = ECOSYSTEM.find((e) => e.name === "Clover Reader");
-  assert.equal(reader?.launcherLabel, "Feed Reader");
-  assert.equal(reader?.author, "by clover");
-  assert.equal(reader?.repo, "https://github.com/free-network/clover-reader");
-  assert.equal(hrefOf(reader!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us/#/");
-
-  const portal = ECOSYSTEM.find((e) => e.name === "Fedlink Portal");
-  assert.equal(portal?.web, undefined);
-  assert.equal(hrefOf(portal!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/5XYeLigeakxWuvqwm31ejFjvv1Mb1oKFoEfxY7FWT5TM/#/");
-
-  const fedlink = ECOSYSTEM.find((e) => e.name === "Fedlink");
-  assert.equal(fedlink?.key, undefined);
-  assert.equal(fedlink?.author, "by clover");
-  assert.equal(fedlink?.repo, "https://github.com/free-network/fedlink");
-  assert.equal(hrefOf(fedlink!, "http://127.0.0.1:7509"), "https://radica.freenet-fedlink.com");
-  assert.match(ecosystemCard("http://127.0.0.1:7509"), /Fedlink<\/a>.*Outside Freenet/);
-  assert.doesNotMatch(ecosystemCard("http://127.0.0.1:7509"), /Clover Search<\/a>[^<]*<span[^>]*>by clover<\/span><span class="eco-type-badge eco-type-web"/);
-
-  const syrup = ECOSYSTEM.find((e) => e.name === "maplesyrup");
-  assert.equal(syrup?.key, undefined);
-  assert.equal(syrup?.web, "https://maplesyrup.space/");
-  assert.equal(syrup?.category, "affiliated");
-  assert.equal(syrup?.group, "communication");
-  assert.match(syrup!.what, /third-party.*in clear/);
-  assert.equal(hrefOf(syrup!, "http://127.0.0.1:7509"), "https://maplesyrup.space/");
-  assert.match(ecosystemCard("http://127.0.0.1:7509"), /maplesyrup<\/a>.*Outside Freenet/);
-
-  assert.ok(names.includes("Atlas"));
-  const atlas = ECOSYSTEM.find((e) => e.name === "Atlas");
-  assert.equal(atlas?.key, "771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9");
-  assert.equal(hrefOf(atlas!, "http://127.0.0.1:7509"), "http://127.0.0.1:7509/v1/contract/web/771DvtPMwt2PumPyrFvsz7fpvU1gogcmb5qtS1yYEEH9/#/");
-
-  const liliput = ECOSYSTEM[ECOSYSTEM.length - 1];
-  assert.equal(liliput.name, "Liliput");
-  assert.equal(liliput.launcherLabel, "Android Launcher");
-  assert.equal(liliput.repo, "https://github.com/scobru/liliput");
-  assert.equal(liliput.author, "by @scobru");
-  assert.equal(liliput.category, "affiliated");
-  assert.equal(liliput.key ?? liliput.web, undefined);
-  assert.equal(hrefOf(liliput, "http://127.0.0.1:7509"), "https://github.com/scobru/liliput");
-  assert.ok(ecosystemCard("http://127.0.0.1:7509").includes(`href="${liliput.repo}"`));
-  assert.ok(ecosystemFooter("http://127.0.0.1:7509").includes(`href="${liliput.repo}"`));
+  const rows = ecosystemCard(origin).match(/<li>.*?<\/li>/g)!;
+  assert.equal(rows.length, ECOSYSTEM.length);
+  ECOSYSTEM.forEach((a, i) => {
+    assert.equal(rows[i].includes("Outside Freenet"), !!a.web, a.name);
+    assert.equal(rows[i].includes("Affiliated App"), a.category === "affiliated", a.name);
+  });
 });
 
 test("ecosystem: links use nodeOrigin for known contracts and repos for others", () => {
   const origin = "http://127.0.0.1:7509";
   const footer = ecosystemFooter(origin);
   assert.ok(footer.includes(`${origin}/v1/contract/web/`));
-  assert.ok(footer.includes(`${origin}/v1/contract/web/9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ/#/`));
+  assert.ok(footer.includes(`${origin}/v1/contract/web/${ORTO_SITE}/#/`));
   assert.ok(footer.includes(SUPPORT_URL));
   assert.ok(footer.includes("Support Radica"));
-  assert.ok(footer.includes("Aula"));
   assert.ok(footer.includes("data-open-support"), "Become a Supporter opens the Support page");
   assert.ok(!footer.includes(DONATE_URL), "the footer no longer links out to the donate page");
 
@@ -145,14 +109,7 @@ test("ecosystem: links use nodeOrigin for known contracts and repos for others",
   assert.ok(!card.includes("Buy me a coffee"), "support moved to its own page");
   assert.ok(!card.includes("eco-support-box"));
   assert.ok(!card.includes("eco-open-identity-support-btn"));
-  assert.ok(card.includes("9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ"));
-  assert.ok(card.includes("by @scobru"));
-  assert.ok(card.includes("Freenet core"));
-  assert.ok(card.includes("by porky11"));
-  assert.ok(card.includes("by @holdmylatte"));
-  assert.ok(card.includes("Affiliated App"));
-  assert.ok(card.includes("GbG8dmva2QsVJMqCnv9iTXwwdbVjKMfZcTRCF94oTUes"));
-  assert.ok(card.includes("AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A"));
+  assert.ok(card.includes(ORTO_SITE));
 });
 
 test("ecosystem launcher: normalizeSiteKey validates bare keys and contract URLs", () => {
@@ -187,12 +144,12 @@ test("ecosystem launcher: filterLauncherApps filters by tab/query, sorts pinned 
   assert.ok(builtIns.some((a) => a.name === "Communities" && a.builtInBtn === "open-communities-btn"));
   assert.ok(builtIns.some((a) => a.name === "Articles"));
   assert.ok(builtIns.some((a) => a.name === "Chat" && a.builtInBtn === "open-chat-btn"));
-  assert.ok(!builtIns.some((a) => a.name === "River"));
-  assert.ok(builtIns.some((a) => a.name === "Freenet Mail"));
-  assert.ok(builtIns.some((a) => a.name === "FreeTunes"));
+  assert.ok(builtIns.every((a) => a.builtInBtn));
+  assert.ok(builtIns.some((a) => a.key === FREENET_MAIL_CONTAINER_KEY && a.builtInBtn === "open-mail-btn"));
+  assert.ok(builtIns.some((a) => a.key === FREETUNES_SITE && a.builtInBtn === "open-music-btn"));
 
-  const onNode = filterLauncherApps(combined, { filter: "node", query: "freehole" });
-  assert.deepEqual(onNode.map((a) => a.name), ["FreeHole"]);
+  const onNode = filterLauncherApps(combined, { filter: "node", query: FREEHOLE_SITE });
+  assert.deepEqual(onNode.map((a) => a.key), [FREEHOLE_SITE]);
 });
 
 test("ecosystem launcher: Orto mini-apps open one part of Orto with ?app= and keep distinct ids", () => {
@@ -207,7 +164,7 @@ test("ecosystem launcher: Orto mini-apps open one part of Orto with ?app= and ke
   }
 
   // Organizer card unchanged: same URL and id, so saved pins still work.
-  const organizer = ECOSYSTEM.find((a) => a.name === "Orto")!;
+  const organizer = ECOSYSTEM.find((a) => a.key === ORTO_SITE)!;
   assert.equal(organizer.query, undefined);
   assert.equal(appId(organizer), ORTO_SITE);
   assert.equal(hrefOf(organizer, origin), `${origin}/v1/contract/web/${ORTO_SITE}/#/`);
@@ -226,7 +183,7 @@ test("ecosystem launcher: Orto mini-apps open one part of Orto with ?app= and ke
   const pinned = new Set([appId(cal)]);
   assert.deepEqual(filterLauncherApps(LAUNCHER_APPS, { filter: "pinned", pinned }).map((a) => a.name), ["Orto Calendar"]);
   // Pinning the Organizer pins only the Organizer, not its mini-apps.
-  assert.deepEqual(filterLauncherApps(LAUNCHER_APPS, { filter: "pinned", pinned: new Set([ORTO_SITE]) }).map((a) => a.name), ["Orto"]);
+  assert.deepEqual(filterLauncherApps(LAUNCHER_APPS, { filter: "pinned", pinned: new Set([ORTO_SITE]) }).map((a) => a.name), [organizer.name]);
 });
 
 test("support page: why, real costs, how, perks, transparency, Identity button", () => {

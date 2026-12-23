@@ -844,7 +844,8 @@ function renderAppsLauncher(): void {
   if (!appsGridEl) return;
   const origin = nodeOrigin();
   const pinned = loadPinnedApps();
-  const customApps = loadCustomApps().map(customRecordToApp);
+  // A site added by hand may join the shared list later: show the list's tile only.
+  const customApps = loadCustomApps().filter((r) => !ECOSYSTEM.some((a) => a.key === r.key)).map(customRecordToApp);
   const allApps = [...LAUNCHER_APPS, ...customApps];
   const visible = filterLauncherApps(allApps, {
     query: appsSearchInput?.value || "",
