@@ -93,6 +93,7 @@ trunk `8fe377e` (no commits). The decisions stand; nothing below changes the pro
    they need their own item type and card, merged by time.
 7. **Remote media**: Radica's iframe CSP (`CONTRACT_CONTENT_SANDBOX_CSP`, freenet-core) does not restrict `img-src`, so remote images
    *would* load, which tells every remote server the reader's IP. Plan §3 loads them only on request.
+   (Wrong, see TASK-134: the CSP's `default-src` covers images and `connect-src` covers `fetch`, so neither loads.)
 8. **Testnet facts.**
    - clover-extract hard-codes Radica's published `APP_PATH` (`radica.rs:40`) for feed and log ids, so a bridge on the testnet finds no
      testnet feeds. The directory log's own parameters are `radica/directory|<app path>` (F9).

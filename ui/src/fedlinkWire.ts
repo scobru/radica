@@ -795,6 +795,8 @@ export interface Attachment {
   media_type?: string;
   /** Alt text, plain (escape before showing). */
   description?: string;
+  /** Id of a Freenet contract whose state is a copy of the picture (a bridge that copies them). */
+  contract?: string;
 }
 
 /** What the bridge writes to an account's inbox (fedlink `Inbound`, tagged by `type`; wire field names). `content` is
@@ -836,11 +838,12 @@ export function parseActor(v: unknown): Actor | null {
 
 function parseAttachment(v: unknown): Attachment | null {
   if (!isObj(v) || !str(v.url)) return null;
-  const mt = optStr(v.media_type), d = optStr(v.description);
-  if (mt === BAD || d === BAD) return null;
+  const mt = optStr(v.media_type), d = optStr(v.description), c = optStr(v.contract);
+  if (mt === BAD || d === BAD || c === BAD) return null;
   const a: Attachment = { url: v.url };
   if (mt !== undefined) a.media_type = mt;
   if (d !== undefined) a.description = d;
+  if (c !== undefined) a.contract = c;
   return a;
 }
 

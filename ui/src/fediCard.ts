@@ -299,7 +299,7 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
       b.setAttribute("aria-label", alt ? `Load picture: ${alt}` : "Load picture");
       stack.append(b);
       if (alt) stack.append(note(doc, alt));
-      else stack.append(note(doc, "Loads from its server and is checked on this device first."));
+      else stack.append(note(doc, `Loads from ${att.contract ? "Freenet" : "its server"} and is checked on this device first.`));
       parts.push(stack);
       break;
     }

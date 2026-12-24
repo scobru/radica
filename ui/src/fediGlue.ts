@@ -11,7 +11,7 @@
 // - No bridge (a testnet build without one, TASK-102): no client is built; the tab says "No bridge" with
 //   `TESTNET_NO_BRIDGE_TEXT` and its controls stay disabled (described by that text).
 // - Moderation: text masked with `maskProfanity` when the reader's "mask bad words" is on; my replies go through
-//   `analyzeTextContent`; every remote picture through `fetchFediMedia` + `analyzeImageFile` + `fediMediaVerdict`
+//   `analyzeTextContent`; every remote picture (the bridge's copy on Freenet) through `analyzeImageFile` + `fediMediaVerdict`
 //   (fail closed); hidden/blocked authors, reported/removed/AI-held notes dropped (`visibleFediItems` in main.ts,
 //   policy in `buildFediFeed` for Activity); Report and Hide author on every card.
 import { FedlinkClient, FedlinkError, appFedlinkDeps, fedlinkAutostart, outboxCounts, MAX_REPLY_CHARS, type FedlinkSnapshot } from "./fedlink.ts";
@@ -37,6 +37,7 @@ import {
   fediMediaShouldLoad,
   fediMediaVerdict,
   fediOutboxState,
+  fediPictureType,
   fetchFediMedia,
   safeHttpUrl,
   type FediActor,
@@ -354,7 +355,7 @@ export function fillFediCards(container: ParentNode): void {
     }
     if (fediMediaShouldLoad(auto, false)) {
       const showing = !item.summary || cwOpen.has(key);
-      if (showing) for (const a of item.attachments) if (a.kind === "image") void loadPicture(a.url);
+      if (showing) for (const a of item.attachments) if (a.kind === "image") void loadPicture(a.url, a.contract);
       if (item.actor.avatar) void loadPicture(item.actor.avatar);
     }
   });
@@ -364,7 +365,7 @@ export function fillFediCards(container: ParentNode): void {
 function fillCard(card: HTMLElement, item: FediItem): void {
   const key = cardKeyOf(item);
   fillFediCard(card, item, cardView(item), {
-    picture: (att, i) => pictureView(att.url, { sensitive: item.sensitive, cw: !!item.summary, revealKey: `${key}:${i}` }),
+    picture: (att, i) => pictureView(pictureKey(att), { sensitive: item.sensitive, cw: !!item.summary, revealKey: `${key}:${i}` }),
     avatar: (url) => (url ? pictureView(url, { sensitive: false, cw: false, revealKey: "" }) : { state: "idle" }),
     mask,
   });
@@ -442,6 +443,9 @@ export function fediReportRow(author: string, id: string, reason: string): HTMLE
 
 // ---------------------------------------------------------------- pictures (moderation layer 1)
 
+/** What `pictures` knows an attachment by: its copy, so a failed try at the URL does not stick once a copy arrives. */
+const pictureKey = (att: FediAttachment): string => att.contract ?? att.url;
+
 function pictureView(url: string, o: { sensitive: boolean; cw: boolean; revealKey: string }): FediPictureView {
   const p = pictures.get(url);
   if (!p) return { state: "idle" };
@@ -453,41 +457,54 @@ function pictureView(url: string, o: { sensitive: boolean; cw: boolean; revealKe
   return { state: v };
 }
 
-/** Fetch (no cookies, no referrer, https), scan on this device, keep the verdict. Scanner missing or fetch refused:
- *  unverified (not shown). */
-async function loadPicture(url: string): Promise<void> {
-  if (pictures.has(url)) return;
-  pictures.set(url, { status: "loading", score: null, src: null });
-  repaintPicture(url);
+/** The bridge's copy of a picture, from the reader's own node. */
+async function fetchCopy(contract: string): Promise<Blob | null> {
+  const bytes = await freenet.appContract(contract);
+  const type = bytes && fediPictureType(bytes);
+  return type ? new Blob([bytes as BlobPart], { type }) : null;
+}
+
+/** Fetch, scan on this device, keep the verdict. Scanner missing or fetch refused: unverified (not shown).
+ *  Without a copy (`contract`) it tries `url`, which the node's CSP blocks where a node serves Radica. */
+async function loadPicture(url: string, contract: string | null = null): Promise<void> {
+  const key = contract ?? url;
+  if (pictures.has(key)) return;
+  pictures.set(key, { status: "loading", score: null, src: null });
+  repaintPicture(key);
   let score: number | null = null;
   let src: string | null = null;
   try {
-    const r = await fetchFediMedia(url, { allowHttp: !!TESTNET });
-    if (r.ok) {
-      const scan = await analyzeImageFile(new File([r.blob], "fediverse-picture", { type: r.type }));
+    let blob: Blob | null;
+    if (contract) blob = await fetchCopy(contract);
+    else {
+      const r = await fetchFediMedia(url, { allowHttp: !!TESTNET });
+      blob = r.ok ? r.blob : null;
+    }
+    if (blob) {
+      const scan = await analyzeImageFile(new File([blob], "fediverse-picture", { type: blob.type }));
       score = scan.unverified ? null : scan.score;
-      if (score !== null && fediMediaVerdict({ score }) !== "blocked") src = URL.createObjectURL(r.blob);
+      if (score !== null && fediMediaVerdict({ score }) !== "blocked") src = URL.createObjectURL(blob);
     }
   } catch {
     score = null;
   }
-  pictures.set(url, { status: "done", score, src });
+  pictures.set(key, { status: "done", score, src });
   while (pictures.size > MAX_PICTURES) {
     const [oldUrl, old] = pictures.entries().next().value as [string, Picture];
     if (old.src) URL.revokeObjectURL(old.src);
     pictures.delete(oldUrl);
   }
-  repaintPicture(url);
+  repaintPicture(key);
 }
 
-/** Repaint every slot and avatar showing `url` (cards stay; only the picture part changes). */
+/** Repaint every slot and avatar showing picture `url` (a `pictureKey` or an avatar's URL; cards stay; only the picture part changes). */
 function repaintPicture(url: string): void {
   document.querySelectorAll<HTMLElement>(".fedi-card[data-fedi-key]").forEach((card) => {
     const key = card.dataset.fediKey!;
     const item = itemsByKey.get(key);
     if (!item) return;
     item.attachments.forEach((att, i) => {
-      if (att.url !== url) return;
+      if (pictureKey(att) !== url) return;
       const slot = card.querySelector<HTMLElement>(`[data-fedi-media="${i}"]`);
       if (slot) paintFediPicture(slot, att, pictureView(url, { sensitive: item.sensitive, cw: !!item.summary, revealKey: `${key}:${i}` }), item.url);
     });
@@ -520,14 +537,14 @@ async function onCardClick(e: Event): Promise<void> {
     case "load-media": {
       const i = Number(btn.closest<HTMLElement>("[data-fedi-media]")?.dataset.fediMedia);
       const att: FediAttachment | undefined = item.attachments[i];
-      if (att && att.kind === "image") void loadPicture(att.url);
+      if (att && att.kind === "image") void loadPicture(att.url, att.contract);
       return;
     }
     case "reveal-media": {
       const i = Number(btn.closest<HTMLElement>("[data-fedi-media]")?.dataset.fediMedia);
       revealed.add(`${key}:${i}`);
       const att = item.attachments[i];
-      if (att) repaintPicture(att.url);
+      if (att) repaintPicture(pictureKey(att));
       return;
     }
     case "like":
@@ -562,7 +579,7 @@ function toggleCw(card: HTMLElement, key: string, item: FediItem): void {
     b.textContent = open ? "Hide" : "Show";
     b.setAttribute("aria-expanded", String(open));
   }
-  if (open && fedlinkMediaAuto()) for (const a of item.attachments) if (a.kind === "image") void loadPicture(a.url);
+  if (open && fedlinkMediaAuto()) for (const a of item.attachments) if (a.kind === "image") void loadPicture(a.url, a.contract);
 }
 
 function needClient(action: string): FedlinkClient | null {

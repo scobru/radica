@@ -16,6 +16,7 @@ import type { DeviceOutbox } from "./fedlink.ts";
 import type { NotificationItem } from "./types.ts";
 import type { ModerationPolicy } from "./moderationPolicy.ts";
 import { fediAuthorKey, fediTarget } from "./fediKeys.ts";
+import { validFedlinkKey } from "./fedlinkConfig.ts";
 import { NSFW_BLOCK, NSFW_SENSITIVE } from "./moderation.ts";
 
 // ---------------------------------------------------------------- limits
@@ -272,6 +273,8 @@ export interface FediAttachment {
   mediaType: string | null;
   /** Alt text, plain (escape before showing); "" when none. */
   description: string;
+  /** Instance id of the contract with the bridge's copy of the picture; null: none (yet). */
+  contract: string | null;
 }
 
 export interface FediActor {
@@ -391,6 +394,7 @@ export function fediItemOf(entry: InboxEntry & { item: FediNote }, mask?: (s: st
       mediaType: a.media_type ? cleanText(a.media_type, 100) : null,
       // plain text on the wire: cleaned, not decoded (escape when showing)
       description: a.description ? cleanText(a.description.trim(), MAX_FEDI_ALT) : "",
+      contract: validFedlinkKey(a.contract), // a contract id is 32 bytes in base58, like a key
     });
   }
   const summary = n.summary ? fediPlainText(n.summary) : "";
@@ -819,6 +823,17 @@ export function fediMediaVerdict(opts: { score: number | null | undefined; sensi
   if (s >= NSFW_BLOCK) return "blocked";
   if (s >= NSFW_SENSITIVE || opts.sensitive || opts.contentWarning) return "blurred";
   return "shown";
+}
+
+/** The type of a picture from its first bytes (what the bridge copies: PNG, JPEG, GIF, WebP), or null. A contract's
+ *  state carries no type, and only these are handed to the scanner. */
+export function fediPictureType(b: Uint8Array): string | null {
+  const head = String.fromCharCode(...b.subarray(0, 12));
+  if (head.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (head.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return "image/gif";
+  if (head.startsWith("RIFF") && head.slice(8) === "WEBP") return "image/webp";
+  return null;
 }
 
 /** Whether a picture is fetched now: after a tap, or always when the reader turned on "Load fediverse pictures
