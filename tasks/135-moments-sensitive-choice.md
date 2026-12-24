@@ -18,12 +18,12 @@ reader asks why.
   composers the reported post came from is not known.
 
 ## Requirements
-- The Moments window shows the same box, ticked by default, for a scan from `NSFW_SENSITIVE` up to `NSFW_BLOCK`.
-- Thresholds, `NSFW_BLOCK` and fail-closed scans unchanged. Layers 2 and 3 unchanged.
+- The Moments window shows the same box, ticked by default, for a possibly sensitive scan.
+- Post videos are marked sensitive from 0.6 instead of 0.5 (`NSFW_SENSITIVE_VIDEO`), approved by the maintainer
+  (2026-12-24). Trade-off: a nude frame rated 0.5 to 0.6 is no longer blurred by default; not measured on real nudity.
+- Pictures (0.5), chat and calls, `NSFW_BLOCK` and fail-closed scans unchanged. Layers 2 and 3 unchanged.
 
 ## Tasks
+- [x] [core] `isSensitiveScore` in `moderation.ts`, used by both composers
 - [x] [ui] box in `#media-quick-post`, `setQuickScore` in `main.ts`, `updates.ts`
-- [x] [test] `ui/e2e/moderation.spec.ts`; `CHANGELOG.md`
-
-## Not done
-- A higher sensitive threshold for video frames: a policy choice for the maintainer.
+- [x] [test] `ui/tests/video.test.ts`, `ui/e2e/moderation.spec.ts`; `CHANGELOG.md`

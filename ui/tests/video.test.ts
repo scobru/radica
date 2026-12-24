@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MAX_SCAN_FRAMES, MAX_VIDEO_SEC, RAW_FALLBACK_MAX_SEC, canFallbackRawVideo, classifyMomentFile, isFragmentedMp4, playVideo, postFrameBlocked, scanTimes, videoPlan, videoRef } from "../src/video.ts";
 import { createFragmentedMp4Streamer, isFrameBlocked } from "../src/mediaStream.ts";
-import { NSFW_BLOCK } from "../src/moderation.ts";
+import { NSFW_BLOCK, isSensitiveScore } from "../src/moderation.ts";
 import { MAX_CHAT_FILE_BYTES, MAX_VIDEO_FILE_BYTES, fetchChatMedia, sealWithKey } from "../src/chatMedia.ts";
 import { mediaHashOf } from "../src/media.ts";
 
@@ -230,4 +230,11 @@ test("post video frames stop only when unverified or at/above stopAt (TASK-125)"
   assert.equal(postFrameBlocked({ isNSFW: false, score: 0, label: "Unmoderated", unverified: true }, NSFW_BLOCK), true);
   // chat video notes and calls keep their stricter gate
   assert.equal(isFrameBlocked(reported, NSFW_BLOCK), true);
+});
+
+test("post videos are marked sensitive from 0.6, pictures from 0.5 (TASK-135)", () => {
+  assert.equal(isSensitiveScore(0.59, true), false);
+  assert.equal(isSensitiveScore(0.6, true), true);
+  assert.equal(isSensitiveScore(0.49), false);
+  assert.equal(isSensitiveScore(0.5), true);
 });
