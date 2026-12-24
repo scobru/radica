@@ -271,3 +271,64 @@ test("a person Radica's moderators banned does not show in a group chat", async 
   await expect(page.locator(".rm-msg-row", { hasText: "hello everyone" }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator(".rm-msg-row", { hasText: "buy my coins" })).toHaveCount(0);
 });
+
+test("the Moments window lets the author untick a possibly sensitive scan, and blocks an explicit one", async ({ page }) => {
+  // the scanner's verdict, without its model
+  let score = 0.56;
+  await page.route("**/src/moderation.ts*", async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    const call = "await getModerator()";
+    if (!body.includes(call)) throw new Error("moderation.ts no longer calls getModerator()");
+    await route.fulfill({
+      response: res,
+      body: body.replace(call, "{ analyze: async () => { const score = await window.scanScore(); return { score, isNSFW: score >= 0.5, regions: {} }; } }"),
+    });
+  });
+  await page.exposeFunction("scanScore", () => score);
+  await signIn(page);
+  await page.evaluate(() => document.getElementById("open-media-btn")!.click());
+
+  const box = page.locator("#media-sensitive-mark");
+  const publish = page.locator("#media-publish-btn");
+  const pick = () => page.setInputFiles("#media-file-input", "public/icon-192.png");
+  const caption = `slides ${tagOf()}`;
+
+  await page.fill("#media-caption-input", caption);
+  await pick();
+  await expect(box).toBeVisible();
+  await expect(box).toBeChecked();
+  await expect(page.locator("#media-sensitive-text")).toContainText("56%");
+  await box.uncheck();
+
+  // a new pick starts ticked again
+  await pick();
+  await expect(publish).toBeEnabled();
+  await expect(box).toBeChecked();
+
+  score = 0.8;
+  await pick();
+  await expect(page.locator(".toast", { hasText: "Media blocked" })).toBeVisible();
+  await expect(box).toBeHidden();
+  await expect(publish).toBeDisabled();
+
+  score = 0.56;
+  await pick();
+  await expect(publish).toBeEnabled();
+  await box.uncheck();
+  // what would be published, without a node
+  await page.evaluate(async () => {
+    const { freenet } = await import("/src/freenet.ts");
+    const f = freenet as unknown as Record<string, unknown>;
+    f.putMedia = async () => "a".repeat(64);
+    f.publishPost = async (...a: unknown[]) => {
+      (window as unknown as { sentNsfw: unknown }).sentNsfw = a[7];
+      throw new Error("stop here");
+    };
+  });
+  await publish.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { sentNsfw: unknown }).sentNsfw), { timeout: 20_000 }).toBe(false);
+  await box.check();
+  await publish.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { sentNsfw: unknown }).sentNsfw), { timeout: 20_000 }).toBe(true);
+});

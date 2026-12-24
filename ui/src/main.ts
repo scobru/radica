@@ -97,7 +97,7 @@ import { normalizeHandle } from "./handles.ts";
 import { dayKey, dueReminders, eventReminderId, eventsByDay, eventWindow, formatEventWhen, parseEventLine, rsvpSummary, upcomingEvents, withEventLine, zonedToUtc, type RsvpStatus, type UpcomingEvent } from "./events.ts";
 import { isPostDeletedInCommunity } from "./logfold";
 import { renderAnteBadgeHtml, renderPohProviderBadgesHtml, renderPostSubMetaHtml, renderTrustBadgeHtml } from "./badges.ts";
-import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, checkUploadImage } from "./moderation";
+import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, isSensitiveScore, checkUploadImage } from "./moderation";
 import {
   HIDDEN_USERS_KEY,
   TRUSTED_BLOCKLISTS_KEY,
@@ -264,6 +264,7 @@ let currentFeedScope: FeedScope = "explore";
 let feedAuthor: string | null = null; // "myposts" showing someone else's posts (opened from their profile)
 let currentMediaNsfw = false;
 let currentMediaNsfwScore = 0;
+let currentMediaSensitive = false; // the scan offers "Mark as sensitive"
 /** A moment video, scanned and encoded, waiting for "Plant post". */
 let stagedVideo: Uint8Array | null = null;
 let stagedVideoPoster: Blob | null = null;
@@ -1250,6 +1251,9 @@ const mediaPublishBtn = document.getElementById("media-publish-btn") as HTMLButt
 const mediaPreviewArea = document.getElementById("media-preview-area") as HTMLElement;
 const mediaPreviewImg = document.getElementById("media-preview-img") as HTMLImageElement;
 const mediaPreviewBadge = document.getElementById("media-preview-badge") as HTMLElement | null;
+const mediaSensitiveRow = document.getElementById("media-sensitive-row") as HTMLElement;
+const mediaSensitiveMark = document.getElementById("media-sensitive-mark") as HTMLInputElement;
+const mediaSensitiveText = document.getElementById("media-sensitive-text") as HTMLElement;
 const mediaRemovePreview = document.getElementById("media-remove-preview") as HTMLButtonElement;
 const mediaUploadProgress = document.getElementById("media-upload-progress") as HTMLElement;
 
@@ -1280,7 +1284,16 @@ function clearQuickStagedMedia() {
   mediaUploadProgress.style.display = "none";
   mediaUploadProgress.textContent = "";
   currentMediaNsfw = false;
-  currentMediaNsfwScore = 0;
+  setQuickScore(0);
+}
+
+/** Keep the scan score; a possibly sensitive one shows the same "Mark as sensitive" box as the main composer, ticked. */
+function setQuickScore(score: number, video = false) {
+  currentMediaNsfwScore = score;
+  currentMediaSensitive = isSensitiveScore(score, video);
+  mediaSensitiveMark.checked = true;
+  mediaSensitiveText.textContent = `Mark as sensitive: blurred until clicked. The scanner rated it ${(score * 100).toFixed(0)}%; untick if it is not.`;
+  mediaSensitiveRow.style.display = currentMediaSensitive ? "flex" : "none";
 }
 
 function showQuickPost() {
@@ -1425,7 +1438,7 @@ async function stageMediaFile(file: File) {
       } else {
         mediaStagedVideo = bytes ?? null;
         mediaStagedVideoPoster = poster;
-        currentMediaNsfwScore = worst.score;
+        setQuickScore(worst.score, true);
         if (audioDropped) showToast("This browser could not encode the sound: the video will be posted without audio.", "warning");
       }
     } else {
@@ -1447,7 +1460,7 @@ async function stageMediaFile(file: File) {
         currentMediaNsfw = true;
         showToast("Media blocked: explicit content (" + Math.round(res.score * 100) + "% confidence).", "error");
       } else {
-        currentMediaNsfwScore = res.score;
+        setQuickScore(res.score);
       }
     }
   } catch (err: any) {
@@ -1539,7 +1552,7 @@ mediaPublishBtn.addEventListener("click", async () => {
     }
 
     const finalCaption = withMentionKeys(mediaCaptionInput, ownWords);
-    const isNsfw = currentMediaNsfwScore >= NSFW_SENSITIVE;
+    const isNsfw = currentMediaSensitive && mediaSensitiveMark.checked;
     const post = await freenet.publishPost(currentIdentity, "moment", finalCaption, mediaUri, undefined, undefined, undefined, isNsfw, currentMediaNsfwScore, powProof);
     timelinePosts.unshift(post); // show it at once, no wait for a reload
     lastPostTime = now;
@@ -5313,11 +5326,12 @@ function setMediaVerifiedSafe(score: number) {
   }
 }
 
-function showScanResult(modRes: ImageModerationResult) {
+function showScanResult(modRes: ImageModerationResult, video = false) {
   currentMediaNsfwScore = modRes.score;
+  currentMediaSensitive = isSensitiveScore(modRes.score, video);
   if (modRes.unverified) blockPublishBtnForUnverified();
   else if (modRes.score >= NSFW_BLOCK) blockPublishBtnForNsfw(modRes.label, modRes.score);
-  else if (modRes.score >= NSFW_SENSITIVE) setMediaSensitive(modRes.score);
+  else if (currentMediaSensitive) setMediaSensitive(modRes.score);
   else setMediaVerifiedSafe(modRes.score);
 }
 
@@ -5398,7 +5412,7 @@ async function stageVideo(file: File) {
     }
     stagedVideo = bytes ?? null;
     stagedVideoPoster = poster;
-    showScanResult(worst);
+    showScanResult(worst, true);
     if (audioDropped) showToast("This browser could not encode the sound: the video will be posted without audio.", "warning");
   } catch (err: any) {
     console.error("Failed to process video for Moment:", err);
@@ -5449,6 +5463,7 @@ clearImageBtn.addEventListener("click", () => {
   if (moderationStatus) moderationStatus.style.display = "none";
   currentMediaNsfw = false;
   currentMediaNsfwScore = 0;
+  currentMediaSensitive = false;
   if (nsfwManualToggle) nsfwManualToggle.checked = false;
   resetPublishBtnState();
 });
@@ -5704,7 +5719,7 @@ publishBtn.addEventListener("click", async () => {
     }
   }
 
-  const markSensitive = currentMediaNsfwScore >= NSFW_SENSITIVE && (document.getElementById("nsfw-mark") as HTMLInputElement | null)?.checked !== false;
+  const markSensitive = currentMediaSensitive && (document.getElementById("nsfw-mark") as HTMLInputElement | null)?.checked !== false;
   // Optimistic post insertion
   const tempId = `post_${now}_${Math.random().toString(36).substring(2, 8)}`;
   const optimisticPost: Post = {
@@ -5749,6 +5764,7 @@ publishBtn.addEventListener("click", async () => {
   if (moderationStatus) moderationStatus.style.display = "none";
   currentMediaNsfw = false;
   currentMediaNsfwScore = 0;
+  currentMediaSensitive = false;
   if (nsfwManualToggle) nsfwManualToggle.checked = false;
   renderTimeline();
 
