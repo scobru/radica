@@ -1250,6 +1250,9 @@ const mediaPublishBtn = document.getElementById("media-publish-btn") as HTMLButt
 const mediaPreviewArea = document.getElementById("media-preview-area") as HTMLElement;
 const mediaPreviewImg = document.getElementById("media-preview-img") as HTMLImageElement;
 const mediaPreviewBadge = document.getElementById("media-preview-badge") as HTMLElement | null;
+const mediaSensitiveRow = document.getElementById("media-sensitive-row") as HTMLElement;
+const mediaSensitiveMark = document.getElementById("media-sensitive-mark") as HTMLInputElement;
+const mediaSensitiveText = document.getElementById("media-sensitive-text") as HTMLElement;
 const mediaRemovePreview = document.getElementById("media-remove-preview") as HTMLButtonElement;
 const mediaUploadProgress = document.getElementById("media-upload-progress") as HTMLElement;
 
@@ -1280,7 +1283,15 @@ function clearQuickStagedMedia() {
   mediaUploadProgress.style.display = "none";
   mediaUploadProgress.textContent = "";
   currentMediaNsfw = false;
-  currentMediaNsfwScore = 0;
+  setQuickScore(0);
+}
+
+/** Keep the scan score; a possibly sensitive one shows the same "Mark as sensitive" box as the main composer, ticked. */
+function setQuickScore(score: number) {
+  currentMediaNsfwScore = score;
+  mediaSensitiveMark.checked = true;
+  mediaSensitiveText.textContent = `Mark as sensitive: blurred until clicked. The scanner rated it ${(score * 100).toFixed(0)}%; untick if it is not.`;
+  mediaSensitiveRow.style.display = score >= NSFW_SENSITIVE ? "flex" : "none";
 }
 
 function showQuickPost() {
@@ -1425,7 +1436,7 @@ async function stageMediaFile(file: File) {
       } else {
         mediaStagedVideo = bytes ?? null;
         mediaStagedVideoPoster = poster;
-        currentMediaNsfwScore = worst.score;
+        setQuickScore(worst.score);
         if (audioDropped) showToast("This browser could not encode the sound: the video will be posted without audio.", "warning");
       }
     } else {
@@ -1447,7 +1458,7 @@ async function stageMediaFile(file: File) {
         currentMediaNsfw = true;
         showToast("Media blocked: explicit content (" + Math.round(res.score * 100) + "% confidence).", "error");
       } else {
-        currentMediaNsfwScore = res.score;
+        setQuickScore(res.score);
       }
     }
   } catch (err: any) {
@@ -1539,7 +1550,7 @@ mediaPublishBtn.addEventListener("click", async () => {
     }
 
     const finalCaption = withMentionKeys(mediaCaptionInput, ownWords);
-    const isNsfw = currentMediaNsfwScore >= NSFW_SENSITIVE;
+    const isNsfw = currentMediaNsfwScore >= NSFW_SENSITIVE && mediaSensitiveMark.checked;
     const post = await freenet.publishPost(currentIdentity, "moment", finalCaption, mediaUri, undefined, undefined, undefined, isNsfw, currentMediaNsfwScore, powProof);
     timelinePosts.unshift(post); // show it at once, no wait for a reload
     lastPostTime = now;

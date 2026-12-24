@@ -694,6 +694,21 @@ body.chat-fullscreen .rail {
   backdrop-filter: blur(6px);
 }
 
+.moments-sensitive-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border: 1px solid #fbbf24;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .moments-preview-remove:hover {
   background: rgba(220, 38, 38, 0.9);
 }
