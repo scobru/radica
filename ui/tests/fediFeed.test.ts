@@ -31,6 +31,7 @@ import {
   fediOutboxState,
   fediPlainText,
   fetchFediMedia,
+  fediPictureType,
   filterFediItems,
   followIndex,
   isFediItemHidden,
@@ -46,7 +47,7 @@ import {
   type TimelineFilter,
 } from "../src/fediFeed.ts";
 import { fediAuthorKey, fediTarget } from "../src/fediKeys.ts";
-import { outboxItem, parseInbox, replyContent, type Command, type InboxEntry, type OwnedAccount } from "../src/fedlinkWire.ts";
+import { outboxItem, parseInbound, parseInbox, replyContent, type Command, type InboxEntry, type OwnedAccount } from "../src/fedlinkWire.ts";
 import type { DeviceOutbox } from "../src/fedlink.ts";
 import { buildModerationPolicy, setHiddenUser, type ModerationLogSource, type StorageLike } from "../src/moderationPolicy.ts";
 import { foldBlocklist, type LogEntry } from "../src/logfold.ts";
@@ -202,8 +203,8 @@ test("fediItemOf: every F5 field of fixture note i2, plain and safe", () => {
   assert.equal(it.summary, "CW: food & drink");
   assert.equal(it.sensitive, true);
   assert.deepEqual(it.attachments, [
-    { url: "https://mastodon.example/media/1.png", kind: "image", mediaType: "image/png", description: "a <cat>" },
-    { url: "https://mastodon.example/media/2.mp4", kind: "video", mediaType: null, description: "" },
+    { url: "https://mastodon.example/media/1.png", kind: "image", mediaType: "image/png", description: "a <cat>", contract: null },
+    { url: "https://mastodon.example/media/2.mp4", kind: "video", mediaType: null, description: "", contract: null },
   ]);
   assert.equal(it.inReplyTo, "https://elsewhere.example/notes/9");
   assert.equal(it.ts, 1765640000 * 1000, "published is used (before the entry time)");
@@ -718,6 +719,28 @@ test("fetchFediMedia: no cookies, no referrer; type, size, redirect and network 
   assert.equal(await reason("https://m.example/a", fakeFetch({ type: "image/png", body: new Uint8Array(11) }), { maxBytes: 10 }), "size", "streamed body over the limit");
   assert.equal(await reason("https://m.example/a", fakeFetch({ type: "image/png", body: new Uint8Array(10) }), { maxBytes: 10 }), "ok");
   assert.equal(await reason("https://m.example/a", fakeFetch({ type: "image/png", body: new Uint8Array(11), stream: false }), { maxBytes: 10 }), "size", "no stream: whole body checked");
+});
+
+test("fediItemOf: the bridge's copy is kept only when it is a contract id", () => {
+  const id = "9y6dAXDaEwWqQN2K7DrLk2HKLNumkymZXgMGqKoUCBYm";
+  const contracts = [id, "nope", "https://evil.example/a.png", undefined];
+  const parsed = parseInbound({
+    type: "note", object: "https://m.example/n", actor: { id: "https://m.example/u", handle: "@u@m.example" }, content: "",
+    attachments: contracts.map((contract, i) => ({ url: `https://m.example/${i}.png`, contract })),
+  });
+  const it = fediItemOf({ id: "n", at: 1, item: parsed } as InboxEntry & { item: FediNote });
+  assert.deepEqual(it.attachments.map((a) => a.contract), [id, null, null, null]);
+});
+
+test("fediPictureType: only the picture types the bridge copies", () => {
+  const b = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  assert.equal(fediPictureType(b("\x89PNG\r\n\x1a\n....")), "image/png");
+  assert.equal(fediPictureType(b("\xff\xd8\xff\xe0....")), "image/jpeg");
+  assert.equal(fediPictureType(b("GIF89a......")), "image/gif");
+  assert.equal(fediPictureType(b("RIFF\0\0\0\0WEBPVP8 ")), "image/webp");
+  assert.equal(fediPictureType(b("RIFF\0\0\0\0WAVEfmt ")), null);
+  assert.equal(fediPictureType(b("<svg xmlns='http://www.w3.org/2000/svg'/>")), null);
+  assert.equal(fediPictureType(new Uint8Array()), null);
 });
 
 test("fediActor: names cut and cleaned, the key lowercased", () => {

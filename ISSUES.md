@@ -92,6 +92,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-108` | Testnet personas claim their @handles | 🟢 DONE (2026-12-14) | Low | [`tasks/108-testnet-handles.md`](tasks/108-testnet-handles.md) |
 | `TASK-111` | Move a Mastodon account's followers to the fedlink handle (aliases) | 🟢 DONE (2026-12-14) | Medium | [`tasks/111-fedlink-aliases.md`](tasks/111-fedlink-aliases.md) |
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
+| `TASK-134` | Fediverse pictures from the bridge's copy on Freenet | 🟢 DONE (2026-12-24) | Medium | [`tasks/134-fediverse-pictures.md`](tasks/134-fediverse-pictures.md) |
 | `TASK-133` | One app list shared with Liliput (`radica-apps`) | 🟢 DONE (2026-12-23) | Medium | [`tasks/133-shared-apps-list.md`](tasks/133-shared-apps-list.md) |
 | `TASK-132` | Ready config for your own fedlink bridge | 🟢 DONE (2026-12-22) | Medium | [`tasks/132-own-fedlink-bridge-config.md`](tasks/132-own-fedlink-bridge-config.md) |
 | `TASK-131` | "Fediverse" tab in the home feed scope bar, with a setup placeholder | 🟢 DONE (2026-12-19) | Medium | [`tasks/131-fediverse-feed-tab.md`](tasks/131-fediverse-feed-tab.md) |

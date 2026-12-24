@@ -390,7 +390,7 @@ nix develop .#e2e -c npm run e2e:matrix  # the Matrix bridge e2e alone (-- --fre
 - **On-Device Artificial Intelligence**: Visual content moderation and the personal data check execute entirely on the user's hardware via WebAssembly.
 - **Cryptographic Non-Repudiation**: State transitions require valid Ed25519 signatures corresponding to the author's public key.
 - **Sybil & Flood Mitigation**: Cooldown timers, sliding-window limits, and duplicate checking prevent client-side network spam.
-- **Fediverse Is Opt-In and Public**: nothing reaches a fedlink bridge until you open Identity → Fediverse; claiming and following publish your handle and follows on the fediverse, visible to the bridge operator. Fediverse pictures load only when you tap them, since loading one tells its server your IP.
+- **Fediverse Is Opt-In and Public**: nothing reaches a fedlink bridge until you open Identity → Fediverse; claiming and following publish your handle and follows on the fediverse, visible to the bridge operator. Fediverse pictures load only when you tap them, from the bridge's copy on Freenet, so their server does not see your IP.
 - **Unlinkable Donations**: Supporter badges come from zero-knowledge proofs: neither the attester nor anyone else can tell which wallet a badge belongs to. Receipts carry no transaction hash and only the day they were issued. Anonymity grows with the number of donors in a tier.
 
 ---
