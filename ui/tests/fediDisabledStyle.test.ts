@@ -77,8 +77,8 @@ test("parser sanity: the file has rules and a forced-colors block", () => {
 });
 
 test("disabled buttons and inputs on the Fediverse tab: opacity < 1 and cursor not-allowed", () => {
-  const hits = find(plain, "#identity-panel-fediverse :is(button, input):disabled");
-  assert.equal(hits.length, 1, "one #identity-panel-fediverse :is(button, input):disabled rule");
+  const hits = find(plain, "#identity-panel-fediverse :is(button, input, textarea):disabled");
+  assert.equal(hits.length, 1, "one #identity-panel-fediverse :is(button, input, textarea):disabled rule");
   const r = hits[0];
   const opacity = Number(r.decls.get("opacity"));
   assert.ok(Number.isFinite(opacity) && opacity > 0 && opacity < 1, `opacity ${r.decls.get("opacity")}`);
@@ -120,7 +120,7 @@ test("feed card actions: hover guarded by :not(:disabled), the disabled rule kep
 });
 
 test("forced colors: disabled fedi controls use GrayText at full opacity", () => {
-  for (const sel of ["#identity-panel-fediverse :is(button, input):disabled", ".fedi-card .fedi-action:disabled"]) {
+  for (const sel of ["#identity-panel-fediverse :is(button, input, textarea):disabled", ".fedi-card .fedi-action:disabled"]) {
     const hits = find(forced, sel);
     assert.equal(hits.length, 1, `${sel} inside @media (forced-colors: active)`);
     assert.equal(hits[0].decls.get("color"), "GrayText", sel);

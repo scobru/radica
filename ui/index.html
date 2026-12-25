@@ -1137,6 +1137,24 @@
               <p id="fedi-account-error" class="fedi-status-text fedi-account-error" data-tone="error" role="status" aria-live="polite" hidden></p>
             </div>
 
+            <!-- Section: reply to any fediverse post by its address, typed or from a #fedi= link (TASK-138): fediGlue.ts -->
+            <div class="identity-section" id="fedi-reply-section">
+              <h4>Reply to a post</h4>
+              <form id="fedi-reply-form" class="fedi-follow-form" novalidate>
+                <label for="fedi-reply-url">Post address:</label>
+                <input type="url" id="fedi-reply-url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://mastodon.social/@user/123456" aria-describedby="fedi-reply-error fedi-reply-hint" disabled />
+                <label for="fedi-reply-text">Your reply:</label>
+                <textarea id="fedi-reply-text" rows="3" placeholder="Write a reply…" aria-describedby="fedi-reply-count" disabled></textarea>
+                <div class="identity-actions">
+                  <button type="submit" class="btn-primary btn-sm" id="fedi-reply-btn" aria-label="Send reply" disabled>Send</button>
+                  <a id="fedi-reply-original" class="btn-secondary btn-sm fedi-link" target="_blank" rel="noopener noreferrer nofollow" hidden>Open original</a>
+                  <span id="fedi-reply-count" class="fedi-status-text"></span>
+                </div>
+                <p id="fedi-reply-error" class="settings-field-error" role="alert" hidden></p>
+                <p id="fedi-reply-hint" class="fedi-hint">Works for any public post, also from accounts you do not follow. Radica cannot show the post here: check it with <b>Open original</b>.</p>
+              </form>
+            </div>
+
             <!-- Section: move followers here from another account (the account's alsoKnownAs): fediGlue.ts -->
             <div class="identity-section" id="fedi-alias-section">
               <h4>Moving from another account</h4>
@@ -1929,6 +1947,7 @@
             <li><b>Claim your handle</b>: open <b>Identity → Fediverse</b> and press <b>Claim my handle</b>. The bridge checks that the persona is yours and shows the handle; it takes a minute or two. You need to be signed in.</li>
             <li><b>Follow someone</b>: type <b>user@mastodon.social</b> (or their profile address) in the same tab and press <b>Follow</b>. <b>Following</b> lists them as pending until their server accepts; <b>Followers</b> shows who follows you. The bridge allows 100 follows and unfollows and 500 likes a day, and 2000 followed accounts.</li>
             <li><b>Their posts in your feed</b>: posts from accounts you follow appear in <b>Explore</b> and <b>Following</b> with a <b>Fediverse</b> badge; the <b>Fediverse</b> tab above the feed shows only them, newest first (empty, it lists these steps with a <b>Set up Fediverse</b> button). <b>Like</b> and <b>Reply</b> on the card go back to Mastodon through the bridge; <b>Open original</b> opens the post on its own server. Replies, likes, boosts, mentions and new followers show in <b>Activity</b>.</li>
+            <li><b>Reply to any post</b>: under <b>Reply to a post</b> in the same tab, paste the post's address, write your reply and press <b>Send</b>. You do not need to follow its author. You can also start from Mastodon's own <b>Reply</b> button by typing your Radica handle there, but only if your bridge has been updated for it. That link only fills in the form: nothing is sent until you press <b>Send</b>.</li>
             <li><b>Pictures stay off until you tap them</b>: each one waits for <b>Load picture</b>. It comes from Freenet, where the bridge keeps a copy, so its server does not learn your IP address. Every picture is checked on your device first: flagged ones are not shown, sensitive ones are blurred, and one that cannot be checked is not shown either. A post the bridge made no copy for (an older post, or a bridge not updated yet) has only <b>Open original</b>. To load them without asking, turn on <b>Load fediverse pictures automatically</b> in <b>Settings → Fediverse bridge</b>.</li>
             <li><b>Bring your Mastodon followers</b>: under <b>Moving from another account</b>, type your old account (like <b>you@mastodon.social</b>) and press <b>Save</b>. Then start <b>Move to a different account</b> on Mastodon (Preferences → Account) with your Radica handle. Your followers there follow your handle from then on; keep the old account saved.</li>
             <li><b>Report</b> and <b>Hide author</b> are on every fediverse card and work as for Radica posts: reports reach Radica's moderators, hidden accounts disappear from your feed and Activity, and bad words are masked if you chose that.</li>

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   PAGE_NAMES,
   ROUTE_KEYS,
+  fediOfHash,
   isWaitingLink,
   pageNameOfHash,
   routeOfHash,
@@ -15,13 +16,13 @@ const PK = "ab".repeat(32);
 const PK2 = "0123456789abcdef".repeat(4);
 const PK_UPPER = PK.toUpperCase();
 
-test("PAGE_NAMES lists the 19 rail pages and ROUTE_KEYS the 9 route keys", () => {
+test("PAGE_NAMES lists the 19 rail pages and ROUTE_KEYS the 10 route keys", () => {
   assert.equal(PAGE_NAMES.length, 19);
   assert.equal(new Set(PAGE_NAMES).size, 19);
   for (const n of ["chat", "mail", "notifs", "identity", "settings", "updates", "support", "guide", "greenhouse", "apps", "media", "tree", "communities", "articles", "music", "tube", "blocklists", "welcome", "debug"]) {
     assert.ok((PAGE_NAMES as readonly string[]).includes(n), n);
   }
-  assert.deepEqual([...ROUTE_KEYS], ["page", "user", "wall", "post", "author", "article", "greenhouse", "seed", "board"]);
+  assert.deepEqual([...ROUTE_KEYS], ["page", "user", "wall", "post", "author", "article", "greenhouse", "seed", "board", "fedi"]);
 });
 
 test("routeOfHash: every valid page= name, with and without '#'", () => {
@@ -269,4 +270,31 @@ test("TASK-122: #page=tube round-trips and replaces another route", () => {
   assert.equal(withRoute("#page=tube", "feed"), "");
   assert.equal(routeOfHash("#page=Tube"), "feed");
   assert.equal(isWaitingLink("#page=tube"), false);
+});
+
+test("TASK-138: fediOfHash decodes the value, null without the key", () => {
+  const post = "https://mastodon.social/@bob/1?a=b&c=d#e";
+  const link = `fedi=${encodeURIComponent(post)}`;
+  assert.equal(fediOfHash(`#${link}`), post);
+  assert.equal(fediOfHash(link), post);
+  assert.equal(fediOfHash(`#auth_state=x&${link}&esk=k`), post);
+  assert.equal(fediOfHash("#fedi=acct%3Abob%40mastodon.social"), "acct:bob@mastodon.social");
+  assert.equal(fediOfHash("#fedi="), "");
+  assert.equal(fediOfHash("#fedi"), "");
+  assert.equal(typeof fediOfHash("#fedi=%E0%A4%A"), "string", "a broken escape does not throw");
+  for (const h of ["", "#", "#page=chat", "#xfedi=a", "#post=fedi"]) assert.equal(fediOfHash(h), null, h);
+});
+
+test("TASK-138: withRoute drops an applied fedi= on every route and keeps the other parts", () => {
+  assert.equal(withRoute("#fedi=a%40b.c", "feed"), "");
+  assert.equal(withRoute("#auth_state=s&fedi=a%40b.c&esk=k", "feed"), "#auth_state=s&esk=k");
+  assert.equal(withRoute("#fedi=a%40b.c&auth_state=s", "page:identity"), "#page=identity&auth_state=s");
+  assert.equal(withRoute("#page=identity&fedi=a%40b.c", "page:identity"), "#page=identity", "also when the route is already named");
+  assert.equal(withRoute("#fedi=", "feed"), "");
+});
+
+test("TASK-138: a fedi= link is not a waiting link, even next to one", () => {
+  assert.equal(isWaitingLink("#fedi=a%40b.c"), false);
+  assert.equal(isWaitingLink("#fedi="), false);
+  assert.equal(isWaitingLink(`#fedi=a%40b.c&post=p1&author=${PK}`), false);
 });

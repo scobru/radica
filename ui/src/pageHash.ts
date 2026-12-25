@@ -32,7 +32,7 @@ export type PageName = (typeof PAGE_NAMES)[number];
 export type Route = "feed" | `page:${PageName}` | `user:${string}`;
 
 /** Hash keys that name what is on screen: replaced (never accumulated) when the route changes. */
-export const ROUTE_KEYS = ["page", "user", "wall", "post", "author", "article", "greenhouse", "seed", "board"] as const;
+export const ROUTE_KEYS = ["page", "user", "wall", "post", "author", "article", "greenhouse", "seed", "board", "fedi"] as const;
 
 const PUBKEY_RE = /^[0-9a-f]{64}$/i;
 const isPageName = (v: string | null | undefined): v is PageName => !!v && (PAGE_NAMES as readonly string[]).includes(v);
@@ -48,6 +48,12 @@ export function pageNameOfHash(hash: string): PageName | null {
   if (!clean) return null;
   const v = new URLSearchParams(clean).get("page")?.trim();
   return isPageName(v) ? v : null;
+}
+
+/** The decoded `fedi=` value of a hash (a fediverse post or account to answer or follow; "" when empty), null without
+ *  that key. Remote input: check it with `fediLinkTarget`. */
+export function fediOfHash(hash: string): string | null {
+  return new URLSearchParams(stripHash(hash)).get("fedi");
 }
 
 /**
@@ -87,11 +93,11 @@ function routePart(route: Route): string {
 
 /**
  * The hash with `route` in it. Unchanged when it already names that route (keeps `article=`, `seed=`, `board=`, `post=`
- * links while their page is shown); else every route key is dropped, the route part goes first and the other parts
- * (`auth_state=`, `esk=`, invite params) stay in order. Returns "#…" or "".
+ * links while their page is shown) and has no `fedi=` (applied once, then dropped); else every route key is dropped,
+ * the route part goes first and the other parts (`auth_state=`, `esk=`, invite params) stay in order. Returns "#…" or "".
  */
 export function withRoute(hash: string, route: Route): string {
-  if (routeOfHash(hash) === route) return hash;
+  if (fediOfHash(hash) === null && routeOfHash(hash) === route) return hash;
   const rest = stripHash(hash)
     .split("&")
     .filter((p) => p && !(ROUTE_KEYS as readonly string[]).includes(keyOf(p)));
@@ -102,11 +108,11 @@ export function withRoute(hash: string, route: Route): string {
 
 /**
  * True when boot routes the hash through `checkUrlPostHash` and it may still wait for the network (post, profile,
- * article, Greenhouse, board links): boot must not rewrite it yet. A `page=<name>` link, a plain feed hash or an
- * unknown `page=` value → false. Accepts with or without `#`.
+ * article, Greenhouse, board links): boot must not rewrite it yet. A `page=<name>` or `fedi=` link, a plain feed hash
+ * or an unknown `page=` value → false. Accepts with or without `#`.
  */
 export function isWaitingLink(hash: string): boolean {
-  if (pageNameOfHash(hash)) return false;
+  if (pageNameOfHash(hash) || fediOfHash(hash) !== null) return false;
   if (routeOfHash(hash) !== "feed") return true;
   const clean = stripHash(hash);
   return !!clean && !!new URLSearchParams(clean).get("post");

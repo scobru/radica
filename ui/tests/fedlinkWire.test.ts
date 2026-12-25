@@ -31,6 +31,7 @@ import {
   encodeOutbox,
   escapeText,
   findRegistration,
+  fediLinkTarget,
   followTarget,
   hex,
   inboxName,
@@ -693,6 +694,39 @@ test("fedlinkWire outbox: reply content is fedlink's escape_text in one paragrap
   assert.equal(replyContent("x\ry"), "<p>x<br>y</p>");
   assert.equal(replyContent("<script>alert(1)</script>"), "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>");
   assert.doesNotMatch(replyContent("hi @bob"), /h-card|<a /);
+});
+
+test("TASK-138 fediLinkTarget: a post, an account or nothing", () => {
+  const d = "bridge.example";
+  const is = (input: string, kind: string, value = input) => assert.deepEqual(fediLinkTarget(input, d), { kind, value }, input);
+  for (const post of [
+    "https://mastodon.example/@bob/116",
+    "https://mastodon.example/users/bob/statuses/1",
+    "https://mastodon.example/ap/users/1/statuses/2",
+    "https://pleroma.example/objects/abc-def",
+    "https://lemmy.example/post/1?x=y",
+    "https://mastodon.example/@bob@other.example/116",
+  ]) is(post, "post");
+  is("  https://mastodon.example/@bob/116\n", "post", "https://mastodon.example/@bob/116");
+  for (const account of [
+    "bob@mastodon.example",
+    "@bob@mastodon.example",
+    "https://mastodon.example/@bob",
+    "https://mastodon.example/@bob/",
+    "https://mastodon.example/@bob@other.example",
+    "https://mastodon.example/users/bob",
+    "https://mastodon.example/users/bob/",
+    "https://mastodon.example/ap/users/116",
+    "https://mastodon.example/ap/users/116/",
+  ]) is(account, "account");
+  is("acct:bob@mastodon.example", "account", "bob@mastodon.example");
+  is(" ACCT:bob@mastodon.example ", "account", "bob@mastodon.example");
+  for (const bad of [
+    "", " ", "acct:", "bob", "javascript:alert(1)", "data:text/html,x", "http://mastodon.example/@bob/1",
+    "https://u:p@mastodon.example/@bob/1", `https://mastodon.example/${"a".repeat(2048)}`,
+    "https://bridge.example/n/1", "https://radica.bridge.example/@a/1", "https://BRIDGE.example/n/1", "acct:a@radica.bridge.example",
+  ]) assert.equal(fediLinkTarget(bad, d), null, bad.slice(0, 40));
+  assert.deepEqual(fediLinkTarget("http://localhost:7723/@g/1", d, true), { kind: "post", value: "http://localhost:7723/@g/1" }); // testnet only
 });
 
 test("fedlinkWire targets: follow targets and remote URLs the bridge accepts", () => {

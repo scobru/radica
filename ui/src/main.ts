@@ -128,6 +128,7 @@ import {
   fediActorOf,
   fediHiddenRow,
   fediReportRow,
+  openFediLinkTarget,
 } from "./fediGlue.ts";
 import { fediHash, setFediLink } from "./fediCard.ts";
 import { commentsBy, type CommentEntry } from "./commentHistory.ts";
@@ -192,7 +193,7 @@ import { initGreenhouse, openGreenhouse } from "./greenhousePage.ts";
 import { parseGreenhouseHash } from "./greenhouse.ts";
 import { getDebugMode } from "./debugInfo.ts";
 import { TESTNET } from "./testnetConfig.ts";
-import { documentTitle, isWaitingLink, pageNameOfHash, routeOfHash, shellHash, withRoute, type PageName, type Route } from "./pageHash.ts";
+import { documentTitle, fediOfHash, isWaitingLink, pageNameOfHash, routeOfHash, shellHash, withRoute, type PageName, type Route } from "./pageHash.ts";
 import { foldSupporters, getStoredReceipt } from "./supporter.ts";
 import { verifiedGhostkeys } from "./ghostkey.ts";
 import { anteTierOf, parseStoredPoh, serializeStoredPoh, verifiedPohBadgesByAuthor, verifyVisoDelegation, verifyVisoPoh } from "./viso.ts";
@@ -7554,14 +7555,25 @@ function applyShellHash(raw: string) {
   } catch {}
   if (!routedBoot) return; // boot routes the link it captured
   void checkUrlInviteHash(); // a pasted invite link works like it does on hashchange
+  if (applyFediHash(hash)) return;
   const route = routeOfHash(hash);
   if (route === visibleRoute()) return; // already shown: no loop
   if (route === "feed" && !new URLSearchParams(hash.slice(1)).get("post")) closeRailPages(); // Messenger keeps its base layer
   else routeHash(hash);
 }
 
-/** Show what a hash names: a page, else a post / profile / article / Greenhouse / board link. */
+/** A `#fedi=<post or account>` link (TASK-138): fill the Fediverse tab's form, then drop it from the hash. False without one. */
+function applyFediHash(hash: string): boolean {
+  const value = fediOfHash(hash);
+  if (value === null) return false;
+  openFediLinkTarget(value);
+  syncPageHash();
+  return true;
+}
+
+/** Show what a hash names: a fediverse link, a page, else a post / profile / article / Greenhouse / board link. */
 function routeHash(hash: string) {
+  if (applyFediHash(hash)) return;
   if (!openPageFromHash(hash)) void checkUrlPostHash(hash);
 }
 
@@ -7912,7 +7924,9 @@ async function checkUrlPostHash(fromHash = window.location.hash) {
 // owns that step, so the old entry's link must not reopen (e.g. a `user=` profile while Back is closing it).
 let lastPopstateAt = -Infinity;
 window.addEventListener("popstate", () => (lastPopstateAt = performance.now()));
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", (e) => {
+  // before the guard, and from `newURL`: a link click fires popstate first, and the page it closes already rewrote the hash
+  if (applyFediHash(new URL(e.newURL).hash)) return;
   if (performance.now() - lastPopstateAt < 300) return;
   void checkUrlPostHash();
 });
@@ -9091,6 +9105,7 @@ initFediGlue({
   },
   globalRemove: (author, id, extra) => globalRemove(author, id, null, extra),
   requireIdentity,
+  openFediTab: () => openIdentityModal("fediverse"),
 });
 
 initGreenhouse({
