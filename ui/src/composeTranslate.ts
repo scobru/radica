@@ -1,5 +1,6 @@
 // Translate what I am writing before I publish it (post, comment, chat), on this device like the reading side.
 // A small 🌐 menu next to each box: pick a language, the box's text is replaced by the translation, "Undo" brings it back.
+import { onUiLang, t } from "./i18n.ts";
 import { LANGS, availableLangs, detectLang, readerLang, translateText } from "./translate.ts";
 
 // kept as written: code, attachments, Markdown and raw links, mentions (Radica's @Name, River's), #tags, line breaks
@@ -31,7 +32,7 @@ export async function translateKeeping(
 export function draftTranslateHtml(forId: string): string {
   if (availableLangs().length < 2) return ""; // nothing to translate into
   const langs = availableLangs().map((l) => `<option value="${l}">→ ${LANGS[l]}</option>`).join("");
-  return `<select class="draft-translate" data-for="${forId}" title="Translate what you wrote" aria-label="Translate what you wrote"><option value="">🌐</option>${langs}<option value="undo">↩ Undo</option></select>`;
+  return `<select class="draft-translate" data-for="${forId}" title="${t("Translate what you wrote")}" aria-label="${t("Translate what you wrote")}"><option value="">🌐</option>${langs}<option value="undo">${t("↩ Undo")}</option></select>`;
 }
 
 export type Box = { value: string; dispatchEvent?: (e: Event) => boolean };
@@ -60,6 +61,14 @@ export function undoDraftTranslate(box: Box): boolean {
 
 /** One listener for every 🌐 menu on the page, wherever and whenever it is drawn. */
 export function initDraftTranslate(toast: (msg: string, type?: "info" | "warning" | "error") => void): void {
+  // the post composer's and the Messenger's menus are drawn once
+  onUiLang(() => {
+    document.querySelectorAll<HTMLSelectElement>("select.draft-translate").forEach((sel) => {
+      sel.title = t("Translate what you wrote");
+      sel.setAttribute("aria-label", t("Translate what you wrote"));
+      sel.querySelector('option[value="undo"]')!.textContent = t("↩ Undo");
+    });
+  });
   document.addEventListener("change", async (e) => {
     const sel = (e.target as HTMLElement).closest?.<HTMLSelectElement>("select.draft-translate");
     if (!sel) return;
@@ -72,14 +81,14 @@ export function initDraftTranslate(toast: (msg: string, type?: "info" | "warning
       box.dispatchEvent(new Event("input", { bubbles: true })); // the box's own handlers: resize, draft
     };
     if (to === "undo") {
-      if (!undoDraftTranslate(box)) toast("Nothing to undo.", "info");
+      if (!undoDraftTranslate(box)) toast(t("Nothing to undo."), "info");
       return;
     }
     const text = box.value;
     if (!text.trim()) return;
     // too short to tell: I am most likely writing in my own language
     const from = detectLang(text) ?? readerLang();
-    if (from === to) return toast(`This already reads as ${LANGS[to]}.`, "info");
+    if (from === to) return toast(t("This already reads as {lang}.", { lang: LANGS[to] }), "info");
     sel.disabled = true;
     sel.options[0].textContent = "⏳";
     try {
@@ -88,7 +97,7 @@ export function initDraftTranslate(toast: (msg: string, type?: "info" | "warning
       noteDraftTranslate(box, text, translated, to);
       set(translated);
     } catch (err) {
-      toast(`Could not translate: ${(err as Error)?.message || err}`, "error");
+      toast(t("Could not translate: {error}", { error: (err as Error)?.message || String(err) }), "error");
     } finally {
       sel.disabled = false;
       sel.options[0].textContent = "🌐";

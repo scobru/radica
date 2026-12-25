@@ -1,4 +1,5 @@
 // Vertical Short-Video Reels Player inside Moments (#media-modal) — TASK-006.
+import { onUiLang, t } from "./i18n.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { filterVideoReels, stepReelIndex } from "./reels.ts";
 import { videoLoadingText, videoRef } from "./video.ts";
@@ -71,7 +72,7 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
     });
 
     if (!reels.length) {
-      container.innerHTML = `<div class="reels-empty">No video reels available yet. Share a video post or Moment to start!</div>`;
+      container.innerHTML = `<div class="reels-empty">${t("No video reels available yet. Share a video post or Moment to start!")}</div>`;
       return;
     }
 
@@ -86,16 +87,16 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
     const likedByMe = Boolean(me && post.likes?.[me]?.liked);
     const commentCount = Object.keys(post.comments || {}).length;
     const vref = videoRef(post.media_uri);
-    const badgeLabel = vref ? "Moment Video" : "Video";
+    const badgeLabel = vref ? t("Moment Video") : t("Video");
 
     container.innerHTML =
       `<div class="reels-stage">` +
         `<div class="reels-viewport" id="reels-viewport">` +
           `<div class="reels-video-wrap" id="reels-video-wrap">` +
-            `<div id="reels-loading" class="reels-loading">Loading video from Freenet…</div>` +
+            `<div id="reels-loading" class="reels-loading">${t("Loading video from Freenet…")}</div>` +
           `</div>` +
           `<div class="reels-top-bar">` +
-            `<button type="button" class="reels-exit-btn" id="reels-exit-btn" title="Back to Moments">← Moments</button>` +
+            `<button type="button" class="reels-exit-btn" id="reels-exit-btn" title="${t("Back to Moments")}">← Moments</button>` +
             `<span class="reels-mobile-counter">${currentIdx + 1} / ${reels.length}</span>` +
           `</div>` +
           `<div class="reels-overlay-bottom">` +
@@ -107,19 +108,19 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
             (caption ? `<p class="reels-caption">${esc(caption)}</p>` : "") +
           `</div>` +
           `<div class="reels-side-actions">` +
-            `<button type="button" class="reels-action-btn ${likedByMe ? "is-liked" : ""}" id="reels-like-btn" title="Like">♥<span>${likeCount}</span></button>` +
-            `<button type="button" class="reels-action-btn" id="reels-comments-btn" title="Comments">💬<span>${commentCount}</span></button>` +
-            `<button type="button" class="reels-action-btn" id="reels-mute-btn" title="Toggle sound">${muted ? "🔇" : "🔊"}<span>${muted ? "Muted" : "Sound"}</span></button>` +
+            `<button type="button" class="reels-action-btn ${likedByMe ? "is-liked" : ""}" id="reels-like-btn" title="${t("Like")}">♥<span>${likeCount}</span></button>` +
+            `<button type="button" class="reels-action-btn" id="reels-comments-btn" title="${t("Comments")}">💬<span>${commentCount}</span></button>` +
+            `<button type="button" class="reels-action-btn" id="reels-mute-btn" title="${t("Toggle sound")}">${muted ? "🔇" : "🔊"}<span>${muted ? t("Muted") : t("Sound")}</span></button>` +
             (post.author !== me && me
-              ? `<button type="button" class="reels-action-btn" id="reels-report-btn" title="Report video">🚩<span>Report</span></button>` +
-                `<button type="button" class="reels-action-btn" id="reels-hide-btn" title="Hide author">🚫<span>Hide</span></button>`
+              ? `<button type="button" class="reels-action-btn" id="reels-report-btn" title="${t("Report video")}">🚩<span>${t("Report")}</span></button>` +
+                `<button type="button" class="reels-action-btn" id="reels-hide-btn" title="${t("Hide author")}">🚫<span>${t("Hide")}</span></button>`
               : "") +
           `</div>` +
         `</div>` +
         `<div class="reels-nav-col">` +
-          `<button type="button" class="btn-secondary btn-sm" id="reels-prev-btn" ${currentIdx === 0 ? "disabled" : ""} title="Previous (↑)">↑ Prev</button>` +
+          `<button type="button" class="btn-secondary btn-sm" id="reels-prev-btn" ${currentIdx === 0 ? "disabled" : ""} title="${t("Previous")} (↑)">↑ ${t("Prev")}</button>` +
           `<span class="reels-counter">${currentIdx + 1} / ${reels.length}</span>` +
-          `<button type="button" class="btn-secondary btn-sm" id="reels-next-btn" ${currentIdx >= reels.length - 1 ? "disabled" : ""} title="Next (↓)">↓ Next</button>` +
+          `<button type="button" class="btn-secondary btn-sm" id="reels-next-btn" ${currentIdx >= reels.length - 1 ? "disabled" : ""} title="${t("Next")} (↓)">↓ ${t("Next")}</button>` +
         `</div>` +
       `</div>`;
 
@@ -135,8 +136,8 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
           if (!isShown || myToken !== renderToken || reels[currentIdx]?.id !== targetPost.id || !loadingEl) return;
           if (missing && doneN === 0) {
             loadingEl.textContent = total
-              ? `${missing} of ${total} pieces not found on this node yet.`
-              : "Video not found on this node yet.";
+              ? t("{missing} of {total} pieces not found on this node yet.", { missing, total })
+              : t("Video not found on this node yet.");
           } else if (total > 0) {
             loadingEl.textContent = videoLoadingText(doneN, total, whole);
           }
@@ -202,7 +203,7 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
       muted = !muted;
       if (activeVideoEl) activeVideoEl.muted = muted;
       const btn = document.getElementById("reels-mute-btn");
-      if (btn) btn.innerHTML = `${muted ? "🔇" : "🔊"}<span>${muted ? "Muted" : "Sound"}</span>`;
+      if (btn) btn.innerHTML = `${muted ? "🔇" : "🔊"}<span>${muted ? t("Muted") : t("Sound")}</span>`;
     });
 
     document.getElementById("reels-report-btn")?.addEventListener("click", async () => {
@@ -249,6 +250,10 @@ export function createReelsPlayer(deps: ReelsPlayerDeps) {
       }, { passive: true });
     }
   }
+
+  onUiLang(() => {
+    if (isShown && container?.offsetParent) renderCurrent();
+  });
 
   return {
     show: () => {

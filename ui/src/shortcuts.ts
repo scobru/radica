@@ -1,6 +1,7 @@
 // Radica Keyboard Shortcuts System
 // Provides complete keyboard navigation and actions across feed, notifications, chat, audio, and all rail views.
 
+import { t } from "./i18n.ts";
 import { imeComposing } from "./messengerLogic.ts";
 import { hasOpenModal } from "./modals.ts";
 
@@ -165,8 +166,8 @@ export function showGotoHud(visible: boolean, customText?: string): void {
   if (hud) {
     if (visible) {
       const defaultHudText = isMessengerAppMode()
-        ? `Go to: <kbd>c</kbd> chat · <kbd>i</kbd> keys · <kbd>,</kbd> settings · <kbd>b</kbd> blocked · <kbd>?</kbd> help`
-        : `Go to: <kbd>h</kbd> home · <kbd>c</kbd> chat · <kbd>m</kbd> mail · <kbd>n</kbd> notifs · <kbd>i</kbd> keys · <kbd>,</kbd> settings · <kbd>p</kbd> posts · <kbd>s</kbd> saved · <kbd>u</kbd> updates · <kbd>g</kbd> greenhouse · <kbd>e</kbd> apps · <kbd>b</kbd> blocklists · <kbd>r</kbd> communities · <kbd>f</kbd> tree · <kbd>v</kbd> media · <kbd>?</kbd> help`;
+        ? t(`Go to: <kbd>c</kbd> chat · <kbd>i</kbd> keys · <kbd>,</kbd> settings · <kbd>b</kbd> blocked · <kbd>?</kbd> help`)
+        : t(`Go to: <kbd>h</kbd> home · <kbd>c</kbd> chat · <kbd>m</kbd> mail · <kbd>n</kbd> notifs · <kbd>i</kbd> keys · <kbd>,</kbd> settings · <kbd>p</kbd> posts · <kbd>s</kbd> saved · <kbd>u</kbd> updates · <kbd>g</kbd> greenhouse · <kbd>e</kbd> apps · <kbd>b</kbd> blocklists · <kbd>r</kbd> communities · <kbd>f</kbd> tree · <kbd>v</kbd> media · <kbd>?</kbd> help`);
       hud.innerHTML = customText || defaultHudText;
       if (hud.style) hud.style.display = "flex";
       gotoTimer = setTimeout(() => {

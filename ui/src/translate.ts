@@ -3,6 +3,7 @@
 // <code>→en and en→<code> (other pairs go through English). Nothing is downloaded until someone presses Translate.
 // Off the gateway (dev server) they come from ui/translation-models; shortcut: Electron has none, ship them if it needs it.
 // At a custom domain the engine and each language needed are downloaded over the node's WebSocket (heavyAssets.ts).
+import { t } from "./i18n.ts";
 import { ensureHeavy, heavyAvailable, heavyBlobUrl, heavyReason, heavyUrl, type HeavyContainer } from "./heavyAssets.ts";
 import { safeStorage } from "./storage.ts";
 import { atCustomDomain } from "./nodeAddress.ts";
@@ -108,7 +109,7 @@ function loadLang(l: string): Promise<void> {
       langLoads.delete(l);
       throw new Error(
         gateway() || atCustomDomain()
-          ? `the ${LANGS[l]} models could not be loaded from the Freenet node. Try again in a moment.`
+          ? t("the {lang} models could not be loaded from the Freenet node. Try again in a moment.", { lang: LANGS[l] })
           : `no ${LANGS[l]} models here: run node ui/scripts/fetch-translation-models.mjs ${l}`,
         { cause },
       );
@@ -174,10 +175,10 @@ function getTranslator() {
  * the engine and the languages needed are downloaded first; throws with the reason when one cannot be had. */
 export async function translateText(text: string, from: string, to: string): Promise<string> {
   for (const c of ["assets", ...[from, to].filter((l) => l !== "en").map((l) => `lang-${l}`)] as HeavyContainer[]) {
-    if (!(await ensureHeavy(c))) throw new Error(`Translation is not available here: ${heavyReason(c)}`);
+    if (!(await ensureHeavy(c))) throw new Error(t("Translation is not available here: {reason}", { reason: String(heavyReason(c)) }));
   }
   // before the library looks a pair up: it keeps a failed lookup for the page session
   await Promise.all([from, to].filter((l) => l !== "en" && availableLangs().includes(l)).map(loadLang));
-  const t = await getTranslator();
-  return (await t.translate({ from, to, text, html: false })).target.text;
+  const engine = await getTranslator();
+  return (await engine.translate({ from, to, text, html: false })).target.text;
 }
