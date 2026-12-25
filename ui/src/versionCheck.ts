@@ -6,6 +6,7 @@ import { UPDATES } from "./updates.ts";
 import { escapeHtml, richText } from "./html.ts";
 import { getNativeAppVersion, hasNativeBridge, openExternalUrl } from "./platformBridge.ts";
 import { restart } from "./whoiam.ts";
+import { t } from "./i18n.ts";
 
 declare const __RADICA_BUILD__: string;
 declare const __RADICA_VERSION__: string;
@@ -93,12 +94,12 @@ function showReloadModal(build: string, notes: string[]): void {
   el.setAttribute("aria-modal", "true");
   el.setAttribute("aria-labelledby", "version-modal-title");
   el.innerHTML = `<div class="modal-card" style="max-width: 440px;">
-    <h3 id="version-modal-title" style="margin: 0 0 12px;">🌱 New version of Radica</h3>
+    <h3 id="version-modal-title" style="margin: 0 0 12px;">${t("🌱 New version of Radica")}</h3>
     ${notes.length ? `<ul style="margin: 0 0 16px; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem;">${notes.map((n) => `<li>${richText(n)}</li>`).join("")}</ul>` : ""}
-    <p style="margin: 0 0 16px; font-size: 0.85rem; opacity: 0.8;">Reload when you are ready. Until then some features may not work with the network.</p>
+    <p style="margin: 0 0 16px; font-size: 0.85rem; opacity: 0.8;">${t("Reload when you are ready. Until then some features may not work with the network.")}</p>
     <div style="display: flex; gap: 8px; justify-content: flex-end;">
-      <button type="button" class="btn-secondary" id="version-modal-later">Later</button>
-      <button type="button" class="btn-primary" id="version-modal-reload">Reload now</button>
+      <button type="button" class="btn-secondary" id="version-modal-later">${t("Later")}</button>
+      <button type="button" class="btn-primary" id="version-modal-reload">${t("Reload now")}</button>
     </div>
   </div>`;
   document.body.append(el);
@@ -115,7 +116,7 @@ function showReloadModal(build: string, notes: string[]): void {
   const btn = el.querySelector<HTMLButtonElement>("#version-modal-reload")!;
   btn.addEventListener("click", () => {
     btn.disabled = true;
-    btn.textContent = "Reloading…";
+    btn.textContent = t("Reloading…");
     restart();
   });
 }
@@ -135,15 +136,15 @@ export function showNativeUpdateModal(version: string, downloadUrl: string, rele
   el.setAttribute("aria-labelledby", "native-update-title");
   el.innerHTML = `<div class="modal-card" style="max-width: 440px;">
     <h3 id="native-update-title" style="margin: 0 0 12px; display: flex; align-items: center; gap: 8px;">
-      <span>🌱 New ${escapeHtml(appName)} Release: v${escapeHtml(cleanVer)}</span>
+      <span>${t("🌱 New {app} Release: v{version}", { app: escapeHtml(appName), version: escapeHtml(cleanVer) })}</span>
     </h3>
     <p style="margin: 0 0 12px; font-size: 0.9rem; line-height: 1.5;">
-      A newer release of <b>${escapeHtml(appName)}</b> is available on GitHub. You can download and install the update directly.
+      ${t("A newer release of <b>{app}</b> is available on GitHub. You can download and install the update directly.", { app: escapeHtml(appName) })}
     </p>
     ${releaseNotes ? `<p style="margin: 0 0 14px; font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(shortNote(releaseNotes))}</p>` : ""}
     <div style="display: flex; gap: 8px; justify-content: flex-end;">
-      <button type="button" class="btn-secondary" id="native-update-later">Later</button>
-      <button type="button" class="btn-primary" id="native-update-download">Download &amp; Update</button>
+      <button type="button" class="btn-secondary" id="native-update-later">${t("Later")}</button>
+      <button type="button" class="btn-primary" id="native-update-download">${t("Download &amp; Update")}</button>
     </div>
   </div>`;
   document.body.append(el);

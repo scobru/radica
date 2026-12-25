@@ -8,6 +8,7 @@ import { ContractKey } from "@freenetorg/freenet-stdlib";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { fromBase58, toBase58, hexToBytes } from "./crypto.ts";
 import { openExternalUrl } from "./platformBridge.ts";
+import { t } from "./i18n.ts";
 
 /** Asocial's portal web app contract on Freenet. */
 export const ASOCIAL_SITE = "BhhLhAiMAcZaSEJ31Zwri59D3F3E112DY6w3J51iLJT9";
@@ -137,7 +138,7 @@ export function asocialCard(caption: string, origin = defaultNodeOrigin()): stri
   if (!work) return "";
 
   const openHref = asocialWorkHref(work, origin);
-  const cleanTitle = work.title.replace(/[-_]/g, " ");
+  const cleanTitle = work.siteKey ? t("Asocial Game") : work.title.replace(/[-_]/g, " ");
 
   return (
     `<div class="asocial-card" ` +
@@ -147,22 +148,22 @@ export function asocialCard(caption: string, origin = defaultNodeOrigin()): stri
       (work.params ? `data-params="${esc(work.params)}" ` : "") +
     `>` +
       `<div class="asocial-card-head">` +
-        `<span class="asocial-badge">&#x1F3AE; Asocial Game</span>` +
-        (work.publisher ? `<span class="asocial-pubkey">by ${esc(shortKey(work.publisher))}</span>` : "") +
+        `<span class="asocial-badge">&#x1F3AE; ${t("Asocial Game")}</span>` +
+        (work.publisher ? `<span class="asocial-pubkey">${t("by {name}", { name: esc(shortKey(work.publisher)) })}</span>` : "") +
       `</div>` +
       `<div class="asocial-card-body">` +
         `<div class="asocial-card-icon" aria-hidden="true">&#x1F579;&#xFE0F;</div>` +
         `<div class="asocial-card-info">` +
           `<div class="asocial-card-title">${esc(cleanTitle)}</div>` +
-          `<div class="asocial-card-desc">Decentralized HTML5 game on Freenet</div>` +
+          `<div class="asocial-card-desc">${t("Decentralized HTML5 game on Freenet")}</div>` +
         `</div>` +
-        `<button type="button" class="asocial-play-btn btn-primary btn-sm" aria-label="Play ${esc(cleanTitle)}">` +
-          `&#x25B6; Play in Radica` +
+        `<button type="button" class="asocial-play-btn btn-primary btn-sm" aria-label="${t("Play {title}", { title: esc(cleanTitle) })}">` +
+          `&#x25B6; ${t("Play in Radica")}` +
         `</button>` +
       `</div>` +
       `<div class="asocial-card-footer">` +
         `<a class="asocial-ext-link" href="${esc(openHref)}" target="_blank" rel="noopener noreferrer">` +
-          `Open in Asocial &nearr;` +
+          `${t("Open in Asocial")} &nearr;` +
         `</a>` +
       `</div>` +
     `</div>`
@@ -200,7 +201,7 @@ export function fillAsocial(root: ParentNode, origin = defaultNodeOrigin()): voi
       } catch {}
 
       const initialHtml = card.innerHTML;
-      const cleanTitle = title.replace(/[-_]/g, " ");
+      const cleanTitle = siteKey ? t("Asocial Game") : title.replace(/[-_]/g, " ");
       const wrap = document.createElement("div");
       wrap.className = "asocial-player-wrap";
       const bar = document.createElement("div");
@@ -213,8 +214,8 @@ export function fillAsocial(root: ParentNode, origin = defaultNodeOrigin()): voi
       const closeBtn = document.createElement("button");
       closeBtn.type = "button";
       closeBtn.className = "asocial-tool-btn asocial-close-btn";
-      closeBtn.title = "Back to card";
-      closeBtn.setAttribute("aria-label", "Close");
+      closeBtn.title = t("Back to card");
+      closeBtn.setAttribute("aria-label", t("Close"));
       closeBtn.textContent = "\u2715";
       bar.append(titleEl, closeBtn);
 
@@ -222,14 +223,14 @@ export function fillAsocial(root: ParentNode, origin = defaultNodeOrigin()): voi
       panel.className = "asocial-launch-panel";
       const info = document.createElement("p");
       info.textContent = validId(siteKey)
-        ? `Asocial game (${shortKey(siteKey)}) opens in its own browser tab to keep your Radica session isolated.`
-        : "Asocial game opens in its own browser tab to keep your Radica session isolated.";
+        ? t("Asocial game ({key}) opens in its own browser tab to keep your Radica session isolated.", { key: shortKey(siteKey) })
+        : t("Asocial game opens in its own browser tab to keep your Radica session isolated.");
       const link = document.createElement("a");
       link.className = "btn-primary btn-sm";
       link.href = gameUrl;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.textContent = "Open in new tab \u2197";
+      link.textContent = `${t("Open in new tab")} \u2197`;
       panel.append(info, link);
 
       wrap.append(bar, panel);
@@ -468,8 +469,8 @@ export function asocialProfileCard(
   const nickname = data?.name?.trim();
   const titleText = nickname || `@${shortKey(cleanKey)}`;
   const descText = nickname
-    ? `@${shortKey(cleanKey)} • Creator & player on Asocial`
-    : "Creator & player on Asocial (HTML5 games on Freenet)";
+    ? `@${shortKey(cleanKey)} • ${t("Creator & player on Asocial")}`
+    : t("Creator & player on Asocial (HTML5 games on Freenet)");
 
   let pages = "";
   if (data?.works && data.works.length > 0) {
@@ -485,13 +486,13 @@ export function asocialProfileCard(
       `<div class="blog-card-head">` +
         `<span class="link-card-icon" aria-hidden="true">&#x1F3AE;</span>` +
         `<span class="link-card-text">` +
-          `<span class="link-card-host">Asocial Games Profile</span>` +
+          `<span class="link-card-host">${t("Asocial Games Profile")}</span>` +
           `<span class="link-card-title">${esc(titleText)}</span>` +
           `<span class="blog-card-desc">${esc(descText)}</span>` +
         `</span>` +
         `<div class="blog-card-actions">` +
-          `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open on Asocial" aria-label="Open on Asocial">&nearr;</a>` +
-          `<button type="button" class="blog-card-toggle" aria-label="Toggle section" title="Collapse / expand">` +
+          `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${t("Open on {app}", { app: "Asocial" })}" aria-label="${t("Open on {app}", { app: "Asocial" })}">&nearr;</a>` +
+          `<button type="button" class="blog-card-toggle" aria-label="${t("Toggle section")}" title="${t("Collapse / expand")}">` +
             `<svg class="blog-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
           `</button>` +
         `</div>` +

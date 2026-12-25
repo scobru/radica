@@ -5,6 +5,7 @@ import { filterVideoReels, videoTitle } from "./reels.ts";
 import { videoRef } from "./video.ts";
 import { maskText } from "./caption.ts";
 import type { Post } from "./types.ts";
+import { onUiLang, t, tn } from "./i18n.ts";
 
 export interface TubePageDeps {
   getPosts: () => Post[];
@@ -66,39 +67,39 @@ export function createTubePage(deps: TubePageDeps) {
       const name = deps.getAuthorName(channel);
       channelName.textContent = name;
       channelAvatar.src = deps.getAuthorAvatar(channel);
-      channelAvatar.alt = `${name}'s picture`;
+      channelAvatar.alt = t("{name}'s picture", { name });
     }
-    countPill.textContent = `${list.length} video${list.length === 1 ? "" : "s"}`;
+    countPill.textContent = tn(list.length, "{n} video", "{n} videos");
     empty.hidden = list.length > 0;
     empty.textContent = channel
-      ? "No videos from this author."
+      ? t("No videos from this author.")
       : tab === "following"
-        ? "No videos from people you follow yet."
-        : "No videos yet. Post one from the composer or Moments.";
+        ? t("No videos from people you follow yet.")
+        : t("No videos yet. Post one from the composer or Moments.");
 
     grid.innerHTML = rows
       .map(({ p, name, avatar, title }, i) => {
-        const t = esc(title);
+        const safe = esc(title);
         const n = esc(name);
         const mine = p.author === me;
         return `<article class="tube-card">
   <div class="gram-media tube-thumb${p.is_nsfw ? " nsfw-shielded" : ""}">
-    <button type="button" class="tube-thumb-btn" data-tube-watch="${i}" aria-label="Watch ${t}">
+    <button type="button" class="tube-thumb-btn" data-tube-watch="${i}" aria-label="${t("Watch {title}", { title: safe })}">
       ${videoRef(p.media_uri)?.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${esc(p.media_uri)}" alt="" />` : ""}
-      <span class="tube-thumb-play" aria-hidden="true">▶${p.is_nsfw ? " Sensitive" : ""}</span>
+      <span class="tube-thumb-play" aria-hidden="true">▶${p.is_nsfw ? ` ${t("Sensitive")}` : ""}</span>
     </button>
   </div>
-  <h4 class="tube-title" title="${t}">${t}</h4>
+  <h4 class="tube-title" title="${safe}">${safe}</h4>
   <div class="tube-meta">
-    <button type="button" class="tube-author" data-tube-channel="${esc(p.author)}" aria-label="Videos by ${n}"><img src="${esc(avatar)}" alt="" /><span>${n}</span></button>
+    <button type="button" class="tube-author" data-tube-channel="${esc(p.author)}" aria-label="${t("Videos by {name}", { name: n })}"><img src="${esc(avatar)}" alt="" /><span>${n}</span></button>
     <span aria-hidden="true">·</span><span>${esc(deps.formatTimeAgo(p.timestamp))}</span>
   </div>
   ${
     mine
       ? ""
       : `<div class="tube-actions">
-    <button type="button" class="btn-secondary btn-sm" data-tube-report="${i}" aria-label="Report video ${t}">Report</button>
-    <button type="button" class="btn-secondary btn-sm" data-tube-hide="${esc(p.author)}" aria-label="Hide author ${n}">Hide author</button>
+    <button type="button" class="btn-secondary btn-sm" data-tube-report="${i}" aria-label="${t("Report video {title}", { title: safe })}">${t("Report")}</button>
+    <button type="button" class="btn-secondary btn-sm" data-tube-hide="${esc(p.author)}" aria-label="${t("Hide author {name}", { name: n })}">${t("Hide author")}</button>
   </div>`
   }
 </article>`;
@@ -138,7 +139,13 @@ export function createTubePage(deps: TubePageDeps) {
   });
   $("tube-channel-back").addEventListener("click", () => setChannel(null));
   $("tube-post-btn").addEventListener("click", () => {
-    if (deps.requireIdentity("post a video")) deps.openComposer();
+    if (deps.requireIdentity(t("post a video"))) deps.openComposer();
+  });
+
+  onUiLang(() => {
+    if (!lastSig) return; // never drawn
+    lastSig = "";
+    render();
   });
 
   return {

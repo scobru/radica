@@ -8,6 +8,7 @@
 import { containerOf } from "../scripts/heavy.mjs";
 import { atCustomDomain } from "./nodeAddress.ts";
 import { limiter } from "./limit.ts";
+import { t } from "./i18n.ts";
 
 declare const __RADICA_ASSET_KEYS__: Record<string, string>;
 declare const __RADICA_LANG_KEYS__: Record<string, string>;
@@ -40,10 +41,10 @@ const keyOf = (c: HeavyContainer): string => (c.startsWith("lang-") ? LANG_KEYS[
 
 /** Why `c` cannot be loaded at a custom domain before trying, or null. */
 function refusal(c: HeavyContainer): string | null {
-  if (!keyOf(c)) return "not published for this version of Radica";
-  if (!PINS[c]) return "no fingerprint pinned in this version of Radica";
+  if (!keyOf(c)) return t("not published for this version of Radica");
+  if (!PINS[c]) return t("no fingerprint pinned in this version of Radica");
   const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
-  if (memory !== undefined && memory < 2) return "too little memory on this device";
+  if (memory !== undefined && memory < 2) return t("too little memory on this device");
   return null;
 }
 

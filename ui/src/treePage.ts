@@ -15,6 +15,7 @@ import {
 import { escapeHtml } from "./html.ts";
 import { simStep, type SimNode, type SimRect } from "./treeSim.ts";
 import type { Community, Post } from "./types.ts";
+import { onUiLang, t, uiLocale } from "./i18n.ts";
 
 export interface TreePageDeps {
   getPosts: () => Post[];
@@ -153,7 +154,7 @@ function stopGrowthAnimation() {
   }
   const playBtn = document.getElementById("tree-play-growth-btn");
   if (playBtn) {
-    playBtn.textContent = "▶ Watch Grow";
+    playBtn.textContent = t("▶ Watch Grow");
     playBtn.setAttribute("aria-pressed", "false");
   }
 }
@@ -167,11 +168,11 @@ function updateTimeControls(model: TreeGraphModel) {
   }
   if (label) {
     if (timeProgress >= 0.995) {
-      label.textContent = "Now · 100%";
+      label.textContent = t("Now · 100%");
     } else {
       const d = new Date(model.cutoffTs);
       const dateStr = Number.isFinite(d.getTime())
-        ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+        ? d.toLocaleDateString(uiLocale(), { month: "short", day: "numeric" })
         : "";
       label.textContent = `${dateStr ? `${dateStr} · ` : ""}${Math.round(timeProgress * 100)}%`;
     }
@@ -184,7 +185,7 @@ function populateCommunitySelect(communities: Community[]) {
   const sorted = [...communities].sort((a, b) => (b.members?.length ?? 0) - (a.members?.length ?? 0));
   const desired = communityFilter;
   const optionsHtml =
-    `<option value="">All boughs &amp; communities</option>` +
+    `<option value="">${escapeHtml(t("All boughs & communities"))}</option>` +
     sorted.map((c) => `<option value="${escapeHtml(c.id)}">r/${escapeHtml(c.slug)}</option>`).join("");
   if (sel.innerHTML !== optionsHtml) sel.innerHTML = optionsHtml;
   sel.value = sorted.some((c) => c.id === desired) ? desired : "";
@@ -216,7 +217,7 @@ function renderTreeView(cachedData?: { posts: Post[]; communities: Community[]; 
 
   const pill = document.getElementById("tree-stage-pill");
   if (pill) {
-    pill.textContent = `${model.stage.name} · ${model.stats.users} roots · ${model.stats.posts} posts`;
+    pill.textContent = t("{stage} · {users} roots · {posts} posts", { stage: model.stage.name, users: model.stats.users, posts: model.stats.posts });
   }
 
   const svgHost = document.getElementById("tree-svg-container");
@@ -275,7 +276,7 @@ function startGrowthAnimation() {
   }
   const playBtn = document.getElementById("tree-play-growth-btn");
   if (playBtn) {
-    playBtn.textContent = "⏸ Pause";
+    playBtn.textContent = t("⏸ Pause");
     playBtn.setAttribute("aria-pressed", "true");
   }
   if (timeProgress >= 0.99) timeProgress = 0.02;
@@ -365,6 +366,11 @@ export function initTreePage(nextDeps: TreePageDeps): void {
   deps = nextDeps;
   if (initialized) return;
   initialized = true;
+  onUiLang(() => {
+    const playBtn = document.getElementById("tree-play-growth-btn");
+    if (playBtn) playBtn.textContent = growthRaf !== null ? t("⏸ Pause") : t("▶ Watch Grow");
+    refreshTreePageIfOpen();
+  });
 
   document.querySelectorAll<HTMLButtonElement>("[data-tree-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {

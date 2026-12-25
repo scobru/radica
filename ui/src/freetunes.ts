@@ -6,6 +6,7 @@ import { fromBase58 } from "./whoiam.ts";
 import { defaultNodeOrigin } from "./orto.ts";
 import type { Post } from "./types.ts";
 import { isPeaks } from "./waveform.ts";
+import { t, tn } from "./i18n.ts";
 
 export const FREETUNES_SITE = "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev";
 export const FREETUNES_KEY = FREETUNES_SITE;
@@ -230,10 +231,10 @@ export function parseRelease(state: Uint8Array): FtRelease | null {
   try {
     const meta = JSON.parse(JSON.parse(new TextDecoder().decode(state)).meta_json);
     if (meta.deleted || !Array.isArray(meta.tracks)) return null;
-    const tracks = meta.tracks.flatMap((t: { title?: unknown; peaks?: unknown; chunks?: { a?: unknown; ms?: unknown }[] }) => {
-      const chunks = Array.isArray(t?.chunks) ? t.chunks : [];
+    const tracks = meta.tracks.flatMap((tr: { title?: unknown; peaks?: unknown; chunks?: { a?: unknown; ms?: unknown }[] }) => {
+      const chunks = Array.isArray(tr?.chunks) ? tr.chunks : [];
       if (!chunks.length || !chunks.every((c) => typeof c?.a === "string" && ID_RE.test(c.a))) return [];
-      return [{ title: str(t.title) || "Untitled", chunks: chunks.map((c) => c.a as string), ms: chunks.reduce((s, c) => s + (Number(c.ms) || 0), 0), ...(isPeaks(t.peaks) ? { peaks: t.peaks } : {}) }];
+      return [{ title: str(tr.title) || t("Untitled"), chunks: chunks.map((c) => c.a as string), ms: chunks.reduce((s, c) => s + (Number(c.ms) || 0), 0), ...(isPeaks(tr.peaks) ? { peaks: tr.peaks } : {}) }];
     });
     const cover = str(meta.cover?.addr);
     const artistAvatar = str(meta.artist_avatar);
@@ -271,13 +272,13 @@ export const freetunesCard = (caption: string, origin = defaultNodeOrigin()): st
       `<div class="ft-artist-card blog-post-card" data-ft-artist="${esc(artistHex)}">` +
       `<div class="blog-embed-card">` +
       `<div class="blog-embed-head">` +
-      `<span class="blog-badge ft-badge">♪ FreeTunes Artist</span>` +
+      `<span class="blog-badge ft-badge">${t("♪ FreeTunes Artist")}</span>` +
       `<span class="blog-embed-sitename">${esc(artistHex.slice(0, 8))}…</span>` +
       `</div>` +
-      `<a class="blog-embed-title ft-artist-embed-name" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Artist on FreeTunes</a>` +
+      `<a class="blog-embed-title ft-artist-embed-name" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Artist on FreeTunes")}</a>` +
       `<div class="ft-artist-embed-releases"></div>` +
       `<div class="blog-embed-footer">` +
-      `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Listen on FreeTunes \u2197</a>` +
+      `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Listen on FreeTunes")} \u2197</a>` +
       `</div>` +
       `</div>` +
       `</div>`
@@ -352,7 +353,7 @@ export function fillFreetunes(
       const initialTrack = rel?.tracks[currentIdx] ?? rel?.tracks[0];
       if (!rel || !initialTrack) {
         card.dataset.state = "missing";
-        card.innerHTML = `<span class="ft-note">♪ FreeTunes: release not found on the network</span>`;
+        card.innerHTML = `<span class="ft-note">${t("♪ FreeTunes: release not found on the network")}</span>`;
         return;
       }
       card.dataset.state = "ready";
@@ -372,7 +373,7 @@ export function fillFreetunes(
             .join("")}</div>`
         : "";
       const footerHtml = openHref
-        ? `<div class="ft-card-foot"><a class="ft-open-link" href="${esc(openHref)}" target="_blank" rel="noopener noreferrer">Open on FreeTunes \u2197</a></div>`
+        ? `<div class="ft-card-foot"><a class="ft-open-link" href="${esc(openHref)}" target="_blank" rel="noopener noreferrer">${t("Open on {app}", { app: "FreeTunes" })} \u2197</a></div>`
         : "";
 
       card.innerHTML =
@@ -383,7 +384,7 @@ export function fillFreetunes(
         `<small>${esc(rel.artist)}${multi ? ` · ${esc(rel.title)}` : ""}</small>` +
         `<small class="ft-status">${fmtTime(initialTrack.ms)}</small>` +
         `</div>` +
-        `<button type="button" class="ft-play" aria-label="Play ${esc(initialTrack.title)}">▶</button>` +
+        `<button type="button" class="ft-play" aria-label="${t("Play {title}", { title: esc(initialTrack.title) })}">▶</button>` +
         `</div>` +
         tracklistHtml +
         footerHtml +
@@ -427,25 +428,25 @@ export function fillFreetunes(
         loadedIdx = idx;
         const gen = ++playGen;
         titleEl.textContent = tr.title;
-        btn.setAttribute("aria-label", `Play ${tr.title}`);
+        btn.setAttribute("aria-label", t("Play {title}", { title: tr.title }));
         if (openLinkEl && params) openLinkEl.href = freetunesReleaseHref(id, params, idx, origin);
         card.querySelectorAll<HTMLElement>(".ft-track-row").forEach((r) => {
           r.classList.toggle("active", Number(r.dataset.ftIdx) === idx);
         });
         audio.pause();
-        status.textContent = "Loading…";
+        status.textContent = t("Loading…");
         void streamFreetunesTrack(
           audio,
           tr.chunks,
           get,
           (d, n) => {
-            if (gen === playGen) status.textContent = d < n ? `Loading ${d}/${n}` : fmtTime(tr.ms);
+            if (gen === playGen) status.textContent = d < n ? t("Loading {done}/{total}", { done: d, total: n }) : fmtTime(tr.ms);
           },
           () => gen === playGen
         ).catch(() => {
           if (gen === playGen) {
             loadedIdx = -1;
-            status.textContent = "Could not load the track";
+            status.textContent = t("Could not load the track");
           }
         });
       };
@@ -483,7 +484,7 @@ export function fillFreetunes(
         card.dataset.state = "ready";
         const nameEl = card.querySelector<HTMLElement>(".ft-artist-embed-name");
         const relEl = card.querySelector<HTMLElement>(".ft-artist-embed-releases");
-        if (nameEl) nameEl.textContent = `${data.artistName} (${data.releases.length} release${data.releases.length === 1 ? "" : "s"})`;
+        if (nameEl) nameEl.textContent = `${data.artistName} (${tn(data.releases.length, "{n} release", "{n} releases")})`;
         if (relEl) {
           relEl.innerHTML =
             `<div class="blog-card-pages" style="padding: 4px 0 8px;">` +
@@ -541,8 +542,8 @@ export function localFreetunesReleases(): FtReleaseItem[] {
           id: ref.release,
           params: ref.params,
           owner: ref.params.slice(0, 64),
-          title: str(item.title) || "Untitled",
-          artist: str(item.artist) || "Unknown artist",
+          title: str(item.title) || t("Untitled"),
+          artist: str(item.artist) || t("Unknown artist"),
           creator: typeof item.creator === "string" ? str(item.creator) : undefined,
           cover: typeof item.cover === "string" && ID_RE.test(item.cover) ? item.cover : undefined,
           ts: Date.now(),
@@ -565,7 +566,7 @@ export function freetunesProfileCard(
   const artistKey = (data.artistHex || data.releases[0]?.owner || "").toLowerCase();
   const href = freetunesArtistHref(artistKey, origin);
   const count = data.releases.length;
-  const sub = count > 0 ? `${count} release${count === 1 ? "" : "s"} on FreeTunes` : "Artist on FreeTunes";
+  const sub = count > 0 ? tn(count, "{n} release on FreeTunes", "{n} releases on FreeTunes") : t("Artist on FreeTunes");
   // With several distinct artist names `artistName` falls back to the persona's base58 key: not a name, so the
   // persona's nickname must win over it.
   const isKey = (n: string) => /^[1-9A-HJ-NP-Za-km-z]{43,44}$/.test(n);
@@ -573,8 +574,8 @@ export function freetunesProfileCard(
     data.creatorName ||
     (data.artistName && data.artistName !== "FreeTunes Artist" && !isKey(data.artistName) ? data.artistName : "") ||
     authorDisplayName ||
-    data.artistName ||
-    "FreeTunes Artist";
+    (data.artistName !== "FreeTunes Artist" && data.artistName) ||
+    t("FreeTunes Artist");
 
   const itemsHtml = count > 0
     ? data.releases
@@ -584,9 +585,9 @@ export function freetunesProfileCard(
           return (
             `<div class="ft-prof-release" data-ft-rel="${esc(r.id)}">` +
             `<span class="ft-prof-cover" ${r.cover ? `data-ft-cover="${esc(r.cover)}"` : ""}>♪</span>` +
-            `<button type="button" class="ft-prof-play" data-ft-play="${esc(r.id)}" title="Play preview" aria-label="Play ${esc(r.title)}">▶</button>` +
+            `<button type="button" class="ft-prof-play" data-ft-play="${esc(r.id)}" title="${t("Play preview")}" aria-label="${t("Play {title}", { title: esc(r.title) })}">▶</button>` +
             `<a class="ft-prof-link" href="${esc(relHref)}" target="_blank" rel="noopener noreferrer">` +
-            `<span class="ft-prof-title">${esc(r.title || "Untitled")}</span>` +
+            `<span class="ft-prof-title">${esc(r.title || t("Untitled"))}</span>` +
             `<span class="ft-prof-meta" data-ft-meta="${esc(r.id)}">${esc(r.artist)}</span>` +
             `</a>` +
             `</div>`
@@ -600,20 +601,20 @@ export function freetunesProfileCard(
     `<div class="blog-card-head">` +
     `<span class="link-card-icon ft-prof-badge-icon" aria-hidden="true">♪</span>` +
     `<span class="link-card-text">` +
-    `<span class="link-card-host">Music on FreeTunes</span>` +
+    `<span class="link-card-host">${t("Music on FreeTunes")}</span>` +
     `<span class="link-card-title">${esc(displayTitle)}</span>` +
     `<span class="blog-card-desc">${esc(sub)}</span>` +
     `</span>` +
     `<div class="blog-card-actions">` +
-    `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open on FreeTunes" aria-label="Open on FreeTunes">\u2197</a>` +
-    `<button type="button" class="blog-card-toggle" aria-label="Toggle section" title="Collapse / expand">` +
+    `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${t("Open on {app}", { app: "FreeTunes" })}" aria-label="${t("Open on {app}", { app: "FreeTunes" })}">\u2197</a>` +
+    `<button type="button" class="blog-card-toggle" aria-label="${t("Toggle section")}" title="${t("Collapse / expand")}">` +
     `<svg class="blog-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
     `</button>` +
     `</div>` +
     `</div>` +
     (count > 0
       ? `<div class="ft-prof-releases">${itemsHtml}</div><audio preload="none"></audio>`
-      : `<div class="ft-prof-empty"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open artist profile on FreeTunes ↗</a></div>`) +
+      : `<div class="ft-prof-empty"><a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Open artist profile on FreeTunes ↗")}</a></div>`) +
     `</div>`
   );
 }
@@ -660,13 +661,13 @@ export function fillFreetunesProfile(root: ParentNode, get: Fetch): void {
         audio.pause();
         const metaEl = card.querySelector<HTMLElement>(`[data-ft-meta="${CSS.escape(id)}"]`);
         const origMeta = metaEl?.textContent || "";
-        if (metaEl) metaEl.textContent = "Loading…";
+        if (metaEl) metaEl.textContent = t("Loading…");
         void loadCachedRelease(id, get).then((rel) => {
           if (gen !== playGen) return;
           const tr = rel?.tracks[0];
           if (!tr) {
             activeId = "";
-            if (metaEl) metaEl.textContent = "Unavailable";
+            if (metaEl) metaEl.textContent = t("Unavailable");
             return;
           }
           void streamFreetunesTrack(
@@ -675,14 +676,14 @@ export function fillFreetunesProfile(root: ParentNode, get: Fetch): void {
             get,
             (d, n) => {
               if (gen === playGen && metaEl) {
-                metaEl.textContent = d < n ? `Loading ${d}/${n}` : `${tr.title} · ${fmtTime(tr.ms)}`;
+                metaEl.textContent = d < n ? t("Loading {done}/{total}", { done: d, total: n }) : `${tr.title} · ${fmtTime(tr.ms)}`;
               }
             },
             () => gen === playGen
           ).catch(() => {
             if (gen === playGen) {
               activeId = "";
-              if (metaEl) metaEl.textContent = origMeta || "Could not load";
+              if (metaEl) metaEl.textContent = origMeta || t("Could not load");
             }
           });
         });

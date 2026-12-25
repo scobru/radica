@@ -7,6 +7,7 @@ import { keyOf } from "./contractKey.ts";
 import { hexToBytes } from "./crypto.ts";
 import { escapeHtml as escape } from "./html.ts";
 import { nodeOrigin } from "./nodeAddress.ts";
+import { t } from "./i18n.ts";
 
 export const FREENAMES_KEY = "CDC7PTxNxfaNnJ3RJs8UrNHTScpT2NTujhvUiwirVejE";
 const FREENAMES_PATH = `/v1/contract/web/${FREENAMES_KEY}/`;
@@ -279,7 +280,7 @@ export function freenamesCard(caption: string, origin = defaultNodeOrigin()): st
         `<span class="link-card-icon fn-icon" aria-hidden="true">&#x1F3F7;&#xFE0F;</span>` +
         `<span class="link-card-text">` +
           `<span class="link-card-host">FreeNames &middot; ${escape(fn.canonical)}</span>` +
-          `<span class="link-card-title fn-card-title">${target ? `Open site (${shortKey(target)})` : `FreeNames: ${escape(fn.canonical)}`}</span>` +
+          `<span class="link-card-title fn-card-title">${target ? t("Open site ({key})", { key: shortKey(target) }) : `FreeNames: ${escape(fn.canonical)}`}</span>` +
         `</span>` +
         `<span class="fn-card-arrow" aria-hidden="true">&nearr;</span>` +
       `</a>` +
@@ -328,7 +329,7 @@ export function fillFreenames(
         }
         const titleEl = card.querySelector<HTMLElement>(".fn-card-title");
         if (titleEl) {
-          titleEl.textContent = `Open site (${shortKey(res.target)})`;
+          titleEl.textContent = t("Open site ({key})", { key: shortKey(res.target) });
         }
       }
     } catch {

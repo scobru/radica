@@ -7,6 +7,7 @@
 // different plants for the same persona, like every count in Radica ("counted from what this node sees").
 import { likers, type Post } from "./types.ts";
 import { repostRef } from "./repost.ts";
+import { msg } from "./i18n.ts";
 
 /** What one act is worth before the trust of the other side weighs it. */
 export const POINTS = { replyGiven: 3, repostReceived: 3, replyReceived: 2, likeReceived: 1, likeGiven: 0.5, postDay: 1 };
@@ -154,12 +155,12 @@ export function linfaGreenhouseWeight(posts: Post[], who: string, trust: Trust, 
 
 /** The plant's ages. Not the supporter tiers (Sprout, Root, Oak): those are bought, these are grown. */
 export const STAGES = [
-  { at: 0, name: "Seed" },
-  { at: 1, name: "Seedling" },
-  { at: 12, name: "Sapling" },
-  { at: 40, name: "Young tree" },
-  { at: 120, name: "Tree" },
-  { at: 300, name: "Elder tree" },
+  { at: 0, name: msg("Seed") },
+  { at: 1, name: msg("Seedling") },
+  { at: 12, name: msg("Sapling") },
+  { at: 40, name: msg("Young tree") },
+  { at: 120, name: msg("Tree") },
+  { at: 300, name: msg("Elder tree") },
 ] as const;
 
 /** The age a Linfa has reached, the next one, and how far along it is (0 to 1; 1 at the last age). */
