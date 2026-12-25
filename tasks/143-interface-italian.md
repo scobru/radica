@@ -194,7 +194,7 @@ messages is not translated. "Automatic" gives Italian to existing users with an 
 - [x] [core] **core-2**: `preferences.ts`: setting, node restore, `reapplyDurablePreferences`, live switch (after: core-1).
 - [x] [ui] **ui-1**: `index.html` Settings → Interface Language, `translate="no"` on `#debug-modal`, the Updates list, user-filled spots; `main.ts` boot await, static walk, redraw hooks; `translateDom` in `messengerChat.ts` after the shell is built (after: core-1).
 - [x] [ui] **ui-2**: `locales/it/static.ts`: texts and attributes of `index.html` (without Guide, Debug), Messenger shell, `call.html` (after: ui-1).
-- [ ] [test] **test-1**: `i18n.test.ts`, `e2e/i18n.spec.ts` (static coverage, boot, switch, failed load), storage key test; `npm test`, build, CLI build (after: core-2, ui-2).
+- [x] [test] **test-1**: `i18n.test.ts`, `e2e/i18n.spec.ts` (static coverage, boot, switch, failed load), storage key test; `npm test`, build, CLI build (after: core-2, ui-2).
 
 **Phase 2: text made in TypeScript** (all after test-1; six at once, one worktree each)
 - [ ] [ui] **ui-3 (A)**: `main.ts`, `notifText.ts`.
