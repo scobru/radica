@@ -1,5 +1,7 @@
 /* ---- Vertical Short-Video Reels inside Moments (TASK-006) ---- */
 .moments-reels-container {
+  position: relative;
+  z-index: 20; /* above .seasonal-fx (19) */
   margin-top: 8px;
 }
 

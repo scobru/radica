@@ -227,6 +227,7 @@ import { mergeLoadedWalletInputs, PROFILE_EXTRA_LOGS, shouldPersistProfileField 
 import { draftTranslateHtml, initDraftTranslate } from "./composeTranslate.ts";
 import { yieldToMain } from "./limit.ts";
 import { playPopSound, isSoundEnabled, toggleSoundEnabled } from "./sound.ts";
+import { isSeasonalEnabled, refreshSeasonal, setSeasonalEnabled } from "./seasonal.ts";
 import { startVersionCheck } from "./versionCheck.ts";
 import { guestPreferKeys, resolveFeedScope, type FeedScope, shouldHideUnjoinedCommunityPost, shouldStartInGuestMode } from "./guestMode.ts";
 import { reconcileItems, setHtmlIfChanged } from "./domPatch.ts";
@@ -277,6 +278,7 @@ const identityModal = document.getElementById("identity-modal") as HTMLElement;
 // Settings & Preferences Elements
 const settingsModal = document.getElementById("settings-modal") as HTMLElement;
 const settingsSoundToggle = document.getElementById("settings-sound-toggle") as HTMLInputElement | null;
+const settingsSeasonalToggle = document.getElementById("settings-seasonal-toggle") as HTMLInputElement | null;
 
 // Freenet Mail Elements
 let currentFmailIdentity: FreenetMailIdentity | null = null;
@@ -9025,6 +9027,7 @@ initIdentity({
   // importBackup notifies the sync listeners, which redraw feed, communities, rooms and chat
   onBackupImported() {
     reapplyDurablePreferences();
+    syncSeasonal();
     const slots = loadDashboardSlots();
     applyDashboardSlots(slots);
     paintDashboardSlotSelects(slots);
@@ -9242,8 +9245,17 @@ function hideBoot() {
 }
 setTimeout(hideBoot, BOOT_MAX_MS); // never stuck behind it, whatever init does
 
+/** Setting checkbox and effect follow the saved choice; Messenger has neither. */
+function syncSeasonal(): void {
+  if (isMessengerMode()) return;
+  if (settingsSeasonalToggle) settingsSeasonalToggle.checked = isSeasonalEnabled();
+  refreshSeasonal();
+}
+settingsSeasonalToggle?.addEventListener("change", () => setSeasonalEnabled(settingsSeasonalToggle.checked));
+
 async function init() {
   initTheme();
+  syncSeasonal();
   initFullWidth();
   // Testnet build only (TASK-093): the fixed "Testnet" badge; TESTNET is null in every normal build
   if (TESTNET) {
@@ -9476,6 +9488,7 @@ async function init() {
   await durable.ready; // renderIdentityModal derives & caches the Freenet Mail identity from the saved alias,
   // which lives in durable storage: rendering it before this resolves poisons the cache with the "user_…" fallback
   reapplyDurablePreferences();
+  syncSeasonal();
   refreshOpenProfileExtrasUI();
   renderIdentityModal();
   updateNotificationsBadge();
