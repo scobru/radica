@@ -1,9 +1,10 @@
-// Preferences (Identity / Settings): theme, accent, translation language, offensive-word masking,
+// Preferences (Identity / Settings): theme, accent, interface and translation language, offensive-word masking,
 // circle-only, text size, interface width. Moved out of main.ts; initPreferences runs where the block was.
 import { safeStorage } from "./storage";
 import { renderIcon } from "./icons";
 import { LANGS, READER_LANG_KEY, availableLangs, readerLang } from "./translate.ts";
 import { escapeHtml } from "./html.ts";
+import { onUiLang, setUiLang, t } from "./i18n.ts";
 import { setMaskBadWords } from "./caption.ts";
 import { CIRCLE_ONLY_KEY } from "./circleMode.ts";
 import { freenet } from "./freenet";
@@ -56,6 +57,7 @@ let widthIcon: HTMLElement | null = null;
 let themeSelect: HTMLSelectElement | null = null;
 let accentSelect: HTMLSelectElement | null = null;
 let langSelect: HTMLSelectElement | null = null;
+let uiLangSelect: HTMLSelectElement | null = null;
 let maskToggle: HTMLInputElement | null = null;
 let circleToggle: HTMLInputElement | null = null;
 let textSizeSelect: HTMLSelectElement | null = null;
@@ -82,7 +84,7 @@ function applyTheme(theme: string) {
       : renderIcon("moon", { className: "icon-md" });
   }
   if (themeToggleBtn) {
-    themeToggleBtn.title = theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode";
+    themeToggleBtn.title = theme === "dark" ? t("Switch to Light Mode") : t("Switch to Dark Mode");
   }
   const mobileThemeIcon = document.getElementById("mobile-theme-icon");
   if (mobileThemeIcon) {
@@ -92,7 +94,7 @@ function applyTheme(theme: string) {
   }
   const mobileThemeLabel = document.getElementById("mobile-theme-label");
   if (mobileThemeLabel) {
-    mobileThemeLabel.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+    mobileThemeLabel.textContent = theme === "dark" ? t("Light mode") : t("Dark mode");
   }
   if (themeSelect) {
     themeSelect.value = theme === "dark" ? "dark" : "light";
@@ -112,6 +114,19 @@ function applyAccent(accent: string) {
   if (accent) document.documentElement.setAttribute("data-accent", accent);
   else document.documentElement.removeAttribute("data-accent");
   if (accentSelect) accentSelect.value = accent;
+}
+
+// ---- Interface language (Settings): "auto" is stored too, so it replaces an older choice on the node ----
+
+export const UI_LANG_KEY = "radica_ui_lang";
+
+/** Applies a choice without saving it: a restored one must not be written back. */
+function applyUiLang(choice: string) {
+  if (uiLangSelect) {
+    uiLangSelect.value = choice;
+    if (uiLangSelect.selectedIndex < 0) uiLangSelect.value = "auto"; // a stored value this version does not know
+  }
+  void setUiLang(choice);
 }
 
 // ---- Translation language (Identity page) ----
@@ -176,7 +191,7 @@ export function applyFullWidth(on: boolean) {
       : `<svg viewBox="0 0 24 24" class="svg-icon icon-md" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 8 22 12 18 16"/><polyline points="6 8 2 12 6 16"/><line x1="2" y1="12" x2="22" y2="12"/></svg>`;
   }
   if (widthToggleBtn) {
-    widthToggleBtn.title = on ? "Switch to Standard Width" : "Switch to Full Width Layout";
+    widthToggleBtn.title = on ? t("Switch to Standard Width") : t("Switch to Full Width Layout");
     widthToggleBtn.setAttribute("aria-pressed", String(on));
   }
   if (layoutWidthSelect) {
@@ -186,7 +201,7 @@ export function applyFullWidth(on: boolean) {
   if (rmFwBtn) {
     rmFwBtn.setAttribute("aria-pressed", String(on));
     const label = rmFwBtn.querySelector("span");
-    if (label) label.textContent = on ? "Standard width" : "Full width";
+    if (label) label.textContent = on ? t("Standard width") : t("Full width");
   }
 }
 
@@ -218,6 +233,8 @@ export function reapplyDurablePreferences() {
   if (savedWidth === "1" || savedWidth === "0") applyFullWidth(savedWidth === "1");
   const savedLang = safeStorage.getItem(READER_LANG_KEY);
   if (savedLang && LANGS[savedLang] && langSelect) langSelect.value = readerLang();
+  const savedUiLang = safeStorage.getItem(UI_LANG_KEY);
+  if (savedUiLang) applyUiLang(savedUiLang);
 }
 
 // ---- Calls (Settings): only in a native app that has them ----
@@ -389,6 +406,26 @@ export function initPreferences(d: PreferencesDeps): void {
         .then((m) => m.nodeGet("accent"))
         .then((a) => a && applyAccent(a), () => {});
   }
+
+  uiLangSelect = document.getElementById("ui-lang-select") as HTMLSelectElement | null;
+  const savedUiLang = safeStorage.getItem(UI_LANG_KEY);
+  if (savedUiLang) applyUiLang(savedUiLang);
+  // like the theme, the choice is kept on the node too: the sandboxed page storage does not outlive a session
+  else
+    void import("./delegate.ts")
+      .then((m) => m.nodeGet("ui-lang"))
+      .then((l) => l && !safeStorage.getItem(UI_LANG_KEY) && applyUiLang(l), () => {}); // not over a choice made meanwhile
+  uiLangSelect?.addEventListener("change", () => {
+    const choice = uiLangSelect!.value;
+    safeStorage.setItem(UI_LANG_KEY, choice);
+    applyUiLang(choice);
+    void import("./delegate.ts").then((m) => m.nodePut("ui-lang", choice), () => {});
+  });
+  // labels that say what the button does next are written here, not in the page's markup
+  onUiLang(() => {
+    applyTheme(document.documentElement.getAttribute("data-theme") || "light");
+    applyFullWidth(document.documentElement.getAttribute("data-fullwidth") === "true");
+  });
 
   langSelect = document.getElementById("translate-lang-select") as HTMLSelectElement | null;
   if (langSelect) {

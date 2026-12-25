@@ -1,6 +1,7 @@
 import { OTHER_DEVICE, UNREADABLE } from "./secretChatTransport.ts";
 import { withBusy } from "./busy.ts";
 import { confirmDialog, promptDialog } from "./dialogs.ts";
+import { translateDom } from "./i18n.ts";
 import {
   computeSafetyBlocks,
   shouldHydratePreview,
@@ -247,6 +248,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   rootEl.setAttribute("data-palette", savedPalette);
 
   rootEl.innerHTML = messengerShellHtml();
+  translateDom(rootEl); // now, while it holds no chat
 
   // Grab mounted DOM elements
   const workspaceEl = rootEl.querySelector("#rm-workspace") as HTMLElement;

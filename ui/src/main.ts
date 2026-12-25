@@ -139,6 +139,12 @@ import { getNativeAppMode, hasNativeBridge, openExternalUrl } from "./platformBr
 import { safeStorage } from "./storage";
 import { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, formatBytes, oldestToFree } from "./feedsize";
 import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile } from "./avatar";
+import { initUiLang, onUiLang, translateDom } from "./i18n.ts";
+
+// Before anything is drawn: the interface language, then the page's own markup while it holds no user content.
+// Top-level await is safe here: nothing imports main.ts, and initUiLang never waits for the node (at most 3 s for the catalogue).
+await initUiLang(safeStorage.getItem("radica_ui_lang"));
+translateDom(document.body);
 
 const isMessengerApp = (() => {
   try {
@@ -9280,6 +9286,42 @@ function syncSeasonal(): void {
 }
 settingsSeasonalToggle?.addEventListener("change", () => setSeasonalEnabled(settingsSeasonalToggle.checked));
 
+let nodeOnline: boolean | null = null; // null until the first connection attempt ends
+function paintNodeStatus() {
+  if (nodeOnline === null) return;
+  freenetDot.classList.toggle("online", nodeOnline);
+  freenetStatusLabel.textContent = nodeOnline ? "Your node is online" : "Local-First Storage";
+  if (!nodeOnline) freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
+}
+
+function paintEcosystemFooter() {
+  const ecoFooter = document.getElementById("sidebar-ecosystem-footer");
+  if (ecoFooter) ecoFooter.innerHTML = ecosystemFooter(nodeOrigin());
+}
+
+// Another interface language: i18n.ts has repainted the static markup, this redraws what main.ts and its glue modules made
+// (the lazy pages and preferences.ts register their own). A page that is closed is drawn again when it opens.
+onUiLang(() => {
+  paintTitle();
+  paintNodeStatus();
+  paintEcosystemFooter();
+  updateNotifsSoundBtn();
+  paintDashboardSlotSelects(loadDashboardSlots());
+  cardCache.clear();
+  renderTimeline(); // with the open Communities, Tube and single-post pages
+  renderTrending();
+  renderFollowingList(); // with the followers
+  renderDiscoveredPeers();
+  renderCommunities();
+  renderMyPohBadges();
+  if (isOpen(identityModal)) renderIdentityModal();
+  if (!currentIdentity) return;
+  void rerenderChat();
+  void renderChatSidebar();
+  if (isOpen(notifsModal)) void renderNotifs(shownNotifs);
+  if (isOpen(blocklistsModal)) showBlocklistTab(paneModeration?.style.display !== "none" ? "moderation" : "blocklists", false);
+});
+
 async function init() {
   initTheme();
   syncSeasonal();
@@ -9370,8 +9412,7 @@ async function init() {
     sidebarAvatar.onerror = composerAvatar.onerror = function (this: HTMLImageElement) {
       this.src = generateDefaultAvatar("radica-guest");
     };
-    const ecoFooter = document.getElementById("sidebar-ecosystem-footer");
-    if (ecoFooter) ecoFooter.innerHTML = ecosystemFooter(nodeOrigin());
+    paintEcosystemFooter();
 
     await checkUrlInviteHash();
     window.addEventListener("hashchange", () => checkUrlInviteHash());
@@ -9421,15 +9462,10 @@ async function init() {
       void freenet.refreshLog("communities", true, true);
       void freenet.refreshLog("directory", false, true);
       void freenet.refreshLog("reports");
-      freenetDot.classList.add("online");
-      freenetStatusLabel.textContent = "Your node is online";
-      setChatStatus(true);
-    } else {
-      freenetDot.classList.remove("online");
-      setChatStatus(false);
-      freenetStatusLabel.textContent = "Local-First Storage";
-      freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
     }
+    nodeOnline = connected;
+    paintNodeStatus();
+    setChatStatus(connected);
     routeBootLink(postLink);
 
     bootStep("Loading posts…");
@@ -9636,8 +9672,7 @@ async function init() {
   if (currentIdentity) {
     updateChatBadge();
   }
-  const ecoFooter = document.getElementById("sidebar-ecosystem-footer");
-  if (ecoFooter) ecoFooter.innerHTML = ecosystemFooter(nodeOrigin());
+  paintEcosystemFooter();
 
   // Connect to Freenet Node
   bootStep("Connecting to your Freenet node…");
@@ -9656,15 +9691,10 @@ async function init() {
     setTimeout(() => {
       void freenet.refreshProfileExtras(currentIdentity!.pubkey, { force: false, urgent: false }).then(() => refreshOpenProfileExtrasUI());
     }, 1500);
-    freenetDot.classList.add("online");
-    freenetStatusLabel.textContent = "Your node is online";
-    setChatStatus(true);
-  } else {
-    freenetDot.classList.remove("online");
-    setChatStatus(false);
-    freenetStatusLabel.textContent = "Local-First Storage";
-    freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
   }
+  nodeOnline = connected;
+  paintNodeStatus();
+  setChatStatus(connected);
   if (isMessengerApp) {
     setChatFullscreen(true);
     if (!isOpen(chatModal)) openChatBtn.click();

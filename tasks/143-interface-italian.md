@@ -175,6 +175,14 @@ interface text, or is done in phase 1 (`dialogs`, `busy`); a builder who finds o
 - `ui/e2e/i18n.spec.ts` (Playwright, already run by `nodejs.yml`): `staticUnits` of the page, Messenger shell, `call.html` and Guide
   all have an entry; boot in `it-IT`; live switch both ways; blocked catalogue leaves English; a post with the text of a button is not translated.
 
+### 9. Italian glossary (every catalogue uses it)
+- Unchanged: post, feed, chat, mail, like, dislike, repost, thread, flair, community, handle, persona, follower, badge, bridge, backup, token, wallet, Moments, Reels, Tube, Greenhouse, Living Tree, Linfa, GhostKey, Viso.
+- sign in = accedere, sign out = Esci, key = chiave, node = nodo, fediverse = fediverso, Web of Trust = rete di fiducia, supporter = sostenitore, Wall = bacheca, Board = raccolta, pinned = fissato, Updates / What's new = Novità.
+- blocklist = lista di blocco, ban = bandire, Hide Author = Nascondi autore, room = stanza, broadcast channel = canale broadcast, Secret Chat = chat segreta, safety number = numero di sicurezza, contact card = scheda contatto, disappearing messages = messaggi effimeri, voice message = vocale.
+- Plant post = Pianta post, seed (Greenhouse) = seme, thought = pensiero, poll = sondaggio, release (music) = uscita, optional = facoltativo, e.g. = es.
+- Linfa stages: Seme, Germoglio, Alberello, Albero giovane, Albero, Albero secolare. Rooted / Trusted = Radicato / Fidato.
+- Keys fixed by the static text (use a more precise English key for another meaning): Following = Seguiti, All = Tutto, None = Nessuno, Tree = Albero, Camera = Fotocamera, Built-in = Integrato, Default = Predefinito, Undo = Annulla, Dismiss = Chiudi.
+
 ### Known limits
 A label put back after a switch made during its few busy seconds keeps the old language until redrawn. Text from the node, the browser and other people's
 messages is not translated. "Automatic" gives Italian to existing users with an Italian browser at the update.
@@ -182,10 +190,10 @@ messages is not translated. "Automatic" gives Italian to existing users with an 
 ## Tasks
 
 **Phase 1: module, setting, static text**
-- [ ] [core] **core-1**: `ui/src/i18n.ts`; empty area catalogues, `index.ts` and `common.ts` in `ui/src/locales/it/`; `storageKeys.ts` rule; `cli/build.mjs` marks the catalogue import external; `dialogs.ts` defaults.
-- [ ] [core] **core-2**: `preferences.ts`: setting, node restore, `reapplyDurablePreferences`, live switch (after: core-1).
-- [ ] [ui] **ui-1**: `index.html` Settings → Interface Language, `translate="no"` on `#debug-modal`, the Updates list, user-filled spots; `main.ts` boot await, static walk, redraw hooks; `translateDom` in `messengerChat.ts` after the shell is built (after: core-1).
-- [ ] [ui] **ui-2**: `locales/it/static.ts`: texts and attributes of `index.html` (without Guide, Debug), Messenger shell, `call.html` (after: ui-1).
+- [x] [core] **core-1**: `ui/src/i18n.ts`; empty area catalogues, `index.ts` and `common.ts` in `ui/src/locales/it/`; `storageKeys.ts` rule; `cli/build.mjs` marks the catalogue import external; `dialogs.ts` defaults.
+- [x] [core] **core-2**: `preferences.ts`: setting, node restore, `reapplyDurablePreferences`, live switch (after: core-1).
+- [x] [ui] **ui-1**: `index.html` Settings → Interface Language, `translate="no"` on `#debug-modal`, the Updates list, user-filled spots; `main.ts` boot await, static walk, redraw hooks; `translateDom` in `messengerChat.ts` after the shell is built (after: core-1).
+- [x] [ui] **ui-2**: `locales/it/static.ts`: texts and attributes of `index.html` (without Guide, Debug), Messenger shell, `call.html` (after: ui-1).
 - [ ] [test] **test-1**: `i18n.test.ts`, `e2e/i18n.spec.ts` (static coverage, boot, switch, failed load), storage key test; `npm test`, build, CLI build (after: core-2, ui-2).
 
 **Phase 2: text made in TypeScript** (all after test-1; six at once, one worktree each)

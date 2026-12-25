@@ -22,6 +22,7 @@ await build({
   format: "esm",
   target: "node22",
   outfile: resolve(import.meta.dirname, "../dist-cli/radica-chat.mjs"),
+  external: ["./locales/*"], // interface translations: the terminal chat stays English
   plugins: [wasmAsDataUrl],
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
   logLevel: "warning",
