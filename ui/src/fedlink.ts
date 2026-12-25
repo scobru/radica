@@ -72,6 +72,7 @@ import {
   type RawEntry,
   type Request,
 } from "./fedlinkWire.ts";
+import { t as tr } from "./i18n.ts";
 
 /** How long a request or a registration may go unseen by the bridge before it is sent again (as the portal does). */
 export const RESEND_MS = 2 * 60 * 1000;
@@ -240,10 +241,10 @@ export function outboxCounts(outboxes: readonly DeviceOutbox[], nowSec: number, 
 /** Why `command` would go over a bridge limit now (the text to show), or null (pure). */
 export function limitReason(command: Command, c: OutboxCounts): string | null {
   if (command.type === "follow" || command.type === "unfollow") {
-    if (c.follows >= FOLLOWS_PER_DAY) return `${FOLLOWS_PER_DAY} follows and unfollows a day at most; try again tomorrow.`;
-    if (command.type === "follow" && c.following >= MAX_FOLLOWING) return `${MAX_FOLLOWING} followed accounts at most; unfollow some first.`;
+    if (c.follows >= FOLLOWS_PER_DAY) return tr("{max} follows and unfollows a day at most; try again tomorrow.", { max: FOLLOWS_PER_DAY });
+    if (command.type === "follow" && c.following >= MAX_FOLLOWING) return tr("{max} followed accounts at most; unfollow some first.", { max: MAX_FOLLOWING });
   }
-  if ((command.type === "like" || command.type === "unlike") && c.likes >= LIKES_PER_DAY) return `${LIKES_PER_DAY} likes a day at most; try again tomorrow.`;
+  if ((command.type === "like" || command.type === "unlike") && c.likes >= LIKES_PER_DAY) return tr("{max} likes a day at most; try again tomorrow.", { max: LIKES_PER_DAY });
   return null;
 }
 
@@ -330,7 +331,7 @@ export class FedlinkClient {
   /** The identity, or a `signed-out` error. */
   protected async me(): Promise<FedlinkIdentity & { appKey: string }> {
     const id = await this.deps.identity();
-    if (!id) throw new FedlinkError("signed-out", "Sign in to use the fediverse bridge.");
+    if (!id) throw new FedlinkError("signed-out", tr("Sign in to use the fediverse bridge."));
     return { ...id, appKey: hex(await ed.getPublicKeyAsync(id.appSecret)) };
   }
 
@@ -371,7 +372,7 @@ export class FedlinkClient {
     const cache = this.readCache(id.persona, id.appKey);
     if (fits(cache.cert)) return cache.cert;
     if (!id.personaSecret) {
-      throw new FedlinkError("signin-needed", "Your sign-in names another device key. Sign in with Viso again to use the bridge.");
+      throw new FedlinkError("signin-needed", tr("Your sign-in names another device key. Sign in with Viso again to use the bridge."));
     }
     const base = `http://127.0.0.1:7509${this.deps.appPath}`;
     const challenge = connectChallenge(id.appKey, hex(this.random(16)));
@@ -386,7 +387,7 @@ export class FedlinkClient {
 
   protected shardCode(): Promise<Uint8Array> {
     return (this.code ??= this.deps.shardCode().then((code) => {
-      if (!shardCodeOk(code)) throw new FedlinkError("bad-state", "The shard contract code does not match the pinned hash.");
+      if (!shardCodeOk(code)) throw new FedlinkError("bad-state", tr("The shard contract code does not match the pinned hash."));
       return code;
     }).catch((e) => {
       this.code = null;
@@ -446,7 +447,7 @@ export class FedlinkClient {
   /** The connection, or a `not-connected` error: nothing is written to a bridge without Radica's meta contract. */
   protected connected(): Extract<FedlinkConnection, { state: "connected" }> {
     const c = this.connection;
-    if (c?.state !== "connected") throw new FedlinkError("not-connected", "This bridge does not support Radica (or it was not reached).");
+    if (c?.state !== "connected") throw new FedlinkError("not-connected", tr("This bridge does not support Radica (or it was not reached)."));
     return c;
   }
 
@@ -458,7 +459,7 @@ export class FedlinkClient {
     const id = await this.me();
     const cert = await this.certificate();
     const requests = await this.readShard(id.appKey, REQUESTS, true);
-    if (!requests) throw new FedlinkError("bad-state", "This device's request log on the network is not signed by it.");
+    if (!requests) throw new FedlinkError("bad-state", tr("This device's request log on the network is not signed by it."));
     if (!requests.exists) await this.writeShard(id.appSecret, id.appKey, REQUESTS, 1, encodeLog([]), false);
     // The node's copy may be newer than the one connect() saw.
     const fresh = await this.deps.net.get(conn.metaKey, true).catch(() => null);
@@ -481,9 +482,9 @@ export class FedlinkClient {
   /** My request log: version, raw entries. */
   protected async requestLog(id: { appKey: string }): Promise<{ version: number; entries: RawEntry[]; exists: boolean }> {
     const s = await this.readShard(id.appKey, REQUESTS, true);
-    if (!s) throw new FedlinkError("bad-state", "This device's request log on the network is not signed by it.");
+    if (!s) throw new FedlinkError("bad-state", tr("This device's request log on the network is not signed by it."));
     const entries = parseLogEntries(s.payload);
-    if (!entries) throw new FedlinkError("bad-state", "This device's request log is not a log.");
+    if (!entries) throw new FedlinkError("bad-state", tr("This device's request log is not a log."));
     return { version: s.version, entries, exists: s.exists };
   }
 
@@ -504,7 +505,7 @@ export class FedlinkClient {
         return entryId;
       }
     }
-    throw new FedlinkError("write-failed", "The request did not stick; try again.");
+    throw new FedlinkError("write-failed", tr("The request did not stick; try again."));
   }
 
   /** Write my request log again under the next version (same entries): for requests the bridge's node missed. */
@@ -523,7 +524,7 @@ export class FedlinkClient {
     const id = await this.me();
     const name = responsesName(id.appKey);
     const shard = await this.readShard(this.bridgeHex, name);
-    if (!shard) throw new FedlinkError("bad-state", "The bridge's answers are not signed by the bridge key.");
+    if (!shard) throw new FedlinkError("bad-state", tr("The bridge's answers are not signed by the bridge key."));
     const responses = readResponses(parseLogEntries(shard.payload) ?? [], id.appSecret, this.bridgeHex);
     const answers = new Map(responses.answers.map((a) => [a.id, a]));
     const requests: RequestStatus[] = [];
@@ -603,16 +604,16 @@ export class FedlinkClient {
   async claim(): Promise<string | null> {
     const st = claimState(this.status ?? (await this.readStatus()));
     if (st.state === "claimed" || st.state === "pending") return null;
-    if (st.state === "needs-handle") throw new FedlinkError("claim-not-allowed", "This bridge needs the handle typed in.");
+    if (st.state === "needs-handle") throw new FedlinkError("claim-not-allowed", tr("This bridge needs the handle typed in."));
     return this.send(claimOwnAuthor());
   }
 
   /** Claim by handle (`claim_author`): only when the bridge could not read `claim_own_author` (an old bridge). */
   async claimWithHandle(handle: string): Promise<string> {
     const st = claimState(this.status ?? (await this.readStatus()));
-    if (st.state !== "needs-handle") throw new FedlinkError("claim-not-allowed", "Claim with the button: this bridge finds your account itself.");
+    if (st.state !== "needs-handle") throw new FedlinkError("claim-not-allowed", tr("Claim with the button: this bridge finds your account itself."));
     const h = handle.trim();
-    if (!/^@?[^@\s]+@[^@\s]+$/.test(h)) throw new FedlinkError("claim-not-allowed", "A handle looks like @name@radica.bridge.example.");
+    if (!/^@?[^@\s]+@[^@\s]+$/.test(h)) throw new FedlinkError("claim-not-allowed", tr("A handle looks like @name@radica.bridge.example."));
     return this.send(claimAuthor(h.startsWith("@") ? h : `@${h}`));
   }
 
@@ -624,10 +625,10 @@ export class FedlinkClient {
   async setAliases(aliases: readonly string[]): Promise<string> {
     const a = this.account();
     const list = [...new Set(aliases.map((x) => x.trim()).filter(Boolean))];
-    if (list.length > MAX_ALIASES) throw new FedlinkError("invalid", `${MAX_ALIASES} accounts at most.`);
+    if (list.length > MAX_ALIASES) throw new FedlinkError("invalid", tr("{max} accounts at most.", { max: MAX_ALIASES }));
     for (const x of list) {
       if (!followTarget(x, this.deps.bridge.domain, !!this.deps.allowHttp)) {
-        throw new FedlinkError("invalid", `${x}: name user@host or an account's address (not an account of this bridge).`);
+        throw new FedlinkError("invalid", tr("{account}: name user@host or an account's address (not an account of this bridge).", { account: x }));
       }
     }
     return this.send(setAliasesRequest(a.handle, list));
@@ -638,7 +639,7 @@ export class FedlinkClient {
   /** The claimed account to write for, from the last status. */
   protected account(): OwnedAccount {
     const a = radicaAccount(this.status?.persona);
-    if (!a || !a.name) throw new FedlinkError("not-claimed", "Claim your fediverse handle first.");
+    if (!a || !a.name) throw new FedlinkError("not-claimed", tr("Claim your fediverse handle first."));
     return a;
   }
 
@@ -687,7 +688,7 @@ export class FedlinkClient {
     const entryId = newEntryId();
     for (let attempt = 0; attempt < 2; attempt++) {
       const mine = await this.readOutbox(id.appKey, account.name, true);
-      if (!mine) throw new FedlinkError("bad-state", "This device's outbox on the network is not signed by it (or is not a log).");
+      if (!mine) throw new FedlinkError("bad-state", tr("This device's outbox on the network is not signed by it (or is not a log)."));
       const items = [...mine.items, outboxItem(entryId, Math.floor(this.now() / 1000), checked)];
       await this.writeShard(id.appSecret, id.appKey, portalOutboxName(account.name), mine.version + 1, encodeOutbox(items), mine.exists);
       const back = await this.readOutbox(id.appKey, account.name).catch(() => null);
@@ -697,7 +698,7 @@ export class FedlinkClient {
         return entryId;
       }
     }
-    throw new FedlinkError("write-failed", "The bridge command did not stick; try again.");
+    throw new FedlinkError("write-failed", tr("The bridge command did not stick; try again."));
   }
 
   /** A command as written, or an `invalid` error. */
@@ -706,21 +707,21 @@ export class FedlinkClient {
     const http = !!this.deps.allowHttp;
     switch (c.type) {
       case "post": {
-        if (!c.in_reply_to) throw new FedlinkError("invalid", "A claimed account only sends replies.");
+        if (!c.in_reply_to) throw new FedlinkError("invalid", tr("A claimed account only sends replies."));
         const parent = remoteUrl(c.in_reply_to, domain, http);
-        if (!parent) throw new FedlinkError("invalid", "That post cannot be answered through this bridge.");
+        if (!parent) throw new FedlinkError("invalid", tr("That post cannot be answered through this bridge."));
         return { type: "post", content: c.content, in_reply_to: parent };
       }
       case "follow":
       case "unfollow": {
         const t = followTarget(c.actor, domain, http);
-        if (!t) throw new FedlinkError("invalid", "Follow user@host, @user@host or an account's address (not an account of this bridge).");
+        if (!t) throw new FedlinkError("invalid", tr("Follow user@host, @user@host or an account's address (not an account of this bridge)."));
         return { type: c.type, actor: t };
       }
       case "like":
       case "unlike": {
         const o = remoteUrl(c.object, domain, http);
-        if (!o) throw new FedlinkError("invalid", "That post cannot be liked through this bridge.");
+        if (!o) throw new FedlinkError("invalid", tr("That post cannot be liked through this bridge."));
         return { type: c.type, object: o };
       }
       case "delete":
@@ -748,8 +749,8 @@ export class FedlinkClient {
    *  caller runs the text through moderation (`okToPublish`) first. */
   reply(inReplyTo: string, text: string): Promise<string> {
     const t = text.trim();
-    if (!t) return Promise.reject(new FedlinkError("invalid", "Write something first."));
-    if ([...t].length > MAX_REPLY_CHARS) return Promise.reject(new FedlinkError("invalid", `Replies are at most ${MAX_REPLY_CHARS} characters.`));
+    if (!t) return Promise.reject(new FedlinkError("invalid", tr("Write something first.")));
+    if ([...t].length > MAX_REPLY_CHARS) return Promise.reject(new FedlinkError("invalid", tr("Replies are at most {max} characters.", { max: MAX_REPLY_CHARS })));
     return this.write({ type: "post", content: replyContent(t), in_reply_to: inReplyTo });
   }
 
@@ -763,7 +764,7 @@ export class FedlinkClient {
     const account = this.account();
     const name = inboxName(account.name);
     const s = await this.readShard(this.bridgeHex, name);
-    if (!s) throw new FedlinkError("bad-state", "The account's inbox is not signed by the bridge key.");
+    if (!s) throw new FedlinkError("bad-state", tr("The account's inbox is not signed by the bridge key."));
     const before = this.inbox ?? this.cachedInbox(id, account.name);
     if (before && before.account === account.name && before.version === s.version) {
       this.inbox = before;

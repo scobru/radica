@@ -9,6 +9,7 @@ import { fromBase58, toBase58 } from "./base58.ts";
 import { asBytes, asNumber, asString, cborDecode, cborEncode, mapGet } from "./cbor.ts";
 import { appPath } from "./whoiam.ts";
 import { TESTNET } from "./testnetConfig.ts";
+import { msg } from "./i18n.ts";
 
 if (!ed.etc.sha512Sync) ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 if (!ed.etc.sha512Async) ed.etc.sha512Async = (...m) => Promise.resolve(sha512(ed.etc.concatBytes(...m)));
@@ -445,9 +446,9 @@ export interface AnteTier {
 /** Map achieved Viso `ante` PoW bits to a standard UI commitment tier badge (`16b Seeded`, `20b Forged`, `24b Veteran`). */
 export function anteTierOf(bits: number): AnteTier | null {
   if (!Number.isFinite(bits) || bits < 16) return null;
-  if (bits >= 24) return { id: "gold", label: "Veteran", minBits: 24 };
-  if (bits >= 20) return { id: "silver", label: "Forged", minBits: 20 };
-  return { id: "bronze", label: "Seeded", minBits: 16 };
+  if (bits >= 24) return { id: "gold", label: msg("Veteran"), minBits: 24 };
+  if (bits >= 20) return { id: "silver", label: msg("Forged"), minBits: 20 };
+  return { id: "bronze", label: msg("Seeded"), minBits: 16 };
 }
 
 /** Decode and verify a Viso persona's `ante` PoW commitment slot (`viso:persona-level:v1`), returning achieved bits or null. */

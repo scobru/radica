@@ -13,6 +13,7 @@ import type { FediActor, FediAttachment, FediItem, FediMyReply } from "./fediFee
 import { fediMonogram, safeHttpUrl } from "./fediFeed.ts";
 import { renderIcon } from "./icons.ts";
 import { escapeHtml } from "./html.ts";
+import { msg, t, uiLocale } from "./i18n.ts";
 
 /** App state of one card (nothing remote in here but the replies' text, which only reaches the DOM by `textContent`). */
 export interface FediCardView {
@@ -81,7 +82,7 @@ export function fediCardSig(item: FediItem, view: FediCardView): string {
   );
 }
 
-const KIND_LABEL: Record<FediAttachment["kind"], string> = { image: "Picture", video: "Video", audio: "Audio", other: "Attachment" };
+const KIND_LABEL: Record<FediAttachment["kind"], string> = { image: msg("Picture"), video: msg("Video"), audio: msg("Audio"), other: msg("Attachment") };
 
 /**
  * The card skeleton (pure). Remote values are filled in afterwards by `fillFediCard`; nothing here comes from the
@@ -94,34 +95,34 @@ export function fediCardHtml(item: FediItem, view: FediCardView): string {
   const cw = !!item.summary;
   const bodyHidden = cw && !view.cwOpen;
   const media = item.attachments
-    .map((a, i) => `<div class="fedi-media-item" data-fedi-media="${i}" data-fedi-kind="${a.kind}" role="group" aria-label="${KIND_LABEL[a.kind]} ${i + 1} of ${item.attachments.length}"></div>`)
+    .map((a, i) => `<div class="fedi-media-item" data-fedi-media="${i}" data-fedi-kind="${a.kind}" role="group" aria-label="${t("{kind} {n} of {total}", { kind: t(KIND_LABEL[a.kind]), n: i + 1, total: item.attachments.length })}"></div>`)
     .join("");
   const replies = view.replies.length
-    ? `<ul class="fedi-replies" role="list" aria-label="Your replies">${view.replies.map((_, i) => `<li class="fedi-reply"><span class="fedi-reply-meta">You replied</span> <span data-fedi-slot="reply-${i}"></span></li>`).join("")}</ul>`
+    ? `<ul class="fedi-replies" role="list" aria-label="${t("Your replies")}">${view.replies.map((_, i) => `<li class="fedi-reply"><span class="fedi-reply-meta">${t("You replied")}</span> <span data-fedi-slot="reply-${i}"></span></li>`).join("")}</ul>`
     : "";
-  const likeLabel = view.liked ? "Liked" : "Like";
+  const likeLabel = view.liked ? t("Liked") : t("Like");
   return `<article class="gram-card fedi-card" id="${id}" data-fedi-key="${key}" data-fedi-sig="${fediCardSig(item, view)}">
   <div class="fedi-card-head">
-    <button type="button" class="fedi-avatar" data-fedi-act="avatar" aria-label="Load profile picture" title="Profile pictures from the fediverse load when you tap them"><span class="fedi-monogram" data-fedi-slot="monogram" aria-hidden="true"></span></button>
+    <button type="button" class="fedi-avatar" data-fedi-act="avatar" aria-label="${t("Load profile picture")}" title="${t("Profile pictures from the fediverse load when you tap them")}"><span class="fedi-monogram" data-fedi-slot="monogram" aria-hidden="true"></span></button>
     <div class="fedi-author">
-      <span class="fedi-author-row"><a class="fedi-author-name" data-fedi-slot="name" target="_blank" rel="${LINK_REL}"></a><span class="fedi-badge" title="From the fediverse (Mastodon and others), through your fedlink bridge">${renderIcon("globe", { className: "icon-xs" })}<span>Fediverse</span></span></span>
+      <span class="fedi-author-row"><a class="fedi-author-name" data-fedi-slot="name" target="_blank" rel="${LINK_REL}"></a><span class="fedi-badge" title="${t("From the fediverse (Mastodon and others), through your fedlink bridge")}">${renderIcon("globe", { className: "icon-xs" })}<span>${t("Fediverse")}</span></span></span>
       <span class="fedi-handle" data-fedi-slot="handle"></span>
     </div>
     <a class="fedi-time" data-fedi-slot="time" target="_blank" rel="${LINK_REL}">${escapeHtml(view.timeAgo)}</a>
   </div>
-  ${item.inReplyTo ? `<p class="fedi-in-reply">${renderIcon("reply", { className: "icon-xs" })} <a class="fedi-link" data-fedi-slot="in-reply" target="_blank" rel="${LINK_REL}">In reply to another post</a></p>` : ""}
-  ${cw ? `<div class="fedi-cw"><span><b>Content warning:</b> <span data-fedi-slot="summary"></span></span><button type="button" class="btn-secondary btn-sm" data-fedi-act="cw" aria-expanded="${!bodyHidden}" aria-controls="${bodyId}">${bodyHidden ? "Show" : "Hide"}</button></div>` : ""}
+  ${item.inReplyTo ? `<p class="fedi-in-reply">${renderIcon("reply", { className: "icon-xs" })} <a class="fedi-link" data-fedi-slot="in-reply" target="_blank" rel="${LINK_REL}">${t("In reply to another post")}</a></p>` : ""}
+  ${cw ? `<div class="fedi-cw"><span><b>${t("Content warning:")}</b> <span data-fedi-slot="summary"></span></span><button type="button" class="btn-secondary btn-sm" data-fedi-act="cw" aria-expanded="${!bodyHidden}" aria-controls="${bodyId}">${bodyHidden ? t("Show") : t("Hide")}</button></div>` : ""}
   <div class="fedi-body" id="${bodyId}"${bodyHidden ? " hidden" : ""}>
     <div class="fedi-text" data-fedi-slot="text"></div>
     ${media ? `<div class="fedi-media">${media}</div>` : ""}
   </div>
-  <div class="fedi-actions" role="group" aria-label="Fediverse post actions">
-    <button type="button" class="fedi-action" data-fedi-act="like" aria-pressed="${view.liked}"${view.likeBusy ? " disabled" : ""} title="${view.liked ? "Take your like back (sent through the bridge)" : "Like it on the fediverse (sent through the bridge)"}">${renderIcon(view.liked ? "heartFilled" : "heart", { className: "icon-sm" })}<span>${likeLabel}</span></button>
-    <button type="button" class="fedi-action" data-fedi-act="reply" aria-expanded="${view.replying}" title="Reply on the fediverse (sent through the bridge)">${renderIcon("reply", { className: "icon-sm" })}<span>Reply</span></button>
-    <a class="fedi-action" data-fedi-slot="original" target="_blank" rel="${LINK_REL}" title="Open the original post on its server">${renderIcon("globe", { className: "icon-sm" })}<span>Open original</span></a>
-    <button type="button" class="fedi-action" data-fedi-act="hide" title="Hide everything from this fediverse account on this device">${renderIcon("ban", { className: "icon-sm" })}<span>Hide author</span></button>
-    <button type="button" class="fedi-action is-danger" data-fedi-act="report" title="Report this post">${renderIcon("alertTriangle", { className: "icon-sm" })}<span>Report</span></button>
-    ${view.globalMod ? `<button type="button" class="fedi-action is-danger" data-fedi-act="remove" title="Radica moderator: remove this post for everyone who follows Radica's moderation">${renderIcon("shield", { className: "icon-sm" })}<span>Remove</span></button>` : ""}
+  <div class="fedi-actions" role="group" aria-label="${t("Fediverse post actions")}">
+    <button type="button" class="fedi-action" data-fedi-act="like" aria-pressed="${view.liked}"${view.likeBusy ? " disabled" : ""} title="${view.liked ? t("Take your like back (sent through the bridge)") : t("Like it on the fediverse (sent through the bridge)")}">${renderIcon(view.liked ? "heartFilled" : "heart", { className: "icon-sm" })}<span>${likeLabel}</span></button>
+    <button type="button" class="fedi-action" data-fedi-act="reply" aria-expanded="${view.replying}" title="${t("Reply on the fediverse (sent through the bridge)")}">${renderIcon("reply", { className: "icon-sm" })}<span>${t("Reply")}</span></button>
+    <a class="fedi-action" data-fedi-slot="original" target="_blank" rel="${LINK_REL}" title="${t("Open the original post on its server")}">${renderIcon("globe", { className: "icon-sm" })}<span>${t("Open original")}</span></a>
+    <button type="button" class="fedi-action" data-fedi-act="hide" title="${t("Hide everything from this fediverse account on this device")}">${renderIcon("ban", { className: "icon-sm" })}<span>${t("Hide author")}</span></button>
+    <button type="button" class="fedi-action is-danger" data-fedi-act="report" title="${t("Report this post")}">${renderIcon("alertTriangle", { className: "icon-sm" })}<span>${t("Report")}</span></button>
+    ${view.globalMod ? `<button type="button" class="fedi-action is-danger" data-fedi-act="remove" title="${t("Radica moderator: remove this post for everyone who follows Radica's moderation")}">${renderIcon("shield", { className: "icon-sm" })}<span>${t("Remove")}</span></button>` : ""}
   </div>
   ${replies}
 </article>`;
@@ -201,11 +202,11 @@ export function fillFediCard(
 ): void {
   const mask = opts.mask ?? ((s: string) => s);
   const label = fediActorLabel(item.actor, mask);
-  el.setAttribute("aria-label", `Fediverse post by ${label}`);
+  el.setAttribute("aria-label", t("Fediverse post by {name}", { name: label }));
   const name = slot<HTMLAnchorElement>(el, "name");
   if (name) {
     name.textContent = label;
-    name.title = `${item.actor.handle}: open the profile on its server`;
+    name.title = t("{handle}: open the profile on its server", { handle: item.actor.handle });
     setFediLink(name, item.actor.url);
   }
   const handle = slot(el, "handle");
@@ -213,7 +214,7 @@ export function fillFediCard(
   const time = slot<HTMLAnchorElement>(el, "time");
   if (time) {
     setFediLink(time, item.url);
-    time.title = new Date(item.ts).toLocaleString();
+    time.title = new Date(item.ts).toLocaleString(uiLocale());
   }
   setFediLink(slot<HTMLAnchorElement>(el, "in-reply"), item.inReplyTo);
   const summary = slot(el, "summary");
@@ -262,7 +263,7 @@ function originalLink(doc: Document, url: string | null): HTMLAnchorElement | nu
   a.href = safe;
   a.target = "_blank";
   a.rel = LINK_REL;
-  a.textContent = "Open original";
+  a.textContent = t("Open original");
   return a;
 }
 
@@ -277,7 +278,7 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
   const stack = doc.createElement("span");
   stack.className = "fedi-media-stack";
   if (att.kind !== "image") {
-    stack.append(note(doc, `${KIND_LABEL[att.kind]} from the fediverse`));
+    stack.append(note(doc, t("{kind} from the fediverse", { kind: t(KIND_LABEL[att.kind]) })));
     if (alt) stack.append(note(doc, alt));
     const link = originalLink(doc, originalUrl ?? att.url);
     if (link) stack.append(link);
@@ -287,7 +288,7 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
   const img = (src: string) => {
     const i = doc.createElement("img");
     i.src = src;
-    i.alt = alt || "Picture from the fediverse";
+    i.alt = alt || t("Picture from the fediverse");
     i.loading = "lazy";
     i.decoding = "async";
     i.referrerPolicy = "no-referrer";
@@ -295,17 +296,17 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
   };
   switch (view.state) {
     case "idle": {
-      const b = button(doc, "load-media", "Load picture");
-      b.setAttribute("aria-label", alt ? `Load picture: ${alt}` : "Load picture");
+      const b = button(doc, "load-media", t("Load picture"));
+      b.setAttribute("aria-label", alt ? t("Load picture: {description}", { description: alt }) : t("Load picture"));
       stack.append(b);
       if (alt) stack.append(note(doc, alt));
-      else stack.append(note(doc, `Loads from ${att.contract ? "Freenet" : "its server"} and is checked on this device first.`));
+      else stack.append(note(doc, att.contract ? t("Loads from Freenet and is checked on this device first.") : t("Loads from its server and is checked on this device first.")));
       parts.push(stack);
       break;
     }
     case "loading":
       slotEl.setAttribute("aria-busy", "true");
-      stack.append(note(doc, "Checking the picture on this device…"));
+      stack.append(note(doc, t("Checking the picture on this device…")));
       parts.push(stack);
       break;
     case "shown":
@@ -316,15 +317,15 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
     case "blurred": {
       slotEl.classList.add("is-blurred");
       parts.push(img(view.src));
-      const b = button(doc, "reveal-media", "Reveal");
-      b.setAttribute("aria-label", "Reveal sensitive picture");
-      stack.append(note(doc, "Sensitive picture"), b);
+      const b = button(doc, "reveal-media", t("Reveal"));
+      b.setAttribute("aria-label", t("Reveal sensitive picture"));
+      stack.append(note(doc, t("Sensitive picture")), b);
       parts.push(stack);
       break;
     }
     case "blocked": {
       slotEl.classList.add("is-blocked");
-      stack.append(note(doc, "Picture hidden: the check on this device flagged it."));
+      stack.append(note(doc, t("Picture hidden: the check on this device flagged it.")));
       const link = originalLink(doc, originalUrl);
       if (link) stack.append(link);
       parts.push(stack);
@@ -332,7 +333,7 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
     }
     case "unverified": {
       slotEl.classList.add("is-unverified");
-      stack.append(note(doc, "Picture not shown: it could not be checked on this device."));
+      stack.append(note(doc, t("Picture not shown: it could not be checked on this device.")));
       const link = originalLink(doc, originalUrl);
       if (link) stack.append(link);
       parts.push(stack);
@@ -356,7 +357,7 @@ export function paintFediAvatar(btn: HTMLElement, actor: Pick<FediActor, "name" 
     i.alt = "";
     i.referrerPolicy = "no-referrer";
     btn.replaceChildren(i);
-    btn.setAttribute("aria-label", "Profile picture");
+    btn.setAttribute("aria-label", t("Profile picture"));
     (btn as HTMLButtonElement).disabled = true;
     return;
   }
@@ -365,7 +366,7 @@ export function paintFediAvatar(btn: HTMLElement, actor: Pick<FediActor, "name" 
   (btn as HTMLButtonElement).disabled = !canLoad;
   btn.setAttribute(
     "aria-label",
-    !actor.avatar ? "No profile picture" : view.state === "loading" ? "Checking the profile picture" : canLoad ? "Load profile picture" : "Profile picture not shown",
+    !actor.avatar ? t("No profile picture") : view.state === "loading" ? t("Checking the profile picture") : canLoad ? t("Load profile picture") : t("Profile picture not shown"),
   );
-  btn.title = canLoad ? "Profile pictures from the fediverse load when you tap them" : "";
+  btn.title = canLoad ? t("Profile pictures from the fediverse load when you tap them") : "";
 }

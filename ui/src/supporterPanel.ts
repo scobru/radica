@@ -19,6 +19,7 @@ import {
 import { checkGhostkey, requestGhostkeyProof, verifiedGhostkeys } from "./ghostkey.ts";
 import { parseStoredPoh, serializeStoredPoh, verifiedPohs, verifyVisoDelegation, verifyVisoPoh, type DelegationProofV1 } from "./viso.ts";
 import { hexToBytes, personaName } from "./crypto.ts";
+import { msg, t, tn } from "./i18n.ts";
 
 let whoAmI: () => string | null = () => null;
 let displayName: (pubkey: string) => string = (pk) => pk;
@@ -38,9 +39,9 @@ async function renderGhostkeyStatus() {
   if (!bundle) return void (status.textContent = "");
   try {
     const { fingerprint, info } = await checkGhostkey(bundle, pk!);
-    status.textContent = `👻 Verified by GhostKey ${fingerprint}${info ? ` · ${info}` : ""}`;
+    status.textContent = t("👻 Verified by GhostKey {key}", { key: `${fingerprint}${info ? ` · ${info}` : ""}` });
   } catch (e) {
-    status.textContent = `⚠️ The stored GhostKey proof does not check out: ${(e as Error).message}`;
+    status.textContent = t("⚠️ The stored GhostKey proof does not check out: {error}", { error: (e as Error).message });
   }
 }
 
@@ -58,16 +59,16 @@ async function renderPohStatus() {
   if (stored.delegation) {
     const del = await verifyVisoDelegation(stored.delegation, pk!).catch(() => null);
     if (!del) {
-      status.textContent = "⚠️ Stored delegated Viso PoH certificate could not be verified.";
+      status.textContent = t("⚠️ Stored delegated Viso PoH certificate could not be verified.");
       return;
     }
     targetHex = del.toHex;
-    delegatedNote = ` · via @${del.toB58.slice(0, 10)}…`;
+    delegatedNote = ` · ${t("via @{persona}", { persona: `${del.toB58.slice(0, 10)}…` })}`;
   }
   const badge = await verifyVisoPoh(hexToBytes(stored.proof), targetHex).catch(() => null);
   status.textContent = badge
-    ? `🛡️ Verified Human (${badge.provider} · ${badge.tier} · ${badge.epoch}${delegatedNote})`
-    : "⚠️ Stored Viso PoH proof could not be verified against trusted issuers.";
+    ? t("🛡️ Verified Human ({details})", { details: `${badge.provider} · ${badge.tier} · ${badge.epoch}${delegatedNote}` })
+    : t("⚠️ Stored Viso PoH proof could not be verified against trusted issuers.");
 }
 
 /** My linked Viso persona delegation (`DelegationProofV1`), if any. */
@@ -81,8 +82,8 @@ async function renderDelegationStatus() {
   if (!raw) return void (status.textContent = "");
   const del = await verifyVisoDelegation(raw, pk!).catch(() => null);
   status.textContent = del
-    ? `🔗 Linked to active Viso persona @${personaName(del.toHex).slice(0, 12)}… (scope: ${del.scope})`
-    : "⚠️ Stored delegation certificate is invalid for this persona.";
+    ? t("🔗 Linked to active Viso persona @{persona}… (scope: {scope})", { persona: personaName(del.toHex).slice(0, 12), scope: del.scope })
+    : t("⚠️ Stored delegation certificate is invalid for this persona.");
 }
 
 /** Redraw the badge and the wall (before initSupporterPanel: nobody signed in, so the badge is hidden). */
@@ -104,9 +105,9 @@ export function renderSupporterStatus() {
   if (receipt && badgeCard && badgeLabel && badgeDetails) {
     const badge = supporterBadge(receipt);
     badgeCard.style.display = "block";
-    badgeLabel.textContent = `${badge.icon} ${badge.label}`;
+    badgeLabel.textContent = `${badge.icon} ${t(badge.label)}`;
     badgeLabel.className = `identity-badge ${badge.badgeClass}`;
-    badgeDetails.textContent = badge.description;
+    badgeDetails.textContent = t(badge.description);
   } else if (badgeCard) {
     badgeCard.style.display = "none";
   }
@@ -145,17 +146,24 @@ function awaitAttestation(msg: HTMLElement, since: number) {
   const tick = async () => {
     checks++;
     await freenet.refreshLog("supporter-receipts", true).catch(() => {});
-    if (getStoredReceipt(me) || (await adoptAttestedReceipt())) return stop("Donation verified! Supporter badge activated 🌱", "var(--primary)");
+    if (getStoredReceipt(me) || (await adoptAttestedReceipt())) return stop(t("Donation verified! Supporter badge activated 🌱"), "var(--primary)");
     // a minute of slack for clocks that differ between this device and the attester
     const no = freenet.supporterRejectionsFor(me, RECEIPT_ISSUERS).filter((r) => r.ts >= since - 60_000).at(-1);
-    if (no) return stop(`The attester could not verify this proof: ${no.reason}.`, "var(--danger)");
+    if (no) return stop(t("The attester could not verify this proof: {reason}.", { reason: no.reason }), "var(--danger)");
     const sec = Math.round((Date.now() - since) / 1000);
-    if (sec > 15 * 60) return stop("No answer from the attester after 15 minutes. Your proof stays published: the badge appears by itself once verified.", "var(--text-muted)");
-    msg.textContent = `⏳ Proof sent. Waiting for the attester to check it on-chain… ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")} elapsed, ${checks} check${checks > 1 ? "s" : ""}`;
+    if (sec > 15 * 60) return stop(t("No answer from the attester after 15 minutes. Your proof stays published: the badge appears by itself once verified."), "var(--text-muted)");
+    msg.textContent = tn(
+      checks,
+      "⏳ Proof sent. Waiting for the attester to check it on-chain… {time} elapsed, {n} check",
+      "⏳ Proof sent. Waiting for the attester to check it on-chain… {time} elapsed, {n} checks",
+      { time: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` },
+    );
   };
   const timer = setInterval(tick, 15_000);
   void tick();
 }
+
+const TIER_NAMES: Record<SupporterTier, string> = { oak: msg("Oak"), root: msg("Root"), sprout: msg("Sprout") };
 
 async function renderSupporterWall() {
   const wall = document.getElementById("supporter-wall");
@@ -163,12 +171,12 @@ async function renderSupporterWall() {
   await freenet.refreshLog("supporters");
   const byTier = await foldSupporters(freenet.supporterTokens());
   const rows = (["oak", "root", "sprout"] as SupporterTier[])
-    .filter((t) => byTier[t].length)
-    .map((t) => {
+    .filter((tier) => byTier[tier].length)
+    .map((tier) => {
       const row = document.createElement("div");
       row.style.marginBottom = "4px";
-      const icon = { oak: "🌳", root: "🌿", sprout: "🌱" }[t];
-      row.textContent = `${icon} ${t[0].toUpperCase()}${t.slice(1)}: ${byTier[t].map(displayName).join(", ")}`;
+      const icon = { oak: "🌳", root: "🌿", sprout: "🌱" }[tier];
+      row.textContent = `${icon} ${t(TIER_NAMES[tier])}: ${byTier[tier].map(displayName).join(", ")}`;
       return row;
     });
   await freenet.refreshLog("ghostkeys");
@@ -184,11 +192,11 @@ async function renderSupporterWall() {
   if (humans.length) {
     const row = document.createElement("div");
     row.style.marginBottom = "4px";
-    row.textContent = `🛡️ Verified Human (Viso PoH): ${humans.map(displayName).join(", ")}`;
+    row.textContent = t("🛡️ Verified Human (Viso PoH): {names}", { names: humans.map(displayName).join(", ") });
     rows.push(row);
   }
   wall.replaceChildren(...rows);
-  if (!rows.length) wall.textContent = "No public supporters yet. Be the first!";
+  if (!rows.length) wall.textContent = t("No public supporters yet. Be the first!");
 }
 
 /** Wire the section's buttons (once). */
@@ -211,7 +219,7 @@ export function initSupporterPanel(deps: {
     if (!pk || !msg) return;
     btn.disabled = true;
     msg.style.color = "var(--text-muted)";
-    msg.textContent = "Asking your GhostKey… Freenet may ask you to allow Radica.";
+    msg.textContent = t("Asking your GhostKey… Freenet may ask you to allow Radica.");
     try {
       // a GhostKey already linked to this persona in Viso serves as it is; otherwise the node's ghostkeys delegate signs
       let bundle = await freenet.visoGhostkey(pk);
@@ -220,13 +228,13 @@ export function initSupporterPanel(deps: {
       safeStorage.setItem(ghostkeyKey(pk), bundle);
       await freenet.setGhostkey(bundle);
       msg.style.color = "var(--primary)";
-      msg.textContent = "👻 Done: your GhostKey vouches for this identity.";
+      msg.textContent = t("👻 Done: your GhostKey vouches for this identity.");
       onBadgeChange();
       void renderGhostkeyStatus();
       void renderSupporterWall();
     } catch (err) {
       msg.style.color = "var(--danger)";
-      msg.textContent = (err as Error).message || String(err);
+      msg.textContent = t((err as Error).message) || String(err);
     } finally {
       btn.disabled = false;
     }
@@ -234,7 +242,7 @@ export function initSupporterPanel(deps: {
 
   document.getElementById("ghostkey-remove-btn")?.addEventListener("click", async () => {
     const pk = whoAmI();
-    if (!pk || !(await confirmDialog("Remove your GhostKey badge? Its proof is taken back from the public list too.", { okLabel: "Remove", danger: true }))) return;
+    if (!pk || !(await confirmDialog(t("Remove your GhostKey badge? Its proof is taken back from the public list too."), { okLabel: t("Remove"), danger: true }))) return;
     safeStorage.removeItem(ghostkeyKey(pk));
     await freenet.setGhostkey(null).catch(() => {});
     onBadgeChange();
@@ -249,20 +257,20 @@ export function initSupporterPanel(deps: {
     if (!pk || !msg) return;
     btn.disabled = true;
     msg.style.color = "var(--text-muted)";
-    msg.textContent = "Checking your Viso Proof-of-Personhood slot…";
+    msg.textContent = t("Checking your Viso Proof-of-Personhood slot…");
     try {
       const resolved = await freenet.visoPohResolved(pk);
-      if (!resolved) throw new Error("No Proof-of-Personhood (GitHub or Google) found on your Viso persona or linked delegate yet.");
+      if (!resolved) throw new Error(t("No Proof-of-Personhood (GitHub or Google) found on your Viso persona or linked delegate yet."));
       safeStorage.setItem(pohKey(pk), serializeStoredPoh(resolved.proofHex, resolved.delegation));
       await freenet.setPohProof(resolved.proofHex, resolved.delegation ?? null);
       msg.style.color = "var(--primary)";
-      msg.textContent = `🛡️ Verified Human (${resolved.badge.provider} · ${resolved.badge.tier}) badge activated.`;
+      msg.textContent = t("🛡️ Verified Human ({details}) badge activated.", { details: `${resolved.badge.provider} · ${resolved.badge.tier}` });
       onBadgeChange();
       void renderPohStatus();
       void renderSupporterWall();
     } catch (err) {
       msg.style.color = "var(--danger)";
-      msg.textContent = (err as Error).message || String(err);
+      msg.textContent = t((err as Error).message) || String(err);
     } finally {
       btn.disabled = false;
     }
@@ -270,7 +278,7 @@ export function initSupporterPanel(deps: {
 
   document.getElementById("poh-remove-btn")?.addEventListener("click", async () => {
     const pk = whoAmI();
-    if (!pk || !(await confirmDialog("Remove your Verified Human badge from Radica? Your Viso identity slot stays unchanged.", { okLabel: "Remove", danger: true }))) return;
+    if (!pk || !(await confirmDialog(t("Remove your Verified Human badge from Radica? Your Viso identity slot stays unchanged."), { okLabel: t("Remove"), danger: true }))) return;
     safeStorage.removeItem(pohKey(pk));
     await freenet.setPohProof(null).catch(() => {});
     onBadgeChange();
@@ -287,15 +295,15 @@ export function initSupporterPanel(deps: {
     const raw = input.value.trim();
     if (!raw) {
       msg.style.color = "var(--danger)";
-      msg.textContent = "Paste the DelegationProofV1 JSON from Viso first.";
+      msg.textContent = t("Paste the DelegationProofV1 JSON from Viso first.");
       return;
     }
     btn.disabled = true;
     msg.style.color = "var(--text-muted)";
-    msg.textContent = "Verifying signatures & checking active Viso persona…";
+    msg.textContent = t("Verifying signatures & checking active Viso persona…");
     try {
       const verified = await verifyVisoDelegation(raw, pk);
-      if (!verified) throw new Error("Invalid DelegationProofV1, mismatched source key, or unsupported scope.");
+      if (!verified) throw new Error(t("Invalid DelegationProofV1, mismatched source key, or unsupported scope."));
       const proofObj = JSON.parse(raw) as DelegationProofV1;
       safeStorage.setItem(delegationKey(pk), JSON.stringify(proofObj));
       await freenet.setDelegationProof(proofObj);
@@ -305,10 +313,10 @@ export function initSupporterPanel(deps: {
         safeStorage.setItem(pohKey(pk), serializeStoredPoh(resolved.proofHex, resolved.delegation ?? proofObj));
         await freenet.setPohProof(resolved.proofHex, resolved.delegation ?? proofObj);
         msg.style.color = "var(--primary)";
-        msg.textContent = `🔗 Linked to @${personaName(verified.toHex).slice(0, 10)}… & activated ${resolved.badge.provider} PoH badge!`;
+        msg.textContent = t("🔗 Linked to @{persona}… & activated {provider} PoH badge!", { persona: personaName(verified.toHex).slice(0, 10), provider: resolved.badge.provider });
       } else {
         msg.style.color = "var(--primary)";
-        msg.textContent = `🔗 Linked to @${personaName(verified.toHex).slice(0, 10)}… (no PoH slot found on target yet — click Sync once linked in Viso).`;
+        msg.textContent = t("🔗 Linked to @{persona}… (no PoH slot found on target yet — click Sync once linked in Viso).", { persona: personaName(verified.toHex).slice(0, 10) });
       }
       onBadgeChange();
       void renderDelegationStatus();
@@ -316,7 +324,7 @@ export function initSupporterPanel(deps: {
       void renderSupporterWall();
     } catch (err) {
       msg.style.color = "var(--danger)";
-      msg.textContent = (err as Error).message || String(err);
+      msg.textContent = t((err as Error).message) || String(err);
     } finally {
       btn.disabled = false;
     }
@@ -324,7 +332,7 @@ export function initSupporterPanel(deps: {
 
   document.getElementById("delegation-remove-btn")?.addEventListener("click", async () => {
     const pk = whoAmI();
-    if (!pk || !(await confirmDialog("Unlink your delegated Viso persona from Radica?", { okLabel: "Unlink", danger: true }))) return;
+    if (!pk || !(await confirmDialog(t("Unlink your delegated Viso persona from Radica?"), { okLabel: t("Unlink"), danger: true }))) return;
     safeStorage.removeItem(delegationKey(pk));
     await freenet.setDelegationProof(null).catch(() => {});
     const storedPoh = parseStoredPoh(safeStorage.getItem(pohKey(pk)));
@@ -348,7 +356,7 @@ export function initSupporterPanel(deps: {
       await renderSupporterWall();
     } catch (err) {
       toggle.checked = !toggle.checked;
-      showToast((err as Error).message || "Could not update the supporters wall.", "error");
+      showToast(t((err as Error).message) || t("Could not update the supporters wall."), "error");
     } finally {
       toggle.disabled = false;
     }
@@ -364,7 +372,7 @@ export function initSupporterPanel(deps: {
 
     const token = input.value.trim();
     if (!token) {
-      msg.textContent = "Please paste a receipt token.";
+      msg.textContent = t("Please paste a receipt token.");
       msg.style.color = "var(--danger)";
       return;
     }
@@ -377,30 +385,30 @@ export function initSupporterPanel(deps: {
         msg.style.color = "var(--text-muted)";
         awaitAttestation(msg, Date.now());
       } catch (err) {
-        msg.textContent = (err as Error).message || "Could not publish the proof.";
+        msg.textContent = t((err as Error).message) || t("Could not publish the proof.");
         msg.style.color = "var(--danger)";
       }
       return;
     }
 
     try {
-      msg.textContent = "Verifying receipt...";
+      msg.textContent = t("Verifying receipt...");
       msg.style.color = "var(--text-muted)";
       const receipt = await verifyReceipt(token, pubkey);
       saveStoredReceipt(token, pubkey);
       input.value = "";
-      msg.textContent = `Verified! Activated ${supporterBadge(receipt).label} 🌱`;
+      msg.textContent = t("Verified! Activated {badge} 🌱", { badge: t(supporterBadge(receipt).label) });
       msg.style.color = "var(--primary)";
       renderSupporterStatus();
     } catch (err) {
-      msg.textContent = (err as Error).message || "Verification failed.";
+      msg.textContent = t((err as Error).message) || t("Verification failed.");
       msg.style.color = "var(--danger)";
     }
   });
 
   document.getElementById("supporter-clear-btn")?.addEventListener("click", async () => {
     const pubkey = whoAmI();
-    if (pubkey && (await confirmDialog("Remove this supporter receipt from this device?", { okLabel: "Remove", danger: true }))) {
+    if (pubkey && (await confirmDialog(t("Remove this supporter receipt from this device?"), { okLabel: t("Remove"), danger: true }))) {
       clearStoredReceipt(pubkey, freenet.supporterReceiptsFor(pubkey));
       if (freenet.supporterTokens().find((t) => t.author === pubkey)?.token) void freenet.setSupporterPublic(null);
       renderSupporterStatus();
