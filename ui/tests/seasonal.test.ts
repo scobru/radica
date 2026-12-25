@@ -16,15 +16,24 @@ function assertDay(y: number, m: number, d: number, season: ReturnType<typeof se
   assert.equal(seasonOn(new Date(y, m - 1, d, 23, 59, 59)), season, `${y}-${m}-${d} 23:59`);
 }
 
-test("seasonal: Christmas runs from 20 December to 6 January included", () => {
+test("seasonal: Christmas runs from 20 December to 6 January included, except the two New Year days", () => {
   assertDay(2026, 12, 1, null);
   assertDay(2026, 12, 19, null);
   assertDay(2026, 12, 20, "christmas");
   assertDay(2026, 12, 25, "christmas");
-  assertDay(2026, 12, 31, "christmas");
-  assertDay(2027, 1, 1, "christmas");
+  assertDay(2026, 12, 30, "christmas");
+  assertDay(2026, 12, 31, "newyear");
+  assertDay(2027, 1, 1, "newyear");
+  assertDay(2027, 1, 2, "christmas");
   assertDay(2027, 1, 6, "christmas");
   assertDay(2027, 1, 7, null);
+});
+
+test("seasonal: Halloween runs from 25 to 31 October included", () => {
+  assertDay(2026, 10, 24, null);
+  assertDay(2026, 10, 25, "halloween"); // clock-change day in Europe
+  assertDay(2026, 10, 31, "halloween");
+  assertDay(2026, 11, 1, null);
 });
 
 test("seasonal: Easter runs from Good Friday to Easter Monday, also across a month end or a clock change", () => {

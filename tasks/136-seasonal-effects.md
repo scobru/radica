@@ -20,8 +20,14 @@ etc."), e.g. small snowflakes falling at Christmas, that can be turned off in Se
 - **Settings**: a checkbox, on by default, saved on this device, applied at once without a reload.
 - No user-generated content involved: the 3 moderation layers do not apply.
 
+### Extension: New Year and Halloween (maintainer request, 2026-12-25: "holidays valid all over the world, for now")
+- **New Year**, 31 December and 1 January: falling confetti in a few colours. It wins over Christmas on those two days; snow
+  comes back on 2 January until the 6th.
+- **Halloween**, 25 to 31 October: a few small bats fluttering down, readable as bats at their size, in both themes.
+- Same engine, limits, setting and Messenger rule as above. All user-facing texts name the four holidays and their dates.
+
 ## Out of scope
-Other holidays, choosing an effect by hand, sounds, themed logos or colours, syncing the choice between devices.
+Holidays of a single country or region, choosing an effect by hand, sounds, themed logos or colours, syncing the choice between devices.
 
 ## Reality check (2026-12-25)
 - Nothing of this has shipped (no seasonal code, no entry in `updates.ts`); no removed feature is involved.
@@ -78,8 +84,30 @@ shortcuts".
 
 **`CONTEXT.md`**: new term **Seasonal effect** (added with this plan).
 
+### Extension
+Checked 2026-12-25: neither holiday exists in the code yet. Only `ui/src/seasonal.ts` changes logic; exports other than `Season`,
+CSS, `main.ts` and `storageKeys.ts` stay as they are. Still no contract, wire-format or moderation impact.
+- `Season` gains `"newyear"` and `"halloween"`. Two rows in `HOLIDAYS`, `newyear` **before** `christmas`: `seasonOn` takes the
+  first match (one-line comment on the order). `isChristmas` does not change.
+- `light` and `dark` become colour lists (one item for snow and petals). `fillStyle` is set per particle, `colours[i % length]`,
+  so a piece keeps its colour.
+- **Confetti**: a rectangle `4r` wide and `2r` high, centred, turned by `angle`, in 4 or 5 colours: stronger ones
+  in light, brighter ones in dark. Inside the shape: `save`, `translate`, `rotate`, `rect`, `restore`; the path keeps the turn
+  and the next `clearRect` is not affected.
+- **Bats**: one closed path (two pointed wings with a scalloped lower edge, small body with ears), half wingspan about
+  `6 + 2r` px (18 to 26 px across); snow size would read as a dot. `angle` grows without limit, so use it only through `sin`:
+  tilt `0.25 * sin(angle)`, never upside down, and wing tips moving with `sin(angle * 12)` (a beat of about 0.8 s). Dark
+  purple in light, light purple or orange in dark. Keep it within 10 px above and below its centre, the margin where
+  particles leave and re-enter.
+- 40 shapes of that size are not "a few": an optional `density` on the row (default 1, Halloween 0.4) scales the particle
+  count, giving 16 bats, 7 on phones.
+
 ## Tasks
 - [x] [core] core-1: `ui/src/seasonal.ts` as above, and the `radica_seasonal` rule in `ui/src/storageKeys.ts`
 - [x] [ui] ui-1: the two CSS rules, the Settings checkbox, `syncSeasonal()` wiring in `main.ts`, the guide sentence, the `updates.ts` entry (can start now against the fixed exports; builds after: core-1)
 - [x] [test] test-1 (after: core-1): `ui/tests/seasonal.test.ts`: Easter 2024-03-31, 2025-04-20, 2026-04-05, 2027-03-28, 2038-04-25; Christmas edges 19/20 December and 6/7 January; Easter edges Thursday/Good Friday and Monday/Tuesday, at 00:00 and 23:59; setting on by default, off and on again; key durable and per-device; `refreshSeasonal()` harmless without a DOM
 - [x] [test] test-2 (after: ui-1): `npm test`, `npm run build`; in a headless browser with the clock set: canvas on 25 December and at Easter in both themes, none on 1 December, with reduced motion (also switched live), with the box off, or in Messenger; clicks pass through; below an open modal and desktop Reels; then `CHANGELOG.md`, `README.md` (section 14), close the spec
+- [x] [core] core-2: `ui/src/seasonal.ts` as in Plan, Extension: the two holidays, colour lists, confetti and bat shapes, `density`
+- [x] [ui] ui-2: texts only, naming the four holidays and their dates: the Settings paragraph (today without dates) and the guide sentence in `ui/index.html`; reword the existing 2026-12-25 seasonal entry in `ui/src/updates.ts`, no second entry (independent of core-2)
+- [x] [test] test-3 (after: core-2): `ui/tests/seasonal.test.ts`: 31 December and 1 January now expect `newyear` (the present Christmas test expects `christmas`); 30 December and 2 January stay `christmas`; Halloween edges 24/25 and 31 October / 1 November; each at 00:00 and 23:59
+- [x] [test] test-4 (after: core-2, ui-2, test-3): `npm test`, `npm run build`; in a headless browser with the clock set to 31 December and 28 October, screenshots in both themes at desktop and phone width: confetti in several colours, bats readable, upright and few; snow and petals look as before; no canvas with the box off or in Messenger; then update the existing seasonal lines in `CHANGELOG.md` and `README.md` (section 14), close the spec and its `ISSUES.md` row
