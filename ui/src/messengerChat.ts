@@ -1,7 +1,7 @@
 import { OTHER_DEVICE, UNREADABLE } from "./secretChatTransport.ts";
 import { withBusy } from "./busy.ts";
 import { confirmDialog, promptDialog } from "./dialogs.ts";
-import { translateDom } from "./i18n.ts";
+import { msg, t, tn, translateDom } from "./i18n.ts";
 import {
   computeSafetyBlocks,
   shouldHydratePreview,
@@ -13,11 +13,12 @@ import {
   shouldDeferBackgroundRender,
   unreadSeparatorAt,
   enterSends,
+  formatJoinNotice,
   type MessageSwipePhase,
   type PreviewItem,
 } from "./messengerLogic.ts";
 export { computeSafetyBlocks, shouldHydratePreview, shouldUpdateCachedPreview, type PreviewItem };
-import { PALETTE_KEY, isRoomGardenerActive, isRoomBridged, BRIDGE_NOTICE, senderColor, makeMonogram, formatDateSeparator, formatClock, reconcileRows } from "./messengerFormat.ts";
+import { PALETTE_KEY, isRoomGardenerActive, isRoomBridged, BRIDGE_NOTICE, senderColor, makeMonogram, formatDateSeparator, formatClock, reconcileRows, shownMarker } from "./messengerFormat.ts";
 export { reconcileRows };
 import { messengerShellHtml } from "./messengerShell.ts";
 import { createDrawer } from "./messengerDrawer.ts";
@@ -91,8 +92,8 @@ export interface MessengerActiveState {
   online: boolean;
 }
 
-/** The conversation with myself: notes sealed to my own devices. */
-const NOTES_NAME = "Notes";
+/** The conversation with myself: notes sealed to my own devices. English: shown with `t(NOTES_NAME)`. */
+const NOTES_NAME = msg("Notes");
 
 export interface MessengerDeps {
   rootEl: HTMLElement;
@@ -233,7 +234,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       };
     }
     if (st.privateRoom) {
-      const name = roomNameCache.get(st.privateRoom.id) || "E2EE Group";
+      const name = roomNameCache.get(st.privateRoom.id) || t("E2EE Group");
       return {
         id: `priv:${st.privateRoom.id}`,
         material: st.privateRoom.river?.owner || `${st.privateRoom.creator}:${st.privateRoom.id}`,
@@ -278,11 +279,11 @@ export function createMessengerChat(deps: MessengerDeps) {
     const level = me && peer ? drLevel(safeStorage, me, peer) : null;
     const [label, tip] =
       level === "pq"
-        ? ["Post-quantum", "Double Ratchet with ML-KEM-768 + X25519: safe unless both are broken"]
+        ? [t("Post-quantum"), t("Double Ratchet with ML-KEM-768 + X25519: safe unless both are broken")]
         : level === "dr"
-          ? ["Double Ratchet", "Forward secrecy with X25519; post-quantum starts with the first reply"]
-          : ["PFS Ephemeral", "No message yet: the next one starts a Double Ratchet session"];
-    headerSubtitleEl.textContent = `${label} · Disappearing: ${ttlLabel}`;
+          ? ["Double Ratchet", t("Forward secrecy with X25519; post-quantum starts with the first reply")]
+          : [t("PFS Ephemeral"), t("No message yet: the next one starts a Double Ratchet session")];
+    headerSubtitleEl.textContent = `${label} · ${t("Disappearing: {ttl}", { ttl: ttlLabel })}`;
     headerSubtitleEl.title = tip;
   };
   const peerHandleOrPersona = (pk: string) => {
@@ -366,7 +367,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     editItems = items;
     editingMediaTokens = items.map((it) => it.raw).join("\n");
     editMediaEl.innerHTML = items
-      .map((it, i) => `<div class="rm-edit-media-item">${chatMediaCardsHtml([it])}<button type="button" class="rm-edit-media-remove" data-edit-remove="${i}" title="Remove from the message" aria-label="Remove this attachment from the message">${renderIcon("x", { size: 12, className: "icon-xs" })}</button></div>`)
+      .map((it, i) => `<div class="rm-edit-media-item">${chatMediaCardsHtml([it])}<button type="button" class="rm-edit-media-remove" data-edit-remove="${i}" title="${t("Remove from the message")}" aria-label="${t("Remove this attachment from the message")}">${renderIcon("x", { size: 12, className: "icon-xs" })}</button></div>`)
       .join("");
     editMediaEl.hidden = !items.length;
     if (items.length) fillChatMedia(editMediaEl, (h) => freenet.getMedia(h));
@@ -447,7 +448,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       const token = await sendChatAttachment(prep, (b) => freenet.putMedia(b));
       await deps.onSendMessage(token, composerInputEl);
     } catch (err: any) {
-      deps.showToast(`Could not send media: ${err.message || err}`, "error");
+      deps.showToast(t("Could not send media: {error}", { error: err.message || err }), "error");
     } finally {
       uploadingMedia = false;
       if (prep.previewUrl) {
@@ -507,7 +508,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     vnoteRecorderEl.hidden = true;
     vnotePreviewEl.srcObject = null;
     vnoteRecTimerEl.textContent = `0:00 / ${formatMediaDuration(MAX_VNOTE_SEC)}`;
-    vnoteRecStatusEl.textContent = "Recording circular video…";
+    vnoteRecStatusEl.textContent = t("Recording circular video…");
     vnoteRecRingEl.value = 0;
     vnoteRecRingEl.setAttribute("value", "0");
     vnoteRecRingEl.style.setProperty("--value", "0");
@@ -544,10 +545,10 @@ export function createMessengerChat(deps: MessengerDeps) {
     }
     mediaStageLabelEl.textContent = next.label;
     if (next.kind === "img") {
-      mediaStagePreviewEl.innerHTML = `<img src="${safeUrl(next.previewUrl)}" alt="Staged photo" />`;
+      mediaStagePreviewEl.innerHTML = `<img src="${safeUrl(next.previewUrl)}" alt="${t("Staged photo")}" />`;
     } else if (next.kind === "vnote") {
       mediaStagePreviewEl.innerHTML = next.previewUrl
-        ? `<img src="${safeUrl(next.previewUrl)}" alt="Staged video message" style="border-radius:50%;object-fit:cover;" />`
+        ? `<img src="${safeUrl(next.previewUrl)}" alt="${t("Staged video message")}" style="border-radius:50%;object-fit:cover;" />`
         : `<span style="display: grid; place-items: center; width: 100%; height: 100%;">${renderIcon("video", { size: 22 })}</span>`;
     } else if (next.kind === "audio" || next.kind === "voice") {
       mediaStagePreviewEl.innerHTML = `<span style="display: grid; place-items: center; width: 100%; height: 100%;">${renderIcon("music", { size: 24 })}</span>`;
@@ -593,7 +594,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     if (!translateChipEl || !translateChipTextEl) return;
     const to = draftTranslatedTo(composerInputEl);
     if (to) {
-      translateChipTextEl.textContent = `Translated to ${LANGS[to] ?? to} ·`;
+      translateChipTextEl.textContent = t("Translated to {lang} ·", { lang: LANGS[to] ?? to });
       translateChipEl.hidden = false;
     } else {
       translateChipEl.hidden = true;
@@ -630,7 +631,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const shared: string[] = [];
     for (const r of deps.getAllPrivateRooms()) {
       if (r.members.includes(peerPk)) {
-        shared.push(roomNameCache.get(r.id) || `Room (${r.id.slice(9, 15)})`);
+        shared.push(roomNameCache.get(r.id) || t("Room ({id})", { id: r.id.slice(9, 15) }));
       }
     }
     for (const c of deps.getAllCommunities()) {
@@ -667,9 +668,9 @@ export function createMessengerChat(deps: MessengerDeps) {
         headerTrustBadgeEl.className = "rm-trust-pill";
         headerTrustBadgeEl.style.background = "var(--rm-danger-soft)";
         headerTrustBadgeEl.style.color = "var(--rm-danger)";
-        headerTrustBadgeEl.innerHTML = `${renderIcon("ban", { size: 11 })} <span>Blocked</span>`;
-        headerSubtitleEl.textContent = "Blocked contact · Feed & direct messages disabled";
-        composerInputEl.placeholder = "Contact is blocked";
+        headerTrustBadgeEl.innerHTML = `${renderIcon("ban", { size: 11 })} <span>${t("Blocked")}</span>`;
+        headerSubtitleEl.textContent = t("Blocked contact · Feed & direct messages disabled");
+        composerInputEl.placeholder = t("Contact is blocked");
         composerInputEl.disabled = true;
         sendBtnEl.disabled = true;
         attachBtnEl.disabled = true;
@@ -684,9 +685,9 @@ export function createMessengerChat(deps: MessengerDeps) {
           headerTitleEl.textContent = name;
           headerTrustBadgeEl.style.display = "inline-flex";
           headerTrustBadgeEl.className = "rm-trust-pill secret";
-          headerTrustBadgeEl.innerHTML = `${renderIcon("lock", { size: 11 })} <span>Secret Chat · Device Only</span>`;
+          headerTrustBadgeEl.innerHTML = `${renderIcon("lock", { size: 11 })} <span>${t("Secret Chat · Device Only")}</span>`;
           setSecretSubtitle(st.peer, ttlLabel);
-          composerInputEl.placeholder = "Secret message…";
+          composerInputEl.placeholder = t("Secret message…");
           if (ttlBtn) {
             ttlBtn.style.display = "inline-flex";
             ttlBtn.innerHTML = `${renderIcon("clock", { size: 12 })} <span>${escapeHtml(ttlLabel)}</span>`;
@@ -695,10 +696,10 @@ export function createMessengerChat(deps: MessengerDeps) {
           headerTitleEl.textContent = name;
           headerTrustBadgeEl.style.display = "inline-flex";
           headerTrustBadgeEl.className = "rm-trust-pill";
-          headerTrustBadgeEl.innerHTML = isVerified ? `${renderIcon("shield", { size: 11 })} <span>E2EE · Verified</span>` : `${renderIcon("lock", { size: 11 })} <span>E2EE Private</span>`;
-          headerSubtitleEl.textContent = `${st.online ? "Node online" : "Local"} · ${peerHandleOrPersona(pk)} · X25519 + AES-256-GCM`;
-          headerSubtitleEl.title = "End-to-end encrypted with X25519 + AES-256-GCM on both identity keys: no forward secrecy (a stolen key opens past messages). Use a Secret Chat for the Double Ratchet.";
-          composerInputEl.placeholder = "Message…";
+          headerTrustBadgeEl.innerHTML = isVerified ? `${renderIcon("shield", { size: 11 })} <span>${t("E2EE · Verified")}</span>` : `${renderIcon("lock", { size: 11 })} <span>${t("E2EE Private")}</span>`;
+          headerSubtitleEl.textContent = `${st.online ? t("Node online") : t("Local")} · ${peerHandleOrPersona(pk)} · X25519 + AES-256-GCM`;
+          headerSubtitleEl.title = t("End-to-end encrypted with X25519 + AES-256-GCM on both identity keys: no forward secrecy (a stolen key opens past messages). Use a Secret Chat for the Double Ratchet.");
+          composerInputEl.placeholder = t("Message…");
           if (ttlBtn) ttlBtn.style.display = "none";
         }
         composerInputEl.disabled = false;
@@ -710,19 +711,19 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (pk === me && !st.isSecret) {
         // my Notes: no one else, nothing to verify
         headerAvatarSlotEl.innerHTML = `<div class="rm-header-monogram rm-room-monogram priv">${renderIcon("bookmark", { size: 20 })}</div>`;
-        headerTitleEl.textContent = NOTES_NAME;
+        headerTitleEl.textContent = t(NOTES_NAME);
         headerTrustBadgeEl.style.display = "inline-flex";
         headerTrustBadgeEl.className = "rm-trust-pill";
-        headerTrustBadgeEl.innerHTML = `${renderIcon("lock", { size: 11 })} <span>Only you</span>`;
-        headerSubtitleEl.textContent = "Encrypted to your own devices · synced between them";
-        headerSubtitleEl.title = "Sealed with your own key (and your other devices' keys): no one else can read them.";
-        composerInputEl.placeholder = "Write a note…";
+        headerTrustBadgeEl.innerHTML = `${renderIcon("lock", { size: 11 })} <span>${t("Only you")}</span>`;
+        headerSubtitleEl.textContent = t("Encrypted to your own devices · synced between them");
+        headerSubtitleEl.title = t("Sealed with your own key (and your other devices' keys): no one else can read them.");
+        composerInputEl.placeholder = t("Write a note…");
         safetyTopBtn.style.display = "none";
       }
     } else if (st.privateRoom) {
       if (ttlBtn) ttlBtn.style.display = "none";
       const r = st.privateRoom;
-      const name = roomNameCache.get(r.id) || `Room (${r.id.slice(9, 15)})`;
+      const name = roomNameCache.get(r.id) || t("Room ({id})", { id: r.id.slice(9, 15) });
       const memberCount = r.members.length;
       const isVerified = verified.has(`priv:${r.id}`);
       const isChannel = !!r.is_channel;
@@ -737,36 +738,36 @@ export function createMessengerChat(deps: MessengerDeps) {
       headerTrustBadgeEl.style.display = "inline-flex";
       headerTrustBadgeEl.className = `rm-trust-pill ${isChannel ? "channel" : isRoomBridged(r) ? "public" : ""}`;
       headerTrustBadgeEl.innerHTML = isChannel
-        ? (isOwnerOrMod ? `${renderIcon("megaphone", { size: 11 })} <span>Broadcast Channel · Admin</span>` : `${renderIcon("megaphone", { size: 11 })} <span>Broadcast Channel · Read-only</span>`)
+        ? (isOwnerOrMod ? `${renderIcon("megaphone", { size: 11 })} <span>${t("Broadcast Channel · Admin")}</span>` : `${renderIcon("megaphone", { size: 11 })} <span>${t("Broadcast Channel · Read-only")}</span>`)
         : isRoomBridged(r)
-          ? `🌉 <span>Bridged</span>`
-          : (isVerified ? `${renderIcon("shield", { size: 11 })} <span>E2EE Group · Verified</span>` : `${renderIcon("lock", { size: 11 })} <span>E2EE Group</span>`);
+          ? `🌉 <span>${t("Bridged")}</span>`
+          : (isVerified ? `${renderIcon("shield", { size: 11 })} <span>${t("E2EE Group · Verified")}</span>` : `${renderIcon("lock", { size: 11 })} <span>${t("E2EE Group")}</span>`);
       headerTrustBadgeEl.style.background = "";
       headerTrustBadgeEl.style.color = "";
-      if (isRoomBridged(r)) headerTrustBadgeEl.title = `${BRIDGE_NOTICE} Older Radica apps may not show this badge.`;
+      if (isRoomBridged(r)) headerTrustBadgeEl.title = `${t(BRIDGE_NOTICE)} ${t("Older Radica apps may not show this badge.")}`;
 
       const allRooms = deps.getAllPrivateRooms();
       const linkedRoom = r.linked_room_id ? allRooms.find((lr) => lr.id === r.linked_room_id) : undefined;
-      const linkedName = linkedRoom ? (roomNameCache.get(linkedRoom.id) || (isChannel ? "Comments" : "Channel")) : undefined;
+      const linkedName = linkedRoom ? (roomNameCache.get(linkedRoom.id) || (isChannel ? t("Comments") : t("Channel"))) : undefined;
 
       const linkedBtnHtml = linkedRoom
-        ? ` · <button type="button" class="rm-header-link-pill" data-jump-room="${escapeHtml(linkedRoom.id)}" title="${isChannel ? "Open discussion room" : "Open broadcast channel"}">${isChannel ? renderIcon("messageCircle", { size: 11 }) + " Comments" : renderIcon("megaphone", { size: 11 }) + " Channel"}: ${escapeHtml(linkedName || "")}</button>`
+        ? ` · <button type="button" class="rm-header-link-pill" data-jump-room="${escapeHtml(linkedRoom.id)}" title="${isChannel ? t("Open discussion room") : t("Open broadcast channel")}">${isChannel ? renderIcon("messageCircle", { size: 11 }) + " " + t("Comments") : renderIcon("megaphone", { size: 11 }) + " " + t("Channel")}: ${escapeHtml(linkedName || "")}</button>`
         : "";
 
       const gardenerTagHtml = isRoomGardenerActive(r)
-        ? ` · <span title="Moderated by 🌱 The Gardener (owner's AI helper)">🌱 AI Mod</span>`
+        ? ` · <span title="${t("Moderated by 🌱 The Gardener (owner's AI helper)")}">${t("🌱 AI Mod")}</span>`
         : "";
       const bridgeTagHtml = isRoomBridged(r)
-        ? ` · <span title="${escapeHtml(BRIDGE_NOTICE)} Older Radica apps may not show this badge.">🌉 Bridged</span>`
+        ? ` · <span title="${escapeHtml(t(BRIDGE_NOTICE))} ${t("Older Radica apps may not show this badge.")}">🌉 ${t("Bridged")}</span>`
         : "";
 
       headerSubtitleEl.innerHTML = isChannel
-        ? `${memberCount} subscribers · Broadcast Channel${linkedBtnHtml}`
-        : `${memberCount} members${bridgeTagHtml} · ${r.river ? "River archive · read-only" : "AES-256-GCM + X25519"}${gardenerTagHtml}${linkedBtnHtml}`;
+        ? `${tn(memberCount, "{n} subscribers", "{n} subscribers")} · ${t("Broadcast Channel")}${linkedBtnHtml}`
+        : `${tn(memberCount, "{n} members", "{n} members")}${bridgeTagHtml} · ${r.river ? t("River archive · read-only") : "AES-256-GCM + X25519"}${gardenerTagHtml}${linkedBtnHtml}`;
 
       if (r.river || (isChannel && !isOwnerOrMod)) {
         composerOuterEl.style.display = "none";
-        composerInputEl.placeholder = r.river ? "This River room is a read-only archive…" : "This broadcast channel is read-only for subscribers…";
+        composerInputEl.placeholder = r.river ? t("This River room is a read-only archive…") : t("This broadcast channel is read-only for subscribers…");
         composerInputEl.disabled = true;
         sendBtnEl.disabled = true;
         attachBtnEl.disabled = true;
@@ -774,7 +775,7 @@ export function createMessengerChat(deps: MessengerDeps) {
         replyBannerEl.classList.remove("open");
       } else {
         composerOuterEl.style.display = "";
-        composerInputEl.placeholder = isChannel ? "Broadcast…" : "Message…";
+        composerInputEl.placeholder = isChannel ? t("Broadcast…") : t("Message…");
         composerInputEl.disabled = false;
         sendBtnEl.disabled = false;
         attachBtnEl.disabled = false;
@@ -785,10 +786,10 @@ export function createMessengerChat(deps: MessengerDeps) {
     } else {
       composerOuterEl.style.display = "";
       headerAvatarSlotEl.innerHTML = "";
-      headerTitleEl.textContent = "Messages on Freenet";
+      headerTitleEl.textContent = t("Messages on Freenet");
       headerTrustBadgeEl.style.display = "none";
-      headerSubtitleEl.textContent = "Select a contact, E2EE group, or channel";
-      composerInputEl.placeholder = "Select a conversation first…";
+      headerSubtitleEl.textContent = t("Select a contact, E2EE group, or channel");
+      composerInputEl.placeholder = t("Select a conversation first…");
       composerInputEl.disabled = true;
       sendBtnEl.disabled = true;
       inviteTopBtn.style.display = "none";
@@ -806,10 +807,10 @@ export function createMessengerChat(deps: MessengerDeps) {
     pttBtnEl.disabled = !canSendMedia || !canRecordVoice();
     vnoteBtnEl.disabled = !canSendMedia || !canCaptureVideoNote();
     walkieBtnEl.disabled = !hasActiveConv;
-    pttBtnEl.title = "Hold for Push-to-Talk (or tap to record voice note)";
+    pttBtnEl.title = t("Hold for Push-to-Talk (or tap to record voice note)");
     vnoteBtnEl.title = canUseLiveMediaCapture()
-      ? "Record circular video message (up to 60s)"
-      : "Record camera video message (up to 60s)";
+      ? t("Record circular video message (up to 60s)")
+      : t("Record camera video message (up to 60s)");
     syncComposerButtons();
     syncTranslateChip();
     voiceCtrl.syncWalkieUi();
@@ -830,9 +831,9 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
     const rRelay = relayOf(reply, st.privateRoom);
-    const who = reply.sender === identity?.pubkey ? "yourself" : rRelay ? rRelay.name : deps.getAuthorDisplayName(reply.sender);
-    const excerpt = summarizeChatMediaText(rRelay ? rRelay.text : reply.text, (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 90);
-    replyBannerTextEl.innerHTML = `Replying to <b>${escapeHtml(who)}</b>: ${escapeHtml(excerpt)}`;
+    const who = reply.sender === identity?.pubkey ? t("yourself") : rRelay ? rRelay.name : deps.getAuthorDisplayName(reply.sender);
+    const excerpt = summarizeChatMediaText(shownMarker(rRelay ? rRelay.text : reply.text), (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 90);
+    replyBannerTextEl.innerHTML = t("Replying to <b>{name}</b>: {text}", { name: escapeHtml(who), text: escapeHtml(excerpt) });
     replyBannerEl.classList.add("open");
   }
 
@@ -887,11 +888,11 @@ export function createMessengerChat(deps: MessengerDeps) {
     if (!openId) {
       messagesTrackEl.innerHTML = `
         <div class="rm-first-contact-card">
-          <h3>Welcome to Messages</h3>
+          <h3>${t("Welcome to Messages")}</h3>
           <div class="rm-first-contact-mutual">
-            Choose a conversation from the left sidebar or start a new end-to-end encrypted direct message.
+            ${t("Choose a conversation from the left sidebar or start a new end-to-end encrypted direct message.")}
           </div>
-          <button type="button" class="rm-icebreaker-btn" id="rm-empty-start-btn">${renderIcon("edit", { size: 14, className: "icon-xs" })} New Conversation</button>
+          <button type="button" class="rm-icebreaker-btn" id="rm-empty-start-btn">${renderIcon("edit", { size: 14, className: "icon-xs" })} ${t("New Conversation")}</button>
         </div>
       `;
       messagesTrackEl.querySelector("#rm-empty-start-btn")?.addEventListener("click", () => openNewChatModal());
@@ -904,14 +905,14 @@ export function createMessengerChat(deps: MessengerDeps) {
       const target = to ? deps.getAllPrivateRooms().find((r) => r.id === to) : undefined;
       const btn = "margin-left:auto;padding:3px 8px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;font-weight:600;";
       const text = to
-        ? "This River room moved to a native Radica room. What is here stays as a read-only archive on this device."
+        ? t("This River room moved to a native Radica room. What is here stays as a read-only archive on this device.")
         : freenet.isRiverOwner(identity, room)
-          ? "River rooms are retired: this is a read-only archive. Migrate it to a native Radica room: its members get the new invite."
-          : "River rooms are retired: this is a read-only archive. Its owner can migrate it to a native Radica room.";
+          ? t("River rooms are retired: this is a read-only archive. Migrate it to a native Radica room: its members get the new invite.")
+          : t("River rooms are retired: this is a read-only archive. Its owner can migrate it to a native Radica room.");
       const action = target
-        ? `<button type="button" style="${btn}" data-open-migrated="${escapeHtml(target.id)}">Open new room</button>`
+        ? `<button type="button" style="${btn}" data-open-migrated="${escapeHtml(target.id)}">${t("Open new room")}</button>`
         : !to && freenet.isRiverOwner(identity, room)
-          ? `<button type="button" style="${btn}" data-migrate-river="${escapeHtml(room.id)}">Migrate</button>`
+          ? `<button type="button" style="${btn}" data-migrate-river="${escapeHtml(room.id)}">${t("Migrate")}</button>`
           : "";
       return `<div class="rm-e2ee-banner"><span style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("repeat", { size: 13, className: "icon-xs" })} <span>${text}</span></span>${action}</div>`;
     };
@@ -924,24 +925,24 @@ export function createMessengerChat(deps: MessengerDeps) {
     const unreadableCount = st.isSecret ? st.shownMessages.filter((m) => m.text === UNREADABLE).length : 0;
     const bannerHtml = isPeerBlocked
       ? `<div class="rm-e2ee-banner" style="background:var(--rm-danger-soft);border-color:var(--rm-danger);color:var(--rm-danger);">
-          <span style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("ban", { size: 13, className: "icon-xs" })} <span><b>${escapeHtml(deps.getAuthorDisplayName(st.peer!))}</b> is blocked. Feed posts, comments and direct messages are disabled.</span></span>
-          <button type="button" style="margin-left:auto;padding:3px 8px;border-radius:6px;border:1px solid var(--rm-danger);background:transparent;color:var(--rm-danger);cursor:pointer;font-weight:600;" data-block-peer="${escapeHtml(st.peer!)}">Unblock</button>
+          <span style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("ban", { size: 13, className: "icon-xs" })} <span>${t("<b>{name}</b> is blocked. Feed posts, comments and direct messages are disabled.", { name: escapeHtml(deps.getAuthorDisplayName(st.peer!)) })}</span></span>
+          <button type="button" style="margin-left:auto;padding:3px 8px;border-radius:6px;border:1px solid var(--rm-danger);background:transparent;color:var(--rm-danger);cursor:pointer;font-weight:600;" data-block-peer="${escapeHtml(st.peer!)}">${t("Unblock")}</button>
         </div>`
       : st.isSecret
       ? `<div class="rm-secret-banner">
           <div class="rm-secret-banner-icon">${renderIcon("lock", { size: 22 })}</div>
           <div class="rm-secret-banner-content">
-            <div class="rm-secret-banner-title">Secret Chat (Chat Segreta)</div>
+            <div class="rm-secret-banner-title">${t("Secret Chat (Chat Segreta)")}</div>
             <div class="rm-secret-banner-desc">
-              Protected by ephemeral ratchet keys (Forward Secrecy). Each device opens its own sealed copy; messages exist only on the devices that received them and can auto-destruct.
+              ${t("Protected by ephemeral ratchet keys (Forward Secrecy). Each device opens its own sealed copy; messages exist only on the devices that received them and can auto-destruct.")}
             </div>
             <div style="font-size: 0.74rem; color: #10b981; font-weight: 600; margin-top: 2px;">
-              <span style="display:inline-flex;align-items:center;gap:4px;">${renderIcon("clock", { size: 12 })} Disappearing timer:</span> <span id="rm-secret-banner-ttl">${ttlLabel}</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;">${renderIcon("clock", { size: 12 })} ${t("Disappearing timer:")}</span> <span id="rm-secret-banner-ttl">${ttlLabel}</span>
             </div>
-            ${elsewhereCount ? `<div class="rm-secret-banner-desc" style="margin-top: 4px; font-weight: 600;">${renderIcon("key", { size: 12, className: "icon-xs" })} ${elsewhereCount === 1 ? "1 message here was" : `${elsewhereCount} messages here were`} sealed for another of your devices (this chat was used there): ${elsewhereCount === 1 ? "it opens" : "they open"} only on that device. New messages reach this device too.</div>` : ""}
+            ${elsewhereCount ? `<div class="rm-secret-banner-desc" style="margin-top: 4px; font-weight: 600;">${renderIcon("key", { size: 12, className: "icon-xs" })} ${tn(elsewhereCount, "{n} message here was sealed for another of your devices (this chat was used there): it opens only on that device. New messages reach this device too.", "{n} messages here were sealed for another of your devices (this chat was used there): they open only on that device. New messages reach this device too.")}</div>` : ""}
             ${unreadableCount && st.peer ? `<div class="rm-secret-banner-desc" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(16, 185, 129, 0.22); display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
-              <span style="flex: 1 1 200px; min-width: 0;">${renderIcon("alertTriangle", { size: 12, className: "icon-xs" })} ${unreadableCount === 1 ? "1 message here could not be decrypted" : `${unreadableCount} messages here could not be decrypted`}. Past unreadable messages cannot be recovered; pressing Reset session (or sending a reply) starts a fresh post-quantum session for new messages.</span>
-              <button type="button" class="rm-link-btn" data-reset-secret-session="${escapeHtml(st.peer)}" aria-label="Reset Secret Chat session">Reset session</button>
+              <span style="flex: 1 1 200px; min-width: 0;">${renderIcon("alertTriangle", { size: 12, className: "icon-xs" })} ${tn(unreadableCount, "{n} message here could not be decrypted.", "{n} messages here could not be decrypted.")} ${t("Past unreadable messages cannot be recovered; pressing Reset session (or sending a reply) starts a fresh post-quantum session for new messages.")}</span>
+              <button type="button" class="rm-link-btn" data-reset-secret-session="${escapeHtml(st.peer)}" aria-label="${t("Reset Secret Chat session")}">${t("Reset session")}</button>
             </div>` : ""}
           </div>
         </div>`
@@ -950,14 +951,14 @@ export function createMessengerChat(deps: MessengerDeps) {
       : `<div class="rm-e2ee-banner">
             <span style="display:inline-flex;align-items:center;gap:5px;">${renderIcon("lock", { size: 13, className: "icon-xs" })} <span>${
               isRoomGardenerActive(st.privateRoom)
-                ? "End-to-end encrypted group · 🌱 Moderated by The Gardener (AI moderation helper scans messages for spam/abuse)."
-                : "Messages in this conversation are end-to-end encrypted on your Freenet node."
+                ? t("End-to-end encrypted group · 🌱 Moderated by The Gardener (AI moderation helper scans messages for spam/abuse).")
+                : t("Messages in this conversation are end-to-end encrypted on your Freenet node.")
             }${
               isRoomBridged(st.privateRoom)
-                ? " · 🌉 <b>Bridged</b>: the bridge reads messages in clear and copies them to a Matrix room or a Telegram group. Older Radica apps may not show this."
+                ? ` · ${t("🌉 <b>Bridged</b>: the bridge reads messages in clear and copies them to a Matrix room or a Telegram group. Older Radica apps may not show this.")}`
                 : ""
             }</span></span>
-            <button type="button" id="rm-inline-verify-btn">Verify safety number</button>
+            <button type="button" id="rm-inline-verify-btn">${t("Verify safety number")}</button>
           </div>`;
 
     const since = deps.conversation.unreadSince(openId);
@@ -976,17 +977,17 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (q) {
         cardHtml = `
           <div class="rm-first-contact-card">
-            <h3>No results</h3>
-            <div class="rm-first-contact-mutual">No messages contain "${escapeHtml(threadQuery)}".</div>
+            <h3>${t("No results")}</h3>
+            <div class="rm-first-contact-mutual">${t('No messages contain "{query}".', { query: escapeHtml(threadQuery) })}</div>
           </div>
         `;
       } else if (st.peer === me && !st.isSecret) {
         cardHtml = `
           <div class="rm-first-contact-card">
             <div class="rm-room-monogram priv" style="width:68px;height:68px;">${renderIcon("bookmark", { size: 28 })}</div>
-            <h3>${NOTES_NAME}</h3>
+            <h3>${t(NOTES_NAME)}</h3>
             <div class="rm-first-contact-mutual">
-              Keep links, photos, files and reminders here. They are encrypted to your own devices, appear on each of them, and no one else can read them. <b>Wipe all notes</b> (in this chat's info) removes them everywhere at once.
+              ${t("Keep links, photos, files and reminders here. They are encrypted to your own devices, appear on each of them, and no one else can read them. <b>Wipe all notes</b> (in this chat's info) removes them everywhere at once.")}
             </div>
           </div>
         `;
@@ -1003,10 +1004,10 @@ export function createMessengerChat(deps: MessengerDeps) {
               <h3>${escapeHtml(name)}</h3>
               <span class="rm-first-contact-key">${escapeHtml(peerHandleOrPersona(pk))}</span>
               <div class="rm-first-contact-mutual" style="color:var(--rm-danger);">
-                This contact is currently blocked. Feed posts, comments and direct messages are disabled.
+                ${t("This contact is currently blocked. Feed posts, comments and direct messages are disabled.")}
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px;">
-                <button type="button" class="rm-icebreaker-btn" style="margin-top:0;" data-block-peer="${escapeHtml(pk)}">Unblock ${escapeHtml(name)}</button>
+                <button type="button" class="rm-icebreaker-btn" style="margin-top:0;" data-block-peer="${escapeHtml(pk)}">${t("Unblock {name}", { name: escapeHtml(name) })}</button>
               </div>
             </div>
           `;
@@ -1018,18 +1019,18 @@ export function createMessengerChat(deps: MessengerDeps) {
               <span class="rm-first-contact-key">${escapeHtml(peerHandleOrPersona(pk))}</span>
               <div class="rm-first-contact-mutual">
                 ${shared.length
-                  ? `In common on Freenet: <b>${escapeHtml(shared.join(", "))}</b>`
-                  : `Direct E2EE session ready · Zero central servers`}
+                  ? t("In common on Freenet: <b>{list}</b>", { list: escapeHtml(shared.join(", ")) })
+                  : t("Direct E2EE session ready · Zero central servers")}
               </div>
               <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px;">
-                <button type="button" class="rm-link-btn" data-open-profile="${escapeHtml(pk)}">View Profile</button>
-                <button type="button" class="rm-icebreaker-btn" style="margin-top:0;" data-prefill-hello="${escapeHtml(name)}">${renderIcon("messageCircle", { size: 14, className: "icon-xs" })} Say hello to ${escapeHtml(name)}</button>
+                <button type="button" class="rm-link-btn" data-open-profile="${escapeHtml(pk)}">${t("View Profile")}</button>
+                <button type="button" class="rm-icebreaker-btn" style="margin-top:0;" data-prefill-hello="${escapeHtml(name)}">${renderIcon("messageCircle", { size: 14, className: "icon-xs" })} ${t("Say hello to {name}", { name: escapeHtml(name) })}</button>
               </div>
             </div>
           `;
         }
       } else if (st.privateRoom) {
-        const name = roomNameCache.get(st.privateRoom.id) || "Private Room";
+        const name = roomNameCache.get(st.privateRoom.id) || t("Private Room");
         const roomAvatarHtml = st.privateRoom.avatar_url
           ? `<img src="${safeUrl(st.privateRoom.avatar_url)}" alt="${escapeHtml(name)}" style="width:68px;height:68px;border-radius:50%;object-fit:cover;border:1px solid var(--rm-border-subtle);display:block;margin:0 auto 10px;" />`
           : `<div class="rm-room-monogram priv" style="width:68px;height:68px;font-size:1.4rem;">${escapeHtml(makeMonogram(name))}</div>`;
@@ -1038,9 +1039,9 @@ export function createMessengerChat(deps: MessengerDeps) {
             ${roomAvatarHtml}
             <h3>${escapeHtml(name)}</h3>
             <div class="rm-first-contact-mutual">
-              End-to-end encrypted group room. Only authorized members hold the key to read messages.
+              ${t("End-to-end encrypted group room. Only authorized members hold the key to read messages.")}
             </div>
-            <button type="button" class="rm-icebreaker-btn" id="rm-empty-invite-btn">${renderIcon("userPlus", { size: 14, className: "icon-xs" })} Invite Members</button>
+            <button type="button" class="rm-icebreaker-btn" id="rm-empty-invite-btn">${renderIcon("userPlus", { size: 14, className: "icon-xs" })} ${t("Invite Members")}</button>
           </div>
         `;
       }
@@ -1069,8 +1070,8 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (pMsg) {
         pinnedBarEl.style.display = "flex";
         const pRelay = relayOf(pMsg, st.privateRoom);
-        const authorName = pMsg.sender === me ? "You" : pRelay ? pRelay.name : bridgeDisplayName(st.privateRoom, pMsg.sender, deps.getAuthorDisplayName(pMsg.sender));
-        const excerpt = summarizeChatMediaText(pRelay ? pRelay.text : pMsg.text, (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 100);
+        const authorName = pMsg.sender === me ? t("You") : pRelay ? pRelay.name : bridgeDisplayName(st.privateRoom, pMsg.sender, deps.getAuthorDisplayName(pMsg.sender));
+        const excerpt = summarizeChatMediaText(shownMarker(pRelay ? pRelay.text : pMsg.text), (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 100);
         pinnedTextEl.innerHTML = `<b>${escapeHtml(authorName)}:</b> ${escapeHtml(excerpt)}`;
         pinnedContentEl.setAttribute("data-jump-pinned-id", pinnedMsgId);
         // Only the creator or a moderator may unpin a group pin.
@@ -1090,7 +1091,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     if (startIndex > 0) {
       rowItems.push({
         key: `load-older:${startIndex}`,
-        html: `<div class="rm-load-older-wrap" style="text-align:center;padding:10px 0;"><button type="button" class="rm-link-btn" id="rm-btn-load-older" style="font-size:0.78rem;margin:0 auto;">Load earlier messages (${startIndex} older)</button></div>`,
+        html: `<div class="rm-load-older-wrap" style="text-align:center;padding:10px 0;"><button type="button" class="rm-link-btn" id="rm-btn-load-older" style="font-size:0.78rem;margin:0 auto;">${t("Load earlier messages ({n} older)", { n: startIndex })}</button></div>`,
       });
     }
 
@@ -1108,24 +1109,14 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (unreadSep && i === startIndex + unreadSep.index) {
         rowItems.push({
           key: `unread-sep:${openId}`,
-          html: `<div class="rm-unread-sep" role="separator">${unreadSep.count} unread message${unreadSep.count === 1 ? "" : "s"}</div>`,
+          html: `<div class="rm-unread-sep" role="separator">${tn(unreadSep.count, "{n} unread message", "{n} unread messages")}</div>`,
         });
       }
 
       // System join event (River style)
       if (m.system_event === "join") {
         const members = m.join_members && m.join_members.length > 0 ? m.join_members : [m.sender];
-        const names = members.map((pk) => (pk === me ? "You" : bridgeDisplayName(st.privateRoom, pk, deps.getAuthorDisplayName(pk))));
-        let joinText = "";
-        if (names.length === 1) {
-          joinText = `${escapeHtml(names[0])} joined`;
-        } else if (names.length === 2) {
-          joinText = `${escapeHtml(names[0])} and ${escapeHtml(names[1])} joined`;
-        } else if (names.length <= 4) {
-          joinText = `${escapeHtml(names.slice(0, -1).join(", "))} and ${escapeHtml(names[names.length - 1])} joined`;
-        } else {
-          joinText = `${names.length} people joined`;
-        }
+        const joinText = formatJoinNotice(members, me, (pk) => escapeHtml(bridgeDisplayName(st.privateRoom, pk, deps.getAuthorDisplayName(pk))));
         rowItems.push({
           key: `join:${m.id}`,
           html: `<div class="rm-system-event-row" data-msg-id="${escapeHtml(m.id)}">
@@ -1155,25 +1146,25 @@ export function createMessengerChat(deps: MessengerDeps) {
         next.timestamp - m.timestamp < 5 * 60 * 1000;
 
       const senderName = isMine
-        ? "You"
+        ? t("You")
         : m.sender === "system"
           ? "Radica Genesis"
           : relay
             ? relay.name
             : bridgeDisplayName(st.privateRoom, m.sender, deps.getAuthorDisplayName(m.sender));
-      const shownText = relay ? relay.text : m.text;
+      const shownText = shownMarker(relay ? relay.text : m.text);
 
       // Sender label inside first bubble of a run in group/community rooms
       let roleBadge = "";
       if (isGroup && !isMine) {
-        if (m.sender === roomCreator) roleBadge = `<span class="rm-role-tag">${renderIcon("crown", { size: 10, className: "icon-xs" })} Founder</span>`;
-        else if (roomMods.includes(m.sender)) roleBadge = `<span class="rm-role-tag">${renderIcon("shield", { size: 10, className: "icon-xs" })} Mod</span>`;
+        if (m.sender === roomCreator) roleBadge = `<span class="rm-role-tag">${renderIcon("crown", { size: 10, className: "icon-xs" })} ${t("Founder")}</span>`;
+        else if (roomMods.includes(m.sender)) roleBadge = `<span class="rm-role-tag">${renderIcon("shield", { size: 10, className: "icon-xs" })} ${t("Mod")}</span>`;
       }
       const canOpenSender = !isMine && m.sender !== "system" && !fromBridge;
       const senderHtml =
         isGroup && !isMine && !groupedPrev
           ? `<div class="rm-sender-label" ${canOpenSender ? `data-open-profile="${escapeHtml(m.sender)}"` : ""} style="color: ${senderColor(m.sender)};">
-              <span>${escapeHtml(senderName)}</span>${relay ? `<span class="rm-role-tag rm-bridge-tag" title="Relayed from ${relay.net === "telegram" ? "a Telegram group" : "a Matrix room"} by this group's bridge">via ${relay.net === "telegram" ? "Telegram" : "Matrix"} 🌉</span>` : roleBadge}
+              <span>${escapeHtml(senderName)}</span>${relay ? `<span class="rm-role-tag rm-bridge-tag" title="${relay.net === "telegram" ? t("Relayed from a Telegram group by this group's bridge") : t("Relayed from a Matrix room by this group's bridge")}">${t("via {network}", { network: relay.net === "telegram" ? "Telegram" : "Matrix" })} 🌉</span>` : roleBadge}
             </div>`
           : "";
 
@@ -1184,14 +1175,14 @@ export function createMessengerChat(deps: MessengerDeps) {
         const origRelay = orig ? relayOf(orig, st.privateRoom) : null;
         const origAuthor = orig
           ? orig.sender === me
-            ? "You"
+            ? t("You")
             : origRelay
               ? origRelay.name
               : deps.getAuthorDisplayName(orig.sender)
-          : "Message";
+          : t("Message");
         const origText = orig
-          ? summarizeChatMediaText(origRelay ? origRelay.text : orig.text, (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 100)
-          : "no longer available";
+          ? summarizeChatMediaText(shownMarker(origRelay ? origRelay.text : orig.text), (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 100)
+          : t("no longer available");
         quoteHtml = `
           <div class="rm-quote-box" data-jump-msg="${escapeHtml(m.reply_to)}">
             <span class="rm-quote-author">${escapeHtml(origAuthor)}</span>
@@ -1218,7 +1209,7 @@ export function createMessengerChat(deps: MessengerDeps) {
             ${reactionEntries
               .map(([emoji, who]) => {
                 const iReacted = who.includes(me);
-                const names = who.map((pk) => (pk === me ? "You" : deps.getAuthorDisplayName(pk))).join(", ");
+                const names = who.map((pk) => (pk === me ? t("You") : deps.getAuthorDisplayName(pk))).join(", ");
                 return `<button type="button" class="rm-react-pill ${iReacted ? "mine" : ""}" data-react-emoji="${escapeHtml(emoji)}" data-room-id="${escapeHtml(openId)}" data-msg-id="${escapeHtml(m.id)}" title="${escapeHtml(names)}">
                   <span>${emoji}</span><span>${who.length}</span>
                 </button>`;
@@ -1239,20 +1230,20 @@ export function createMessengerChat(deps: MessengerDeps) {
       const translated = chatTranslations.get(m.id);
       const hoverBarHtml = `
         <div class="rm-hover-bar">
-          ${tFrom ? `<button type="button" class="rm-hover-btn" data-translate-msg="${escapeHtml(m.id)}" data-from="${tFrom}" title="${translated ? "Hide translation" : `Translate from ${LANGS[tFrom]} on this device`}">${renderIcon("globe", { size: 13, className: "icon-xs" })}</button>` : ""}
-          ${archived ? "" : `<button type="button" class="rm-hover-btn rm-open-react-btn" data-open-react="${escapeHtml(m.id)}" data-room-id="${escapeHtml(openId)}" title="Add reaction">☺</button>`}
-          ${!isChannelReadOnly && !archived ? `<button type="button" class="rm-hover-btn" data-reply-msg="${escapeHtml(m.id)}" title="Reply">${renderIcon("reply", { size: 13, className: "icon-xs" })}</button>` : ""}
-          ${isMine && !archived ? `<button type="button" class="rm-hover-btn" data-edit-msg="${escapeHtml(m.id)}" title="Edit message">${renderIcon("edit", { size: 13, className: "icon-xs" })}</button>` : ""}
-          ${canPin ? `<button type="button" class="rm-hover-btn" data-pin-msg="${escapeHtml(m.id)}" data-pinned="${isPinned ? "1" : "0"}" title="${isPinned ? "Unpin message" : "Pin message"}">${renderIcon("pin", { size: 13, className: "icon-xs" })}</button>` : ""}
+          ${tFrom ? `<button type="button" class="rm-hover-btn" data-translate-msg="${escapeHtml(m.id)}" data-from="${tFrom}" title="${translated ? t("Hide translation") : t("Translate from {lang} on this device", { lang: LANGS[tFrom] })}">${renderIcon("globe", { size: 13, className: "icon-xs" })}</button>` : ""}
+          ${archived ? "" : `<button type="button" class="rm-hover-btn rm-open-react-btn" data-open-react="${escapeHtml(m.id)}" data-room-id="${escapeHtml(openId)}" title="${t("Add reaction")}">☺</button>`}
+          ${!isChannelReadOnly && !archived ? `<button type="button" class="rm-hover-btn" data-reply-msg="${escapeHtml(m.id)}" title="${t("Reply")}">${renderIcon("reply", { size: 13, className: "icon-xs" })}</button>` : ""}
+          ${isMine && !archived ? `<button type="button" class="rm-hover-btn" data-edit-msg="${escapeHtml(m.id)}" title="${t("Edit message")}">${renderIcon("edit", { size: 13, className: "icon-xs" })}</button>` : ""}
+          ${canPin ? `<button type="button" class="rm-hover-btn" data-pin-msg="${escapeHtml(m.id)}" data-pinned="${isPinned ? "1" : "0"}" title="${isPinned ? t("Unpin message") : t("Pin message")}">${renderIcon("pin", { size: 13, className: "icon-xs" })}</button>` : ""}
           ${
             fromBridge && !isMine
-              ? `<button type="button" class="rm-hover-btn" data-report-bridged="${escapeHtml(m.id)}" data-sender="${escapeHtml(m.sender)}" title="Report message" aria-label="Report message">${renderIcon("alertTriangle", { size: 13, className: "icon-xs" })}</button>
-                 <button type="button" class="rm-hover-btn" data-hide-bridge="${escapeHtml(m.sender)}" title="Hide bridge (hides every message it relays)" aria-label="Hide bridge">${renderIcon("userX", { size: 13, className: "icon-xs" })}</button>`
+              ? `<button type="button" class="rm-hover-btn" data-report-bridged="${escapeHtml(m.id)}" data-sender="${escapeHtml(m.sender)}" title="${t("Report message")}" aria-label="${t("Report message")}">${renderIcon("alertTriangle", { size: 13, className: "icon-xs" })}</button>
+                 <button type="button" class="rm-hover-btn" data-hide-bridge="${escapeHtml(m.sender)}" title="${t("Hide bridge (hides every message it relays)")}" aria-label="${t("Hide bridge")}">${renderIcon("userX", { size: 13, className: "icon-xs" })}</button>`
               : ""
           }
           ${
             canDelete
-              ? `<button type="button" class="rm-hover-btn rm-del-act" data-del-msg="${escapeHtml(m.id)}" data-room-id="${escapeHtml(openId)}" title="Delete message">${renderIcon("trash2", { size: 13, className: "icon-xs" })}</button>`
+              ? `<button type="button" class="rm-hover-btn rm-del-act" data-del-msg="${escapeHtml(m.id)}" data-room-id="${escapeHtml(openId)}" title="${t("Delete message")}">${renderIcon("trash2", { size: 13, className: "icon-xs" })}</button>`
               : ""
           }
         </div>
@@ -1274,17 +1265,17 @@ export function createMessengerChat(deps: MessengerDeps) {
       const msgChecksHtml = isMine ? checksHtml(deliveryOf(m, peerReadUpto, freenet.isOnNetwork(m.id)), "rm") : "";
 
       const editedTagHtml = m.edited_at
-        ? `<span class="rm-edited-tag" title="Edited ${formatClock(m.edited_at)}"> · edited</span>`
+        ? `<span class="rm-edited-tag" title="${t("Edited {time}", { time: formatClock(m.edited_at) })}"> · ${t("edited")}</span>`
         : "";
 
       const burnAt = burnAtOf(m);
       if (burnAt) hasRenderedBurnTags = true;
       const ttlTagHtml = burnAt
-        ? `<span class="rm-msg-ttl-tag" data-burn-at="${burnAt}" data-msg-id="${escapeHtml(m.id)}" title="Disappearing message">⏱️ <span class="rm-ttl-val"></span></span>`
+        ? `<span class="rm-msg-ttl-tag" data-burn-at="${burnAt}" data-msg-id="${escapeHtml(m.id)}" title="${t("Disappearing message")}">⏱️ <span class="rm-ttl-val"></span></span>`
         : "";
 
       const channelCommentsBtnHtml = (st.privateRoom?.is_channel && st.privateRoom.linked_room_id)
-        ? `<div class="rm-bubble-channel-footer"><button type="button" class="rm-channel-comments-btn" data-jump-room="${escapeHtml(st.privateRoom.linked_room_id)}" title="Discuss this post in linked room">${renderIcon("messageCircle", { size: 12, className: "icon-xs" })} Comments</button></div>`
+        ? `<div class="rm-bubble-channel-footer"><button type="button" class="rm-channel-comments-btn" data-jump-room="${escapeHtml(st.privateRoom.linked_room_id)}" title="${t("Discuss this post in linked room")}">${renderIcon("messageCircle", { size: 12, className: "icon-xs" })} ${t("Comments")}</button></div>`
         : "";
 
       rowItems.push({
@@ -1296,12 +1287,12 @@ export function createMessengerChat(deps: MessengerDeps) {
               ${senderHtml}
               ${quoteHtml}
               ${bodyHtml ? `<span class="rm-bubble-text">${bodyHtml}</span>` : ""}
-              ${translated !== undefined ? `<span class="rm-translation">${translated ? escapeHtml(translated) : "Translating on this device…"}</span>` : ""}
+              ${translated !== undefined ? `<span class="rm-translation">${translated ? escapeHtml(translated) : t("Translating on this device…")}</span>` : ""}
               ${cardsHtml}
               <span class="rm-meta-float">
                 <span>${escapeHtml(formatClock(m.timestamp))}</span>
                 ${editedTagHtml}
-                ${m.via_lan ? `<span class="rm-lan-tag" title="Arrived over the local network">${renderIcon("radio", { size: 11, className: "icon-xs" })}</span>` : ""}
+                ${m.via_lan ? `<span class="rm-lan-tag" title="${t("Arrived over the local network")}">${renderIcon("radio", { size: 11, className: "icon-xs" })}</span>` : ""}
                 ${ttlTagHtml}
                 ${msgChecksHtml}
               </span>
@@ -1368,7 +1359,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     safetyGridEl.innerHTML = blocks.map((b) => `<span>${escapeHtml(b)}</span>`).join("");
 
     const isVer = verifiedSet().has(target.id);
-    markVerifiedBtnEl.innerHTML = isVer ? "Unmark Verified" : `${renderIcon("check", { size: 14, className: "icon-xs" })} Mark Verified`;
+    markVerifiedBtnEl.innerHTML = isVer ? t("Unmark Verified") : `${renderIcon("check", { size: 14, className: "icon-xs" })} ${t("Mark Verified")}`;
     safetyModalEl.classList.add("open");
   }
 
@@ -1381,7 +1372,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const next = rootEl.getAttribute("data-palette") === "signal" ? "radici" : "signal";
     rootEl.setAttribute("data-palette", next);
     safeStorage.setItem(PALETTE_KEY, next);
-    deps.showToast(next === "signal" ? "Signal Crisp palette enabled" : "Radici Warm palette enabled", "info");
+    deps.showToast(next === "signal" ? t("Signal Crisp palette enabled") : t("Radici Warm palette enabled"), "info");
   });
 
   // Telegram-style menus: the trigger opens its list; a choice, a click elsewhere or Escape closes it
@@ -1427,10 +1418,10 @@ export function createMessengerChat(deps: MessengerDeps) {
     menu.className = "rm-menu rm-conv-menu";
     menu.setAttribute("role", "menu");
     menu.innerHTML =
-      item("pin", "pin", c.pinned ? "Unpin" : "Pin") +
-      item("clear", "trash2", "Clear messages") +
-      (c.type === "dm" || c.type === "secret" ? item("remove", "x", "Remove from chats", true) : "") +
-      (c.type === "priv" ? item("leave", "logOut", c.privateRoom?.creator === deps.getIdentity()?.pubkey ? "Remove from chats" : "Leave", true) : "");
+      item("pin", "pin", c.pinned ? t("Unpin") : t("Pin")) +
+      item("clear", "trash2", t("Clear messages")) +
+      (c.type === "dm" || c.type === "secret" ? item("remove", "x", t("Remove from chats"), true) : "") +
+      (c.type === "priv" ? item("leave", "logOut", c.privateRoom?.creator === deps.getIdentity()?.pubkey ? t("Remove from chats") : t("Leave"), true) : "");
     rootEl.appendChild(menu);
     // inside the screen, next to the finger or the pointer
     menu.style.left = `${Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
@@ -1440,10 +1431,10 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (!act) return;
       closeConvMenu();
       if (act === "pin") {
-        deps.showToast(togglePinned(c.key) ? "Conversation pinned" : "Conversation unpinned", "info");
+        deps.showToast(togglePinned(c.key) ? t("Conversation pinned") : t("Conversation unpinned"), "info");
       } else if (act === "clear") {
         if (c.roomId === deps.openRoomId()) return void (await deps.onClearActiveChat());
-        if (!(await confirmDialog(`Clear the messages with ${c.name} on this device?`, { okLabel: "Clear", danger: true }))) return;
+        if (!(await confirmDialog(t("Clear the messages with {name} on this device?", { name: c.name }), { okLabel: t("Clear"), danger: true }))) return;
         await freenet.clearChatRoom(c.roomId);
       } else if (act === "remove" && c.peerPk) {
         deps.onRemovePeer(c.peerPk, c.type === "secret");
@@ -1494,7 +1485,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     picker.className = "rm-react-picker";
     picker.dataset.forMsg = msgId;
     picker.setAttribute("role", "dialog");
-    picker.setAttribute("aria-label", "Reactions");
+    picker.setAttribute("aria-label", t("Reactions"));
     picker.innerHTML = `
       <div class="rm-react-grid">
         ${CHAT_REACTIONS.map((emoji) => `<button type="button" class="rm-react-opt" data-react-opt="${emoji}" title="${emoji}">${emoji}</button>`).join("")}
@@ -1577,7 +1568,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     row.querySelector(".rm-unread-pill")?.remove();
 
     composerInputEl.disabled = false;
-    composerInputEl.placeholder = "Type a message…";
+    composerInputEl.placeholder = t("Type a message…");
     composerInputEl.blur(); // no focus on open: on phones it would pop the keyboard over the last messages
 
     // Load & render the selected conversation before switching panes on mobile so the previous chat never flashes.
@@ -1807,32 +1798,32 @@ export function createMessengerChat(deps: MessengerDeps) {
   }, { passive: true });
 
   messagesTrackEl.addEventListener("click", async (e) => {
-    const t = e.target as HTMLElement;
+    const hit = e.target as HTMLElement;
 
     const identity = deps.getIdentity();
-    const migrateBtn = t.closest<HTMLButtonElement>("[data-migrate-river]");
+    const migrateBtn = hit.closest<HTMLButtonElement>("[data-migrate-river]");
     if (identity && migrateBtn?.dataset.migrateRiver) {
       const roomId = migrateBtn.dataset.migrateRiver;
       // River held the name and history: the owner names the new room, the history stays in this archive
-      const name = (await promptDialog("Migrate this River room to a native Radica room.\n\nIts Radica members and moderators are invited to the new room; this River room stays a read-only archive.\n\nName for the new room:", { okLabel: "Migrate" }))?.trim();
+      const name = (await promptDialog(t("Migrate this River room to a native Radica room.\n\nIts Radica members and moderators are invited to the new room; this River room stays a read-only archive.\n\nName for the new room:"), { okLabel: t("Migrate") }))?.trim();
       if (!name) return;
       try {
-        const native = await withBusy(migrateBtn, "Migrating…", () => freenet.migrateRiverRoom(identity, roomId, name));
-        deps.showToast("Room migrated: members got the new invite.", "info");
+        const native = await withBusy(migrateBtn, t("Migrating…"), () => freenet.migrateRiverRoom(identity, roomId, name));
+        deps.showToast(t("Room migrated: members got the new invite."), "info");
         await deps.onSelectPrivateRoom(native);
       } catch (err: any) {
-        deps.showToast(`Could not migrate: ${err.message || err}`, "error");
+        deps.showToast(t("Could not migrate: {error}", { error: err.message || err }), "error");
       }
       return;
     }
-    const openMigrated = t.closest<HTMLElement>("[data-open-migrated]")?.dataset.openMigrated;
+    const openMigrated = hit.closest<HTMLElement>("[data-open-migrated]")?.dataset.openMigrated;
     if (openMigrated) {
       const target = deps.getAllPrivateRooms().find((r) => r.id === openMigrated);
       if (target) await deps.onSelectPrivateRoom(target);
       return;
     }
 
-    const loadOlderBtn = t.closest<HTMLElement>("#rm-btn-load-older");
+    const loadOlderBtn = hit.closest<HTMLElement>("#rm-btn-load-older");
     if (loadOlderBtn) {
       const prevHeight = messagesScrollerEl.scrollHeight;
       visibleMsgLimit += CHAT_PAGE_SIZE;
@@ -1842,7 +1833,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const blkBtn = t.closest<HTMLElement>("[data-block-peer]");
+    const blkBtn = hit.closest<HTMLElement>("[data-block-peer]");
     if (blkBtn?.dataset.blockPeer) {
       if (deps.onToggleBlockPeer) {
         await deps.onToggleBlockPeer(blkBtn.dataset.blockPeer);
@@ -1850,51 +1841,51 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const postLink = t.closest<HTMLAnchorElement>(".post-link");
+    const postLink = hit.closest<HTMLAnchorElement>(".post-link");
     if (postLink) {
       deps.onOpenPostLink(e, postLink);
       return;
     }
 
-    const mentionEl = t.closest<HTMLElement>(".mention[data-author]");
+    const mentionEl = hit.closest<HTMLElement>(".mention[data-author]");
     if (mentionEl?.dataset.author) {
       deps.onOpenUserProfile(mentionEl.dataset.author);
       return;
     }
 
-    const profileBtn = t.closest<HTMLElement>("[data-open-profile]");
+    const profileBtn = hit.closest<HTMLElement>("[data-open-profile]");
     if (profileBtn?.dataset.openProfile) {
       deps.onOpenUserProfile(profileBtn.dataset.openProfile);
       return;
     }
 
-    const helloBtn = t.closest<HTMLElement>("[data-prefill-hello]");
+    const helloBtn = hit.closest<HTMLElement>("[data-prefill-hello]");
     if (helloBtn) {
       const name = helloBtn.dataset.prefillHello!;
-      composerInputEl.value = `Hi ${name}!`;
+      composerInputEl.value = `Hi ${name}!`; // sent to the other person: not translated
       fitInput();
       composerInputEl.focus();
       return;
     }
 
-    if (t.closest("#rm-inline-verify-btn")) {
+    if (hit.closest("#rm-inline-verify-btn")) {
       openSafetyModal();
       return;
     }
 
-    const resetSecretBtn = t.closest<HTMLElement>("[data-reset-secret-session]");
+    const resetSecretBtn = hit.closest<HTMLElement>("[data-reset-secret-session]");
     if (resetSecretBtn?.dataset.resetSecretSession) {
       e.stopPropagation();
       await deps.onResetSecretSession?.(resetSecretBtn.dataset.resetSecretSession);
       return;
     }
 
-    if (t.closest("#rm-empty-invite-btn")) {
+    if (hit.closest("#rm-empty-invite-btn")) {
       deps.onOpenInviteRoomModal();
       return;
     }
 
-    const openReactBtn = t.closest<HTMLElement>("[data-open-react]");
+    const openReactBtn = hit.closest<HTMLElement>("[data-open-react]");
     if (openReactBtn) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
@@ -1902,7 +1893,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const reactBtn = t.closest<HTMLElement>("[data-react-emoji]");
+    const reactBtn = hit.closest<HTMLElement>("[data-react-emoji]");
     if (reactBtn) {
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
       const st = deps.getActiveState();
@@ -1911,7 +1902,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const translateBtn = t.closest<HTMLElement>("[data-translate-msg]");
+    const translateBtn = hit.closest<HTMLElement>("[data-translate-msg]");
     if (translateBtn) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
@@ -1925,13 +1916,13 @@ export function createMessengerChat(deps: MessengerDeps) {
         chatTranslations.set(id, await translateText(parseChatMedia(msg.text).caption || msg.text, translateBtn.dataset.from!, readerLang()));
       } catch (err: any) {
         chatTranslations.delete(id);
-        deps.showToast("Could not translate: " + (err?.message || String(err)), "error");
+        deps.showToast(t("Could not translate: {error}", { error: err?.message || String(err) }), "error");
       }
       renderThread();
       return;
     }
 
-    const replyBtn = t.closest<HTMLElement>("[data-reply-msg]");
+    const replyBtn = hit.closest<HTMLElement>("[data-reply-msg]");
     if (replyBtn) {
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
       const msg = deps.getActiveState().shownMessages.find((m) => m.id === replyBtn.dataset.replyMsg) ?? null;
@@ -1940,30 +1931,30 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const reportBridgedBtn = t.closest<HTMLElement>("[data-report-bridged]");
+    const reportBridgedBtn = hit.closest<HTMLElement>("[data-report-bridged]");
     if (reportBridgedBtn && deps.onReportMessage) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
-      const reason = await promptDialog("Report this bridged message. Reason (optional):", { placeholder: "spam, abuse…", okLabel: "Report" });
+      const reason = await promptDialog(t("Report this bridged message. Reason (optional):"), { placeholder: t("spam, abuse…"), okLabel: t("Report") });
       if (reason === null) return;
       try {
         await withBusy(reportBridgedBtn, "", () => deps.onReportMessage!(reportBridgedBtn.dataset.sender!, reportBridgedBtn.dataset.reportBridged!, reason.trim() || "Reported from a bridged room"));
-        deps.showToast("Message reported: hidden for you and whoever trusts your list.", "info");
+        deps.showToast(t("Message reported: hidden for you and whoever trusts your list."), "info");
       } catch (err: any) {
-        deps.showToast(`Could not report: ${err.message || err}`, "error");
+        deps.showToast(t("Could not report: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const hideBridgeBtn = t.closest<HTMLElement>("[data-hide-bridge]");
+    const hideBridgeBtn = hit.closest<HTMLElement>("[data-hide-bridge]");
     if (hideBridgeBtn && deps.onHideAuthor) {
       e.stopPropagation();
-      if (!(await confirmDialog("Hide this bridge on this device? Every message it relays (from everyone on the other side) disappears for you.", { okLabel: "Hide bridge", danger: true }))) return;
+      if (!(await confirmDialog(t("Hide this bridge on this device? Every message it relays (from everyone on the other side) disappears for you."), { okLabel: t("Hide bridge"), danger: true }))) return;
       deps.onHideAuthor(hideBridgeBtn.dataset.hideBridge!);
       return;
     }
 
-    const delBtn = t.closest<HTMLElement>("[data-del-msg]");
+    const delBtn = hit.closest<HTMLElement>("[data-del-msg]");
     if (delBtn) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
@@ -1971,7 +1962,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const editBtn = t.closest<HTMLElement>("[data-edit-msg]");
+    const editBtn = hit.closest<HTMLElement>("[data-edit-msg]");
     if (editBtn?.dataset.editMsg) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
@@ -1983,15 +1974,15 @@ export function createMessengerChat(deps: MessengerDeps) {
         showEditMedia(items);
         composerInputEl.value = caption || msg.text;
         fitInput();
-        const excerpt = summarizeChatMediaText(msg.text, (txt) => plainMentions(txt, deps.getAuthorDisplayName)).slice(0, 80);
-        editBannerTextEl.textContent = `Editing: ${excerpt}`;
+        const excerpt = summarizeChatMediaText(shownMarker(msg.text), (txt) => plainMentions(txt, deps.getAuthorDisplayName)).slice(0, 80);
+        editBannerTextEl.textContent = t("Editing: {text}", { text: excerpt });
         editBannerEl.style.display = "flex";
         composerInputEl.focus();
       }
       return;
     }
 
-    const pinBtn = t.closest<HTMLElement>("[data-pin-msg]");
+    const pinBtn = hit.closest<HTMLElement>("[data-pin-msg]");
     if (pinBtn?.dataset.pinMsg) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
@@ -2004,7 +1995,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const jumpEl = t.closest<HTMLElement>("[data-jump-msg]");
+    const jumpEl = hit.closest<HTMLElement>("[data-jump-msg]");
     if (jumpEl?.dataset.jumpMsg) {
       const row = messagesTrackEl.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(jumpEl.dataset.jumpMsg)}"]`);
       if (row) {
@@ -2015,7 +2006,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
 
-    const jumpRoomEl = t.closest<HTMLElement>("[data-jump-room]");
+    const jumpRoomEl = hit.closest<HTMLElement>("[data-jump-room]");
     if (jumpRoomEl?.dataset.jumpRoom) {
       e.stopPropagation();
       const targetRoom = deps.getAllPrivateRooms().find((r) => r.id === jumpRoomEl.dataset.jumpRoom);
@@ -2026,8 +2017,8 @@ export function createMessengerChat(deps: MessengerDeps) {
     }
 
     // Mobile tap on bubble toggles floating quick-action bar cleanly
-    const tappedBubble = t.closest<HTMLElement>(".rm-bubble");
-    if (tappedBubble && !t.closest(".fp-card, .ft-card, a, button") && !window.getSelection()?.toString()) {
+    const tappedBubble = hit.closest<HTMLElement>(".rm-bubble");
+    if (tappedBubble && !hit.closest(".fp-card, .ft-card, a, button") && !window.getSelection()?.toString()) {
       const row = tappedBubble.closest<HTMLElement>(".rm-msg-row");
       const wasOpen = row?.classList.contains("actions-open");
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
@@ -2100,7 +2091,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     if (!raw && !stagedMedia && !(editingMessageId && editingMediaTokens)) return; // an edit may keep only its attachments
 
     if (!activeConvKey()) {
-      deps.showToast("Select a conversation first.", "warning");
+      deps.showToast(t("Select a conversation first."), "warning");
       return;
     }
 
@@ -2115,12 +2106,12 @@ export function createMessengerChat(deps: MessengerDeps) {
         const stageSub = rootEl.querySelector<HTMLElement>(".rm-media-stage-sub");
         const token = await sendChatAttachment(stagedMedia, (b) => freenet.putMedia(b), (done, total) => {
           sendBtnEl.innerHTML = total > 1 ? `<span style="font-size:0.7rem;">${done}/${total}</span>` : renderIcon("lock", { size: 14, className: "icon-sm" });
-          if (stageSub) stageSub.textContent = `⏳ Uploading to Freenet… ${Math.round((done / total) * 100)}%${total > 1 ? ` (${done}/${total} pieces)` : ""}`;
+          if (stageSub) stageSub.textContent = total > 1 ? t("⏳ Uploading to Freenet… {pct}% ({done}/{total} pieces)", { pct: Math.round((done / total) * 100), done, total }) : t("⏳ Uploading to Freenet… {pct}%", { pct: Math.round((done / total) * 100) });
         });
         newToken = token;
         finalPayload = raw ? `${raw}\n${token}` : token;
       } catch (err: any) {
-        deps.showToast(`Could not send media: ${err.message || err}`, "error");
+        deps.showToast(t("Could not send media: {error}", { error: err.message || err }), "error");
         uploadingMedia = false;
         sendBtnEl.disabled = false;
         sendBtnEl.innerHTML = prevSendHtml;
@@ -2130,7 +2121,7 @@ export function createMessengerChat(deps: MessengerDeps) {
         sendBtnEl.disabled = false;
         sendBtnEl.innerHTML = prevSendHtml;
         const stageSub = rootEl.querySelector<HTMLElement>(".rm-media-stage-sub");
-        if (stageSub) stageSub.innerHTML = `${renderIcon("lock", { size: 11, className: "icon-xs" })} Encrypted with random 256-bit AES-GCM key on Freenet`;
+        if (stageSub) stageSub.innerHTML = `${renderIcon("lock", { size: 11, className: "icon-xs" })} ${t("Encrypted with random 256-bit AES-GCM key on Freenet")}`;
       }
     }
 
@@ -2179,7 +2170,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   const processAndSendVideoNote = async (file: File | Blob, knownDurationSec?: number) => {
     if (composerInputEl.disabled || uploadingMedia || !activeConvKey()) return;
     try {
-      deps.showToast("Preparing circular video note (checking frames on device)…", "info");
+      deps.showToast(t("Preparing circular video note (checking frames on device)…"), "info");
       const prep = await prepareChatVideoNote(file, {
         knownDurationSec,
         scan: analyzeImageFile,
@@ -2187,8 +2178,8 @@ export function createMessengerChat(deps: MessengerDeps) {
         onProgress: (stage, pct) => {
           vnoteRecStatusEl.textContent =
             stage === "scan"
-              ? `Checking frames on device… ${Math.round(pct * 100)}%`
-              : `Encoding square MP4… ${Math.round(pct * 100)}%`;
+              ? t("Checking frames on device… {pct}%", { pct: Math.round(pct * 100) })
+              : t("Encoding square MP4… {pct}%", { pct: Math.round(pct * 100) });
         },
       });
       if (composerInputEl.value.trim()) {
@@ -2228,7 +2219,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     vnoteFacingMode = facing;
     vnoteStarting = true;
     vnoteRecorderEl.hidden = false;
-    vnoteRecStatusEl.textContent = "Starting camera…";
+    vnoteRecStatusEl.textContent = t("Starting camera…");
     try {
       const session = await startVideoNoteRecording({
         facingMode: facing,
@@ -2248,17 +2239,17 @@ export function createMessengerChat(deps: MessengerDeps) {
       activeVnoteRec = session;
       vnotePreviewEl.srcObject = session.stream;
       vnotePreviewEl.play().catch(() => {});
-      vnoteRecStatusEl.textContent = "Recording circular video…";
+      vnoteRecStatusEl.textContent = t("Recording circular video…");
     } catch (err: any) {
       vnoteStarting = false;
       resetVnoteUi();
       if (err?.code === "FALLBACK_CAPTURE") {
-        deps.showToast("Camera blocked in sandbox — pick or record a video file", "info");
+        deps.showToast(t("Camera blocked in sandbox — pick or record a video file"), "info");
         deps.markPickingFile?.(45000);
         fileVideoEl.value = "";
         fileVideoEl.click();
       } else {
-        deps.showToast(err?.message || "Could not start camera", "error");
+        deps.showToast(err?.message || t("Could not start camera"), "error");
       }
     }
   };
@@ -2310,7 +2301,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const f = fileImageEl.files?.[0];
     if (!f) return;
     try {
-      deps.showToast("Optimizing photo for Freenet…", "info");
+      deps.showToast(t("Optimizing photo for Freenet…"), "info");
       const prep = await prepareChatImageFile(f);
       setStagedMedia(prep);
       mobileShowThread = true;
@@ -2333,7 +2324,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const f = fileAudioEl.files?.[0];
     if (!f) return;
     try {
-      deps.showToast("Preparing audio file…", "info");
+      deps.showToast(t("Preparing audio file…"), "info");
       const prep = await prepareChatAudioFile(f, "audio");
       setStagedMedia(prep);
       mobileShowThread = true;
@@ -2356,7 +2347,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const f = fileDocEl.files?.[0];
     if (!f) return;
     try {
-      deps.showToast("Preparing document file…", "info");
+      deps.showToast(t("Preparing document file…"), "info");
       const prep = await prepareChatDocFile(f);
       setStagedMedia(prep);
       mobileShowThread = true;
@@ -2378,17 +2369,17 @@ export function createMessengerChat(deps: MessengerDeps) {
     const file = files[0];
     try {
       if (file.type.startsWith("image/")) {
-        deps.showToast("Optimizing dropped photo…", "info");
+        deps.showToast(t("Optimizing dropped photo…"), "info");
         const prep = await prepareChatImageFile(file);
         setStagedMedia(prep);
       } else if (file.type.startsWith("audio/") || normalizeAudioMime(file.type, file.name)) {
-        deps.showToast("Preparing dropped audio…", "info");
+        deps.showToast(t("Preparing dropped audio…"), "info");
         const prep = await prepareChatAudioFile(file, "audio");
         setStagedMedia(prep);
       } else if ((file.type.startsWith("video/") || normalizeVideoMime(file.type, file.name)) && file.size <= MAX_VNOTE_BYTES) {
         await processAndSendVideoNote(file);
       } else {
-        deps.showToast("Preparing dropped file…", "info");
+        deps.showToast(t("Preparing dropped file…"), "info");
         const prep = await prepareChatDocFile(file);
         setStagedMedia(prep);
       }
@@ -2417,7 +2408,7 @@ export function createMessengerChat(deps: MessengerDeps) {
         if (file) {
           e.preventDefault();
           try {
-            deps.showToast("Pasting photo…", "info");
+            deps.showToast(t("Pasting photo…"), "info");
             const prep = await prepareChatImageFile(file);
             setStagedMedia(prep);
           } catch (err: any) {
@@ -2431,13 +2422,13 @@ export function createMessengerChat(deps: MessengerDeps) {
           e.preventDefault();
           try {
             if (file.type.startsWith("audio/") || normalizeAudioMime(file.type, file.name)) {
-              deps.showToast("Pasting audio…", "info");
+              deps.showToast(t("Pasting audio…"), "info");
               const prep = await prepareChatAudioFile(file, "audio");
               setStagedMedia(prep);
             } else if ((file.type.startsWith("video/") || normalizeVideoMime(file.type, file.name)) && file.size <= MAX_VNOTE_BYTES) {
               await processAndSendVideoNote(file);
             } else {
-              deps.showToast("Pasting file…", "info");
+              deps.showToast(t("Pasting file…"), "info");
               const prep = await prepareChatDocFile(file);
               setStagedMedia(prep);
             }
@@ -2458,8 +2449,8 @@ export function createMessengerChat(deps: MessengerDeps) {
     box.className = "lightbox";
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", "Photo");
-    box.innerHTML = `<img src="${safeUrl(img.src)}" alt="Chat photo" />`;
+    box.setAttribute("aria-label", t("Photo"));
+    box.innerHTML = `<img src="${safeUrl(img.src)}" alt="${t("Chat photo")}" />`;
     const close = () => {
       box.remove();
       document.removeEventListener("keydown", onKey);
@@ -2541,7 +2532,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       const st = deps.getActiveState();
       const targetRoom = st.privateRoom ?? deps.getAllPrivateRooms()[0];
       if (!targetRoom) {
-        deps.showToast("You don't have any private rooms to share yet.", "warning");
+        deps.showToast(t("You don't have any private rooms to share yet."), "warning");
         return;
       }
       const link = await deps.onGetInviteLink(targetRoom);
@@ -2553,7 +2544,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       }
     } else if (kind === "poll") {
       if (!activeConvKey()) {
-        deps.showToast("Select a conversation first.", "warning");
+        deps.showToast(t("Select a conversation first."), "warning");
         return;
       }
       pollQuestionEl.value = "";
@@ -2575,7 +2566,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     if (!identity || !target) return;
     const blocks = computeSafetyBlocks(identity.pubkey, target.material).join(" ");
     await navigator.clipboard.writeText(blocks);
-    deps.showToast("Safety number copied to clipboard!", "info");
+    deps.showToast(t("Safety number copied to clipboard!"), "info");
   });
   markVerifiedBtnEl.addEventListener("click", () => {
     const target = safetyTarget();
@@ -2584,7 +2575,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     safetyModalEl.classList.remove("open");
     renderHeader();
     if (drawerOpen) refreshDrawer();
-    deps.showToast(on ? `${target.label} marked as verified` : "Verification removed", "info");
+    deps.showToast(on ? t("{name} marked as verified", { name: target.label }) : t("Verification removed"), "info");
   });
 
   bindNewChatEvents();
@@ -2603,7 +2594,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     setSecretSubtitle(deps.getActiveState().peer, nextPreset.label);
     const bannerTtl = rootEl.querySelector("#rm-secret-banner-ttl");
     if (bannerTtl) bannerTtl.textContent = nextPreset.label;
-    deps.showToast(`Disappearing messages set to ${nextPreset.label}`, "info");
+    deps.showToast(t("Disappearing messages set to {ttl}", { ttl: nextPreset.label }), "info");
     void refreshInbox(true, true);
   });
 
@@ -2620,7 +2611,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const typingText = rootEl.querySelector("#rm-typing-text") as HTMLElement | null;
     if (!typingBar || !typingText) return;
     const typers = deps.conversation.typersIn(roomId);
-    typingText.textContent = typers.length ? `${typers.map((s) => deps.getAuthorDisplayName(s)).join(", ")} is typing` : "";
+    typingText.textContent = typers.length ? t("{names} is typing", { names: typers.map((s) => deps.getAuthorDisplayName(s)).join(", ") }) : "";
     typingBar.style.display = typers.length ? "flex" : "none";
   });
 
@@ -2635,20 +2626,20 @@ export function createMessengerChat(deps: MessengerDeps) {
     const question = pollQuestionEl.value.trim();
     const options = [...new Set(pollOptionsEl.value.split("\n").map((o) => o.trim()).filter(Boolean))].slice(0, 20);
     if (!question || options.length < 2) {
-      deps.showToast("Enter a question and at least two options (one per line).", "warning");
+      deps.showToast(t("Enter a question and at least two options (one per line)."), "warning");
       return;
     }
     pollSubmitBtnEl.disabled = true;
-    pollSubmitBtnEl.textContent = "Publishing to node…";
+    pollSubmitBtnEl.textContent = t("Publishing to node…");
     try {
       const link = await deps.onCreatePollLink(question, options, pollMultiEl.checked);
       closePollModal();
       await deps.onSendMessage(`[Poll] ${question}\n${link}`);
     } catch (err: any) {
-      deps.showToast(`Could not create poll: ${err.message || err}`, "error");
+      deps.showToast(t("Could not create poll: {error}", { error: err.message || err }), "error");
     } finally {
       pollSubmitBtnEl.disabled = false;
-      pollSubmitBtnEl.textContent = "Publish & Send";
+      pollSubmitBtnEl.textContent = t("Publish & Send");
     }
   });
 

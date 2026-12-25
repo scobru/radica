@@ -2,22 +2,47 @@
 import { AI_REPORTERS, type PrivateRoom } from "./types.ts";
 import { roomBridges } from "./bridge.ts";
 import { triggerRowBurnAnimation } from "./conversationState.ts";
+import { msg, t, uiLang, uiLocale } from "./i18n.ts";
+import { OTHER_DEVICE, UNREADABLE } from "./secretChatTransport.ts";
 
 export const PALETTE_KEY = "radica_messenger_palette";
 
-const CLOCK_FMT = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
-const SHORT_WEEKDAY_FMT = new Intl.DateTimeFormat("en-US", { weekday: "short" });
-const SHORT_DATE_FMT = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short" });
-const LONG_DATE_FMT = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long" });
-const LONG_DATE_YEAR_FMT = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric" });
+/** English keeps en-US dates and the browser's own clock. */
+function makeFormats() {
+  const en = uiLang() === "en";
+  const date = en ? "en-US" : uiLocale();
+  return {
+    lang: uiLang(),
+    clock: new Intl.DateTimeFormat(en ? [] : uiLocale(), { hour: "2-digit", minute: "2-digit" }),
+    shortWeekday: new Intl.DateTimeFormat(date, { weekday: "short" }),
+    shortDate: new Intl.DateTimeFormat(date, { day: "numeric", month: "short" }),
+    longDate: new Intl.DateTimeFormat(date, { day: "numeric", month: "long" }),
+    longDateYear: new Intl.DateTimeFormat(date, { day: "numeric", month: "long", year: "numeric" }),
+  };
+}
+let formats: ReturnType<typeof makeFormats> | undefined;
+/** Kept until the interface language changes: building one per message is slow. */
+const fmt = () => (formats?.lang === uiLang() ? formats : (formats = makeFormats()));
+
+/** What stands in for a message that cannot be read. Code compares the English; readers see `shownMarker()`. */
+const MARKERS: ReadonlySet<string> = new Set([
+  msg("[Encrypted message - unable to decrypt]"), // crypto.ts
+  msg("[Encrypted room message - unable to decrypt]"), // crypto.ts, privateRooms.ts
+  UNREADABLE,
+  OTHER_DEVICE,
+]);
+/** `text` as shown: an unreadable message's marker in the interface language, any other text as it is. */
+export const shownMarker = (text: string): string => (MARKERS.has(text) ? t(text) : text);
 
 const SENDER_COLORS = ["#2d7a47", "#9a5b13", "#2b6cb0", "#805ad5", "#b83280", "#c05621"];
 export const GARDENER_PK = AI_REPORTERS[0]?.toLowerCase() ?? "";
 export const isRoomGardenerActive = (r: PrivateRoom | null | undefined): boolean =>
   !!r && !r.river && !r.is_channel && !!GARDENER_PK && r.members.some((m) => m.toLowerCase() === GARDENER_PK);
 export const isRoomBridged = (r: PrivateRoom | null | undefined): boolean => !!r && !r.river && !r.is_channel && roomBridges(r).length > 0;
-export const BRIDGE_NOTICE =
-  "A bridge is a member of this group: it reads messages in clear and copies them to a Matrix room (and every network bridged to it) or a Telegram group, where Matrix servers or Telegram can read them.";
+/** English: shown with `t(BRIDGE_NOTICE)`. */
+export const BRIDGE_NOTICE = msg(
+  "A bridge is a member of this group: it reads messages in clear and copies them to a Matrix room (and every network bridged to it) or a Telegram group, where Matrix servers or Telegram can read them.",
+);
 export function senderColor(seed: string): string {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
@@ -37,32 +62,32 @@ export function formatInboxTime(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) {
-    return CLOCK_FMT.format(d);
+    return fmt().clock.format(d);
   }
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (d.toDateString() === yesterday.toDateString()) {
-    return "Yesterday";
+    return t("Yesterday");
   }
   const diffDays = Math.floor((now.getTime() - ts) / (24 * 60 * 60 * 1000));
   if (diffDays < 7) {
-    return SHORT_WEEKDAY_FMT.format(d);
+    return fmt().shortWeekday.format(d);
   }
-  return SHORT_DATE_FMT.format(d);
+  return fmt().shortDate.format(d);
 }
 
 export function formatDateSeparator(ts: number): string {
   const d = new Date(ts);
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return "Today";
+  if (d.toDateString() === now.toDateString()) return t("Today");
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.getFullYear() !== now.getFullYear() ? LONG_DATE_YEAR_FMT.format(d) : LONG_DATE_FMT.format(d);
+  if (d.toDateString() === yesterday.toDateString()) return t("Yesterday");
+  return d.getFullYear() !== now.getFullYear() ? fmt().longDateYear.format(d) : fmt().longDate.format(d);
 }
 
 export function formatClock(ts: number): string {
-  return CLOCK_FMT.format(new Date(ts));
+  return fmt().clock.format(new Date(ts));
 }
 
 /** The html each thread row was built from: a row is rebuilt only when it changes. */

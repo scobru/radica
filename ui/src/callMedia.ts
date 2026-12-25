@@ -1,5 +1,6 @@
 // The call window's webview media (TASK-084): one `RTCPeerConnection`, offer and answer gathered whole (no trickle ICE,
 // each travels once over the DM). Runs in `call.html`, never in the page: its sandboxed iframe has no `getUserMedia`.
+import { msg } from "./i18n.ts";
 import { changedInputs, openCapture, type CallDevices, type DeviceKind } from "./callDevices.ts";
 import type { CallDescription, CallMediaKind } from "./calls.ts";
 
@@ -100,7 +101,7 @@ export function createCallMedia({ onState, onRemoteStream, onDeviceFallback }: C
   };
 
   const alive = () => {
-    if (closed) throw new Error("The call has ended");
+    if (closed) throw new Error(msg("The call has ended"));
   };
 
   /** A new connection, its events wired. */
@@ -165,7 +166,7 @@ export function createCallMedia({ onState, onRemoteStream, onDeviceFallback }: C
     },
     /** The callee's side: call it only after Accept, it turns the devices on. */
     async answer(media: CallMediaKind, offer: CallDescription): Promise<CallDescription> {
-      if (!offer.sdp) throw new Error("The call has no offer");
+      if (!offer.sdp) throw new Error(msg("The call has no offer"));
       audioOnly = media === "video" && !sdpHasVideo(offer.sdp);
       const p = await capture(audioOnly ? "audio" : media);
       await p.setRemoteDescription({ type: "offer", sdp: offer.sdp });
@@ -185,7 +186,7 @@ export function createCallMedia({ onState, onRemoteStream, onDeviceFallback }: C
     },
     /** `media` is the callee's (libp2p's audio downgrade); this backend reads the answer's SDP instead. */
     async accept(answer: CallDescription & { media?: CallMediaKind }): Promise<void> {
-      if (!pc || !answer.sdp) throw new Error("The call has no answer");
+      if (!pc || !answer.sdp) throw new Error(msg("The call has no answer"));
       await pc.setRemoteDescription({ type: "answer", sdp: answer.sdp });
       if (senders) {
         // prepared: the devices open only now, and only what the answer takes

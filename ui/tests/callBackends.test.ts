@@ -35,6 +35,7 @@ import {
   type CallTransport,
   type HostBackend,
 } from "../src/calls.ts";
+import { setUiLang } from "../src/i18n.ts";
 import { safeStorage } from "../src/storage.ts";
 
 const settle = () => new Promise<void>((done) => setImmediate(done));
@@ -592,6 +593,23 @@ test("calls rust: the window is controls only", async (t) => {
   g.window.radicaCall({ v: 1, op: "state", call, state: "failed", message: "No microphone was found" });
   assert.deepEqual([$("status").textContent, $("mute").hidden, $("hangup").hidden], ["No microphone was found", true, true]);
   assert.deepEqual(take(), [], "the host tells the page itself");
+});
+
+test("calls: with `lang` the window loads its texts first and hears the host's messages in order (TASK-143)", async (t) => {
+  t.after(() => setUiLang("en"));
+  const { $, take } = await callWindow(t, "lang");
+  g.document.body = { matches: () => true }; // nothing to translate in the fake page
+  const call = "1".repeat(32);
+  g.window.radicaCall({ v: 1, op: "open", call, lang: "it", role: "callee", media: "audio", backend: "rust", peer: { key: "k", name: "Bob" }, offer: "o" });
+  g.window.radicaCall({ v: 1, op: "state", call, state: "connected" });
+  assert.equal($("name").textContent, "", "held until the catalogue is there");
+  while (!$("name").textContent) await settle();
+  await settle();
+  assert.deepEqual([$("name").textContent, $("status").textContent], ["Bob", "Connesso"]);
+  g.window.radicaCall({ v: 1, op: "end", call });
+  assert.equal($("status").textContent, "Chiamata terminata");
+  await settle();
+  assert.deepEqual(take().map((m) => m.ev), ["released"]);
 });
 
 // ---- the call window with libp2p (TASK-092) ----
