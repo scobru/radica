@@ -52,3 +52,92 @@ test("custom domain: a language is offered only with both its key and its pin, a
   });
   assert.deepEqual(node.gets, [IDS.assets]);
 });
+
+// TASK-139: the library reads window.Worker when imported and drops the integrity hashes only without a window.
+const g = globalThis as Record<string, any>;
+g.Worker = class {
+  answer!: (ev: unknown) => void;
+  addEventListener(type: string, f: (ev: unknown) => void) {
+    if (type === "message") this.answer = f;
+  }
+  postMessage({ id, name, args }: { id: number; name: string; args: any[] }) {
+    const result = name === "translate" ? args[0].texts.map((t: { text: string }) => ({ target: { text: `T:${t.text}` } })) : name === "hasTranslationModel" ? false : undefined;
+    setTimeout(() => this.answer({ data: { id, result } }), 1);
+  }
+  terminate() {}
+};
+g.window = { Worker: g.Worker };
+await import("@browsermt/bergamot-translator/translator.js");
+delete g.window;
+
+/** A new page session at `href` whose node or dev server answers for it, es and de. `down`: how a language's
+ * registry.json (or, for "models", every model file) fails; `asked`: the languages whose registry.json was requested. */
+async function langPage(href: string, fn: (t: typeof import("../src/translate.ts"), down: Record<string, () => Response>, asked: string[]) => Promise<void>) {
+  const down: Record<string, () => Response> = {};
+  const asked: string[] = [];
+  const realFetch = g.fetch;
+  g.document = { baseURI: href, addEventListener() {} };
+  g.fetch = async (url: string) => {
+    if (!url.endsWith("/registry.json")) return down.models?.() ?? new Response("bytes");
+    const l = ["it", "es", "de"].find((c) => url.includes(`/${IDS[`lang-${c}` as "lang-it"]}/`) || url.includes(`/translation-models/${c}/`))!;
+    asked.push(l);
+    const files = { model: { name: "m.bin", expectedSha256Hash: "00" }, lex: { name: "l.bin", expectedSha256Hash: "00" }, vocab: { name: "v.spm", expectedSha256Hash: "00" } };
+    return down[l]?.() ?? Response.json({ [`${l}en`]: files, [`en${l}`]: files });
+  };
+  try {
+    await inPage(href, async () => fn(await pageSession("translate.ts"), down, asked));
+  } finally {
+    g.fetch = realFetch;
+    delete g.document;
+  }
+}
+const GW = "http://127.0.0.1:7509/v1/contract/web/APP/";
+const reject = (): never => {
+  throw new TypeError("fetch failed");
+};
+const FAILURES: Record<string, () => Response> = { "HTTP 504": () => new Response("", { status: 504 }), "request rejected": reject, "HTML page": () => new Response("<!doctype html>"), "no models": () => Response.json({}) };
+
+for (const [name, fail] of Object.entries(FAILURES))
+  test(`gateway: a language that did not load (${name}) is named, and asked again at the next Translate`, () =>
+    langPage(GW, async (t, down, asked) => {
+      down.it = fail;
+      await assert.rejects(t.translateText("ciao", "it", "en"), /^Error: the Italiano models could not be loaded from the Freenet node\. Try again in a moment\.$/);
+      asked.length = 0;
+      assert.equal(await t.translateText("hola", "es", "en"), "T:hola");
+      assert.deepEqual(asked, ["es"]); // nothing asked of Italian
+      delete down.it;
+      assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+      assert.equal(await t.translateText("hi", "en", "it"), "T:hi");
+      assert.deepEqual(asked, ["es", "it"]); // once loaded, kept
+    }));
+
+test("gateway: two translations at once share a request, a pair needs both languages, a model file is retried", () =>
+  langPage(GW, async (t, down, asked) => {
+    down.es = FAILURES["HTTP 504"];
+    await assert.rejects(t.translateText("ciao", "it", "es"), /the Español models could not be loaded/);
+    delete down.es;
+    asked.length = 0;
+    assert.deepEqual(await Promise.all([t.translateText("ciao", "it", "es"), t.translateText("hola", "es", "it")]), ["T:ciao", "T:hola"]);
+    assert.deepEqual(asked, ["es"]);
+    down.models = reject;
+    await assert.rejects(t.translateText("hallo", "de", "en"), /Could not fetch .*m\.bin/);
+    delete down.models;
+    assert.equal(await t.translateText("hallo", "de", "en"), "T:hallo");
+  }));
+
+test("dev server: a language not downloaded names the script to run, and works once downloaded", () =>
+  langPage("http://localhost:5173/", async (t, down) => {
+    down.it = FAILURES["HTML page"];
+    await assert.rejects(t.translateText("ciao", "it", "en"), /^Error: no Italiano models here: run node ui\/scripts\/fetch-translation-models\.mjs it$/);
+    delete down.it;
+    assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+  }));
+
+test("custom domain: a language is translated from the blob: files of its container", async () => {
+  node.reset();
+  for (const c of ["assets", "lang-it"] as const) node.states.set(IDS[c], STATES[c]);
+  await inPage(CD, async () => {
+    const t: typeof import("../src/translate.ts") = await pageSession("translate.ts");
+    assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+  });
+});
