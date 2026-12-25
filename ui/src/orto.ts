@@ -6,6 +6,7 @@ import { keyOf } from "./contractKey.ts";
 import { bytesToHex, fromBase58, hexToBytes, toBase58 } from "./crypto.ts";
 import { escapeHtml as escape } from "./html.ts";
 import { nodeOrigin } from "./nodeAddress.ts";
+import { t, tn, uiLocale } from "./i18n.ts";
 
 export const ORTO_SITE = "9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ";
 export const ORTO_PATH = `/v1/contract/web/${ORTO_SITE}/`;
@@ -215,14 +216,14 @@ function blogCardBody(c: { site?: string; title: string; href: string; excerpt?:
   return (
     `<div class="blog-embed-card">` +
       `<div class="blog-embed-head">` +
-        `<span class="blog-badge orto-badge">&#x1F331; Orto Blog</span>` +
+        `<span class="blog-badge orto-badge">&#x1F331; ${t("Orto Blog")}</span>` +
         (c.site ? `<span class="blog-embed-sitename">${escape(c.site)}</span>` : "") +
       `</div>` +
       `<a class="blog-embed-title post-link" href="${escape(c.href)}" target="_blank" rel="noopener noreferrer">${escape(c.title)}</a>` +
       (c.excerpt ? `<p class="blog-embed-excerpt">${escape(c.excerpt)}</p>` : "") +
       `<div class="blog-embed-footer">` +
         (c.meta ? `<span class="blog-embed-meta">${escape(c.meta)}</span>` : "") +
-        `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(c.href)}" target="_blank" rel="noopener noreferrer">Read on Orto &nearr;</a>` +
+        `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(c.href)}" target="_blank" rel="noopener noreferrer">${t("Read on {app}", { app: "Orto" })} &nearr;</a>` +
       `</div>` +
     `</div>`
   );
@@ -237,21 +238,21 @@ export function ortoCard(caption: string, origin = defaultNodeOrigin()): string 
     const p = match.post;
     const href = ortoPostHref(origin, p);
     const excerpt = cleanExcerpt(p.content, 180);
-    const dateStr = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "";
+    const dateStr = p.createdAt ? new Date(p.createdAt).toLocaleDateString(uiLocale()) : "";
     const tagsStr = p.tags ? (Array.isArray(p.tags) ? p.tags.join(", ") : String(p.tags)) : "";
 
     return (
       `<div class="orto-card blog-post-card">` +
         `<div class="blog-embed-card">` +
           `<div class="blog-embed-head">` +
-            `<span class="blog-badge orto-badge">&#x1F331; Orto Blog</span>` +
-            `<span class="blog-embed-sitename">${escape(p.author || "Author")}'s Blog</span>` +
+            `<span class="blog-badge orto-badge">&#x1F331; ${t("Orto Blog")}</span>` +
+            `<span class="blog-embed-sitename">${t("{name}'s Blog", { name: escape(p.author || "Author") })}</span>` +
           `</div>` +
-          `<a class="blog-embed-title post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(p.title || "Untitled")}</a>` +
+          `<a class="blog-embed-title post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(p.title || t("Untitled"))}</a>` +
           (excerpt ? `<p class="blog-embed-excerpt">${escape(excerpt)}</p>` : "") +
           `<div class="blog-embed-footer">` +
             `<span class="blog-embed-meta">${escape(dateStr)}${tagsStr ? ` &middot; #${escape(tagsStr)}` : ""}</span>` +
-            `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Read on Orto &nearr;</a>` +
+            `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Read on {app}", { app: "Orto" })} &nearr;</a>` +
           `</div>` +
         `</div>` +
       `</div>`
@@ -262,7 +263,7 @@ export function ortoCard(caption: string, origin = defaultNodeOrigin()): string 
     const { hex, key, postId } = match.blog;
     return (
       `<div class="orto-card blog-post-card" data-blog="${hex}" data-post="${escape(postId ?? "")}">` +
-        blogCardBody({ title: postId ? "Post on Orto" : "Blog on Orto", href: ortoBlogHref(origin, key, postId) }) +
+        blogCardBody({ title: postId ? t("Post on Orto") : t("Blog on Orto"), href: ortoBlogHref(origin, key, postId) }) +
       `</div>`
     );
   }
@@ -275,10 +276,10 @@ export function ortoCard(caption: string, origin = defaultNodeOrigin()): string 
           `<div class="blog-embed-head">` +
             `<span class="blog-badge orto-badge">&#x1F331; Orto</span>` +
           `</div>` +
-          `<a class="blog-embed-title post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Orto Workspace &amp; Blog</a>` +
-          `<p class="blog-embed-excerpt">Encrypted notes, tasks, calendar, bookmarks, and public blog on Freenet.</p>` +
+          `<a class="blog-embed-title post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Orto Workspace &amp; Blog")}</a>` +
+          `<p class="blog-embed-excerpt">${t("Encrypted notes, tasks, calendar, bookmarks, and public blog on Freenet.")}</p>` +
           `<div class="blog-embed-footer">` +
-            `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Open Orto &nearr;</a>` +
+            `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Open Orto")} &nearr;</a>` +
           `</div>` +
         `</div>` +
       `</div>`
@@ -306,15 +307,15 @@ export function fillOrto(
       card.innerHTML = post
         ? blogCardBody({
             site: mask(blog.title),
-            title: mask(post.title || "Untitled"),
+            title: mask(post.title || t("Untitled")),
             href: ortoBlogHref(origin, at.key, post.id),
             excerpt: mask(cleanExcerpt(post.content, 180)),
-            meta: post.createdAt ? new Date(post.createdAt).toLocaleDateString() : "",
+            meta: post.createdAt ? new Date(post.createdAt).toLocaleDateString(uiLocale()) : "",
           })
         : blogCardBody({
             title: mask(blog.title),
             href: ortoBlogHref(origin, at.key),
-            meta: `${blog.posts.length} ${blog.posts.length === 1 ? "post" : "posts"}`,
+            meta: tn(blog.posts.length, "{n} post", "{n} posts"),
           });
     });
   });

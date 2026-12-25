@@ -12,6 +12,7 @@ import { keyOf } from "./contractKey.ts";
 import { ANTE_CODE_HASH, VOTE_BITS, challengeBytes, checkProof, grind, votePurpose } from "./ante.ts";
 import { asBytes, cborDecode, cborEncode, enumVariant, mapGet, type CborValue } from "./cbor.ts";
 import { escapeHtml as esc } from "./html.ts";
+import { t, tn, uiLocale } from "./i18n.ts";
 
 /** FreePolls' web app: polls created here open there too. */
 export const FREEPOLLS_SITE = "9x8dZTsykTPC8n8LxDgwdvAocnqGaw8VVWutdjFggE2a";
@@ -135,17 +136,17 @@ async function anteCall(req: CborValue, timeoutMs?: number) {
  *  Same steps as FreePolls' `voteProof` (ui/src/lib.ts there). */
 async function voteProof(params: string, pk: string, step: (msg: string) => void): Promise<string> {
   const purpose = votePurpose(params, pk);
-  step("Opening your ante identity…");
+  step(t("Opening your ante identity…"));
   const vk = asBytes(mapGet((await anteCall("GetIdentity")).fields!, "verifying_key"));
-  step("Your Freenet node asks you to allow a few seconds of anti-spam work: approve it there…");
+  step(t("Your Freenet node asks you to allow a few seconds of anti-spam work: approve it there…"));
   const grant = await anteCall({ RequestGrind: { purpose, min_bits: VOTE_BITS } }, CONSENT_MS);
-  if (grant.variant === "Denied") throw new Error("You declined the anti-spam work, so the vote was not sent.");
+  if (grant.variant === "Denied") throw new Error(t("You declined the anti-spam work, so the vote was not sent."));
   const challenge = asBytes(mapGet(grant.fields!, "bytes"));
   if (bytesToHex(challenge) !== bytesToHex(challengeBytes(purpose, vk))) throw new Error("ante returned an unexpected challenge");
-  const nonce = await grind(challenge, VOTE_BITS, (n) => step(`Working… ${n.toLocaleString()} tries`));
-  step("Signing…");
+  const nonce = await grind(challenge, VOTE_BITS, (n) => step(t("Working… {n} tries", { n: n.toLocaleString(uiLocale()) })));
+  step(t("Signing…"));
   const signed = await anteCall({ Commit: { purpose, nonce, min_bits: VOTE_BITS, ts: Date.now() } }, CONSENT_MS);
-  if (signed.variant === "Denied") throw new Error("You declined the anti-spam work, so the vote was not sent.");
+  if (signed.variant === "Denied") throw new Error(t("You declined the anti-spam work, so the vote was not sent."));
   const proof = asBytes(mapGet(signed.fields!, "proof"));
   await checkProof(proof, purpose); // a bad proof here would only come back from the node as "Request timeout"
   return bytesToHex(proof);
@@ -173,11 +174,11 @@ export async function submitPollVote(
   step: (msg: string) => void,
   deps: PollVoteDeps = {},
 ): Promise<void> {
-  if (poll.questions.some((q) => !(q.id in answers))) throw new Error("Answer every question first.");
+  if (poll.questions.some((q) => !(q.id in answers))) throw new Error(t("Answer every question first."));
   const fetched = net.getWithKey
     ? await net.getWithKey(id, true)
     : await net.get(id, true).then((state) => (state ? { state, key: undefined as ContractKey | undefined } : null));
-  if (!fetched) throw new Error("Poll not found on the network.");
+  if (!fetched) throw new Error(t("Poll not found on the network."));
   const latestPoll = parsePoll(fetched.state) ?? poll;
 
   const [me, localKey] = await Promise.all([(deps.voter ?? voter)(id), (deps.localPollKey ?? pollKey)(params)]);
@@ -202,19 +203,19 @@ export async function submitPollVote(
 
   if (needsAnte) {
     const ante = latestPoll.byKey[me.pk]?.ante || (await getProof(params, me.pk, step));
-    step("Sending…");
+    step(t("Sending…"));
     await net.update(targetKey, deltaFor(ante));
     return;
   }
 
-  step("Sending…");
+  step(t("Sending…"));
   try {
     await net.update(targetKey, deltaFor(""));
   } catch (e) {
     const msg = e instanceof Error ? e.message : typeof e === "object" && e && "cause" in e ? String((e as { cause: unknown }).cause) : String(e);
     if (!/ante/i.test(msg)) throw e;
     const ante = await getProof(params, me.pk, step);
-    step("Sending…");
+    step(t("Sending…"));
     await net.update(targetKey, deltaFor(ante));
   }
 }
@@ -234,6 +235,13 @@ const LIVE_MS = 8000;
 let liveNet: PollNet | undefined;
 let liveTimer: ReturnType<typeof setInterval> | undefined;
 
+const headText = (poll: FpPoll): string =>
+  [
+    tn(poll.responses, "{n} response", "{n} responses"),
+    ...(poll.invite ? [t("invite only")] : []),
+    ...(votable(poll) ? [] : [t("vote with the link above")]),
+  ].join(" · ");
+
 /** Update counts and bars of the ready cards in place (inputs and half-made choices stay untouched). */
 async function refreshLive(): Promise<void> {
   if (!liveNet || document.hidden) return;
@@ -247,7 +255,7 @@ async function refreshLive(): Promise<void> {
       const qEls = card.querySelectorAll<HTMLElement>(".fp-q");
       if (qEls.length !== poll.questions.length) continue;
       const head = card.querySelector(".fp-head small");
-      if (head) head.textContent = head.textContent!.replace(/^\d+ responses?/, `${poll.responses} ${poll.responses === 1 ? "response" : "responses"}`);
+      if (head) head.textContent = headText(poll);
       poll.questions.forEach((q, qi) => {
         const max = Math.max(1, q.kind === "avail" ? Math.max(...q.counts) : q.answered);
         qEls[qi].querySelectorAll<HTMLElement>("li").forEach((li, i) => {
@@ -272,17 +280,16 @@ export function fillFreepolls(root: ParentNode, net: PollNet): void {
     let p = polls.get(id);
     if (!p) polls.set(id, (p = net.get(id).then((s) => (s ? parsePoll(s) : null)).catch(() => null)));
     void p.then(async (poll) => {
-      if (!poll) return void ((card.dataset.state = "missing"), (card.innerHTML = `<span class="fp-note">▤ FreePolls: poll not found on the network</span>`));
+      if (!poll) return void ((card.dataset.state = "missing"), (card.innerHTML = `<span class="fp-note">${t("▤ FreePolls: poll not found on the network")}</span>`));
       card.dataset.state = "ready";
       const ballot = votable(poll);
       const mine = ballot ? poll.byKey[(await voter(id).catch(() => null))?.pk ?? ""]?.answers : undefined;
       const qs = poll.questions
-        .map((q, qi) => `<div class="fp-q"><b>${esc(q.text)}</b>${q.kind === "text" ? `<small>${q.answered} written answers</small>` : `<ul>${rows(q, qi, ballot, mine?.[q.id])}</ul>`}</div>`)
+        .map((q, qi) => `<div class="fp-q"><b>${esc(q.text)}</b>${q.kind === "text" ? `<small>${t("{n} written answers", { n: q.answered })}</small>` : `<ul>${rows(q, qi, ballot, mine?.[q.id])}</ul>`}</div>`)
         .join("");
-      const how = ballot ? "" : " · vote with the link above";
       card.innerHTML =
-        `<div class="fp-head"><b>▤ ${esc(poll.title || "Poll")}</b><small>${poll.responses} ${poll.responses === 1 ? "response" : "responses"}${poll.invite ? " · invite only" : ""}${how}</small></div>${qs}` +
-        (ballot ? `<div class="fp-actions"><button type="button" class="btn-primary btn-sm fp-vote">${mine ? "Change vote" : "Vote"}</button><small class="fp-status"></small></div>` : "");
+        `<div class="fp-head"><b>▤ ${esc(poll.title || t("Poll"))}</b><small>${headText(poll)}</small></div>${qs}` +
+        (ballot ? `<div class="fp-actions"><button type="button" class="btn-primary btn-sm fp-vote">${mine ? t("Change vote") : t("Vote")}</button><small class="fp-status"></small></div>` : "");
       const btn = card.querySelector<HTMLButtonElement>(".fp-vote");
       if (!btn) return;
       const status = card.querySelector(".fp-status")!;
@@ -314,7 +321,7 @@ export const pollSchema = (p: NewPoll) => ({ title: p.question, questions: [{ id
 export async function createPoll(p: NewPoll, net: PollNet, origin: string): Promise<string> {
   const s = getStoredSession(), sk = await getAppKeySecret();
   if (!s?.cert || s.cert.challenge.split(".")[1] !== bytesToHex(await ed.getPublicKeyAsync(sk)))
-    throw new Error("Your sign-in does not delegate this device's app key: sign out and sign in again to create polls.");
+    throw new Error(t("Your sign-in does not delegate this device's app key: sign out and sign in again to create polls."));
   const params = s.persona + bytesToHex(crypto.getRandomValues(new Uint8Array(16))) + bytesToHex(enc(appPath()));
   const schema_json = JSON.stringify(pollSchema(p));
   const schema_sig = bytesToHex(await ed.signAsync(enc(`fps1|${params}|${schema_json}`), sk));

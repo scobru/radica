@@ -8,6 +8,7 @@ import { hexToBytes, bytesToHex } from "./crypto.ts";
 import { fromBase58, personaName } from "./whoiam.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { defaultNodeOrigin } from "./orto.ts";
+import { t, tn } from "./i18n.ts";
 
 /** Published Fisherman's Horizon web container contract key. */
 export const FH_SITE = "GyMDcXWozt4JNAz7mwPSpt9hjNyvijQRe4JhXzPAXPWm";
@@ -206,14 +207,14 @@ function renderSiteGroupsHtml(sites: FhSite[], origin: string, maxItems = 18): s
             `<a href="${esc(fhSiteHref(s, origin))}" target="_blank" rel="noopener noreferrer" title="${esc(s.key)}">${esc(s.name)}</a>`
         )
         .join("") +
-      (sites.length > maxItems ? `<span class="fh-more-pill">+${sites.length - maxItems} more</span>` : "") +
+      (sites.length > maxItems ? `<span class="fh-more-pill">${t("+{n} more", { n: sites.length - maxItems })}</span>` : "") +
       `</div>`
     );
   }
 
   const groups = new Map<string, FhSite[]>();
   for (const s of shown) {
-    const g = s.group || "Sites";
+    const g = s.group || t("Sites");
     let list = groups.get(g);
     if (!list) groups.set(g, (list = []));
     list.push(s);
@@ -237,7 +238,7 @@ function renderSiteGroupsHtml(sites: FhSite[], origin: string, maxItems = 18): s
           `</div>`
       )
       .join("") +
-    (sites.length > maxItems ? `<div class="fh-more-note">+${sites.length - maxItems} more on Fisherman's Horizon</div>` : "") +
+    (sites.length > maxItems ? `<div class="fh-more-note">${t("+{n} more on Fisherman's Horizon", { n: sites.length - maxItems })}</div>` : "") +
     `</div>`
   );
 }
@@ -250,20 +251,20 @@ export function fhProfileCard(
 ): string {
   if (!data || !data.sites.length) return "";
   const href = fhShareHref(data.persona, origin, data.siteKey || FH_SITE);
-  const countLabel = `${data.sites.length} curated Freenet site${data.sites.length === 1 ? "" : "s"}`;
+  const countLabel = tn(data.sites.length, "{n} curated Freenet site", "{n} curated Freenet sites");
 
   return (
     `<div class="blog-card fh-profile-card">` +
     `<div class="blog-card-head">` +
     `<span class="link-card-icon" aria-hidden="true">&#x2693;</span>` +
     `<span class="link-card-text">` +
-    `<span class="link-card-host">Bookmarks on Fisherman's Horizon</span>` +
-    `<span class="link-card-title">${esc(ownerLabel)}'s Freenet Links</span>` +
-    `<span class="blog-card-desc">${esc(countLabel)} &bull; Click a site to open or import all in FH</span>` +
+    `<span class="link-card-host">${t("Bookmarks on Fisherman's Horizon")}</span>` +
+    `<span class="link-card-title">${t("{name}'s Freenet Links", { name: esc(ownerLabel) })}</span>` +
+    `<span class="blog-card-desc">${esc(countLabel)} &bull; ${t("Click a site to open or import all in FH")}</span>` +
     `</span>` +
     `<div class="blog-card-actions">` +
-    `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open on Fisherman's Horizon" aria-label="Open on Fisherman's Horizon">\u2197</a>` +
-    `<button type="button" class="blog-card-toggle" aria-label="Toggle section" title="Collapse / expand">` +
+    `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${t("Open on {app}", { app: "Fisherman's Horizon" })}" aria-label="${t("Open on {app}", { app: "Fisherman's Horizon" })}">\u2197</a>` +
+    `<button type="button" class="blog-card-toggle" aria-label="${t("Toggle section")}" title="${t("Collapse / expand")}">` +
     `<svg class="blog-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
     `</button>` +
     `</div>` +
@@ -286,11 +287,11 @@ export function fhCard(caption: string, origin = defaultNodeOrigin()): string {
     `<span class="blog-badge fh-badge">&#x2693; Fisherman's Horizon</span>` +
     `<span class="blog-embed-sitename">@${esc(shortId)}</span>` +
     `</div>` +
-    `<a class="blog-embed-title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Shared Freenet Bookmarks</a>` +
-    `<p class="blog-embed-excerpt fh-embed-status">Loading curated Freenet sites…</p>` +
+    `<a class="blog-embed-title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Shared Freenet Bookmarks")}</a>` +
+    `<p class="blog-embed-excerpt fh-embed-status">${t("Loading curated Freenet sites…")}</p>` +
     `<div class="fh-embed-sites"></div>` +
     `<div class="blog-embed-footer">` +
-    `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open &amp; import on FH \u2197</a>` +
+    `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Open &amp; import on FH")} \u2197</a>` +
     `</div>` +
     `</div>` +
     `</div>`
@@ -314,12 +315,12 @@ export function fillFh(
       const sitesEl = card.querySelector<HTMLElement>(".fh-embed-sites");
       if (!data || !data.sites.length) {
         card.dataset.state = "empty";
-        if (statusEl) statusEl.textContent = "Open on Fisherman's Horizon to view or import this Freenet list.";
+        if (statusEl) statusEl.textContent = t("Open on Fisherman's Horizon to view or import this Freenet list.");
         return;
       }
       card.dataset.state = "ready";
       if (statusEl) {
-        statusEl.textContent = `${data.sites.length} curated site${data.sites.length === 1 ? "" : "s"} on Freenet:`;
+        statusEl.textContent = tn(data.sites.length, "{n} curated site on Freenet:", "{n} curated sites on Freenet:");
       }
       if (sitesEl) {
         sitesEl.innerHTML = renderSiteGroupsHtml(data.sites, origin, 12);

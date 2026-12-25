@@ -33,6 +33,7 @@ import { withBusy } from "./busy.ts";
 import { confirmDialog } from "./dialogs.ts";
 import { fractionAt, pseudoPeaks, wavePath } from "./waveform.ts";
 import { clampAt, formatAt, layoutAvatars, parseAt } from "./waveComments.ts";
+import { onUiLang, t, tn, uiLocale } from "./i18n.ts";
 
 /** A folded timed comment (`foldTrackComments` output, TASK-082); `at` (ms) missing = untimed. */
 export interface WaveComment { key: string; author: string; id: string; track: string; at?: number; text: string; ts: number }
@@ -128,7 +129,7 @@ export function createMusicPage(deps: MusicPageDeps) {
       const btn = row.querySelector<HTMLButtonElement>(".music-play-track-btn");
       if (btn) {
         btn.textContent = active && isPlaying ? "❚❚" : "▶";
-        btn.setAttribute("aria-label", active && isPlaying ? "Pause" : "Play");
+        btn.setAttribute("aria-label", active && isPlaying ? t("Pause") : t("Play"));
       }
     });
     syncWave();
@@ -181,7 +182,7 @@ export function createMusicPage(deps: MusicPageDeps) {
     if (seekInput) seekInput.disabled = isLive;
     if (timeEl) {
       timeEl.classList.toggle("gap-live", isLive);
-      if (isLive) timeEl.textContent = "LIVE";
+      if (isLive) timeEl.textContent = t("LIVE");
     }
     if (coverEl) {
       coverEl.innerHTML = "♪";
@@ -209,7 +210,7 @@ export function createMusicPage(deps: MusicPageDeps) {
     if (seekInput) seekInput.value = "0";
     if (live && track.releaseId !== `spore:${live.room}`) endLive();
     if (!track.isRadio) clearLiveRadio();
-    streamProgressText = "Loading…";
+    streamProgressText = t("Loading…");
     syncPlayerBar();
     if (timeEl) timeEl.textContent = streamProgressText;
 
@@ -234,8 +235,8 @@ export function createMusicPage(deps: MusicPageDeps) {
         (d, n) => {
           if (gen !== playGen) return;
           streamProgressText = track.isRadio
-            ? (d < n ? `Syncing ${d}/${n}` : "")
-            : (d < n ? `Loading ${d}/${n}` : "");
+            ? (d < n ? t("Syncing {done}/{total}", { done: d, total: n }) : "")
+            : (d < n ? t("Loading {done}/{total}", { done: d, total: n }) : "");
           if (timeEl && d < n && audioEl.paused) {
             timeEl.textContent = streamProgressText;
           }
@@ -253,7 +254,7 @@ export function createMusicPage(deps: MusicPageDeps) {
         streamProgressText = "";
         if (track.isRadio && liveRadio && liveRadio.fails < 3) {
           liveRadio.fails++;
-          if (timeEl) timeEl.textContent = "Skipping…";
+          if (timeEl) timeEl.textContent = t("Skipping…");
           const active = liveRadio;
           setTimeout(() => {
             if (gen === playGen && liveRadio === active) void active.tune(true);
@@ -261,8 +262,8 @@ export function createMusicPage(deps: MusicPageDeps) {
           return;
         }
         if (track.isRadio) clearLiveRadio();
-        deps.showToast("Could not load audio stream from Freenet.", true);
-        if (timeEl) timeEl.textContent = "Error";
+        deps.showToast(t("Could not load audio stream from Freenet."), true);
+        if (timeEl) timeEl.textContent = t("Error");
       }
     }
   }
@@ -313,8 +314,8 @@ export function createMusicPage(deps: MusicPageDeps) {
       return {
         ok: false,
         reason: channel.onlyFollowing
-          ? "No playable FreeTunes tracks from artists you follow yet."
-          : "No playable FreeTunes tracks found on Freenet yet.",
+          ? t("No playable FreeTunes tracks from artists you follow yet.")
+          : t("No playable FreeTunes tracks found on Freenet yet."),
       };
     }
     radioPlaylists.set(channel.id, { at: Date.now(), tracks: playlist });
@@ -334,7 +335,7 @@ export function createMusicPage(deps: MusicPageDeps) {
         trackIndex: chosen.trackIndex,
         title: chosen.title,
         artist: chosen.artist,
-        releaseTitle: channel.name,
+        releaseTitle: t(channel.name),
         owner: chosen.owner,
         coverId: chosen.coverId,
         durationMs: chosen.durationMs,
@@ -382,7 +383,7 @@ export function createMusicPage(deps: MusicPageDeps) {
     const queue = state.queue.filter((q) => !q.live);
     state = { ...state, queue, currentIndex: cur && !cur.live ? queue.indexOf(cur) : -1 };
     syncPlayerBar();
-    if (offAir) deps.showToast("The station is off air.");
+    if (offAir) deps.showToast(t("The station is off air."));
   }
 
   function playTrack(track: AudioQueueTrack) {
@@ -394,7 +395,7 @@ export function createMusicPage(deps: MusicPageDeps) {
     const wasEmpty = state.queue.length === 0;
     state = enqueueInQueue(state, track);
     syncPlayerBar();
-    deps.showToast(`Added "${track.title}" to queue.`);
+    deps.showToast(t('Added "{title}" to queue.', { title: track.title }));
     if (wasEmpty) void startCurrentTrack();
   }
 
@@ -471,13 +472,13 @@ export function createMusicPage(deps: MusicPageDeps) {
           `<img src="${esc(deps.getAuthorAvatar(c.author))}" alt="" loading="lazy" />` +
           `<span class="music-cmt-name">${esc(cleanText(deps.getAuthorName(c.author)))}</span>` +
           (c.at !== undefined
-            ? `<button type="button" class="music-cmt-at" data-act="seek" data-key="${esc(c.key)}" aria-label="Go to ${formatAt(c.at)}">${formatAt(c.at)}</button>`
+            ? `<button type="button" class="music-cmt-at" data-act="seek" data-key="${esc(c.key)}" aria-label="${t("Go to {time}", { time: formatAt(c.at) })}">${formatAt(c.at)}</button>`
             : "") +
         `</div>` +
         `<div class="music-cmt-text">${esc(cleanText(c.text))}</div>` +
         `<div class="music-cmt-actions">` +
-          (mine ? "" : act("report", "🚩 Report", "Report this comment") + act("hide", "🚫 Hide author", "Hide this comment's author")) +
-          (mine || (me && me === ownerOf(ctx.item)) ? act("remove", "Remove", "Remove this comment") : "") +
+          (mine ? "" : act("report", t("🚩 Report"), t("Report this comment")) + act("hide", t("🚫 Hide author"), t("Hide this comment's author"))) +
+          (mine || (me && me === ownerOf(ctx.item)) ? act("remove", t("Remove"), t("Remove this comment")) : "") +
         `</div>` +
       `</div>`
     );
@@ -513,7 +514,7 @@ export function createMusicPage(deps: MusicPageDeps) {
     const el = document.createElement("div");
     el.className = "music-cmt-pop";
     el.setAttribute("role", "dialog");
-    el.setAttribute("aria-label", "Comments");
+    el.setAttribute("aria-label", t("Comments"));
     el.innerHTML = cl.ids
       .map((k) => byKey.get(k))
       .filter((c): c is WaveComment => Boolean(c))
@@ -555,7 +556,7 @@ export function createMusicPage(deps: MusicPageDeps) {
           const first = byKey.get(cl.ids[0]);
           if (!first) return "";
           const n = cl.ids.length;
-          const label = n > 1 ? `${n} comments at ${formatAt(first.at ?? 0)}` : `Comment by ${deps.getAuthorName(first.author)} at ${formatAt(first.at ?? 0)}`;
+          const label = n > 1 ? t("{n} comments at {time}", { n, time: formatAt(first.at ?? 0) }) : t("Comment by {name} at {time}", { name: deps.getAuthorName(first.author), time: formatAt(first.at ?? 0) });
           return (
             `<div class="music-cmt-cluster" style="left:${cl.leftPct}%">` +
               `<button type="button" class="music-cmt-av" data-ci="${i}" aria-haspopup="dialog" aria-label="${esc(cleanText(label))}">` +
@@ -587,14 +588,14 @@ export function createMusicPage(deps: MusicPageDeps) {
     const toggle = row.querySelector<HTMLElement>(".music-cmt-toggle");
     if (toggle) {
       toggle.textContent = ctx.list.length ? `💬 ${ctx.list.length}` : "💬";
-      toggle.setAttribute("aria-label", `Comments (${ctx.list.length})`);
+      toggle.setAttribute("aria-label", t("Comments ({n})", { n: ctx.list.length }));
     }
     const panel = row.querySelector<HTMLElement>(".music-cmt-panel");
     if (panel) {
       const ordered = [...ctx.list].sort((a, b) => a.ts - b.ts || (a.key < b.key ? -1 : 1));
       panel.innerHTML = ordered.length
         ? ordered.map((c) => commentHtml(c, ctx)).join("")
-        : `<div class="music-cmt-empty">No comments yet.</div>`;
+        : `<div class="music-cmt-empty">${t("No comments yet.")}</div>`;
       bindCommentActions(panel, row);
     }
   }
@@ -635,11 +636,21 @@ export function createMusicPage(deps: MusicPageDeps) {
         await deps.reportComment(c.author, c.id, c.text.slice(0, 40));
         renderAllComments();
       } else if (act === "remove") {
-        await withBusy(b, "Removing…", () => deps.removeTrackComment(ctx.item.id, ctx.item.params, `${c.author}:${c.id}`));
+        await withBusy(b, t("Removing…"), () => deps.removeTrackComment(ctx.item.id, ctx.item.params, `${c.author}:${c.id}`));
         renderRow(row);
       }
     } catch (err: any) {
-      deps.showToast(`Could not ${act} the comment: ${err?.message || err}`, true);
+      const error = err?.message || err;
+      deps.showToast(
+        act === "remove"
+          ? t("Could not remove the comment: {error}", { error })
+          : act === "report"
+            ? t("Could not report the comment: {error}", { error })
+            : act === "hide"
+              ? t("Could not hide the comment: {error}", { error })
+              : t("Could not seek the comment: {error}", { error }),
+        true,
+      );
     }
   }
 
@@ -711,12 +722,12 @@ export function createMusicPage(deps: MusicPageDeps) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = textIn.value.trim();
-      if (!text || !deps.requireIdentity("comment")) return;
+      if (!text || !deps.requireIdentity(t("comment"))) return;
       let at: number | undefined;
       if (timeIn.value.trim()) {
         const p = parseAt(timeIn.value.trim());
         if (p === null) {
-          deps.showToast("Write the time like 1:23, or leave it empty.", true);
+          deps.showToast(t("Write the time like 1:23, or leave it empty."), true);
           return;
         }
         const durMs = ctx.rel.tracks[ctx.idx]?.ms || effectiveDuration() * 1000;
@@ -725,10 +736,10 @@ export function createMusicPage(deps: MusicPageDeps) {
       const mod = analyzeTextContent(text);
       if (
         (mod.containsPII || mod.isToxic) &&
-        !(await confirmDialog(`Local moderation warning: ${mod.warnings.join(", ") || "flagged content"}. Post anyway?`, { okLabel: "Post anyway" }))
+        !(await confirmDialog(t("Local moderation warning: {what}. Post anyway?", { what: mod.warnings.map((w) => t(w)).join(", ") || t("flagged content") }), { okLabel: t("Post anyway") }))
       ) return;
       try {
-        await withBusy(form.querySelector<HTMLElement>("button[type=submit]"), "Posting…", () =>
+        await withBusy(form.querySelector<HTMLElement>("button[type=submit]"), t("Posting…"), () =>
           deps.postTrackComment(ctx.item.id, ctx.item.params, ctx.track, at, text)
         );
         textIn.value = "";
@@ -736,7 +747,7 @@ export function createMusicPage(deps: MusicPageDeps) {
         armed = true;
         renderRow(row);
       } catch (err: any) {
-        deps.showToast(`Could not post the comment: ${err?.message || err}`, true);
+        deps.showToast(t("Could not post the comment: {error}", { error: err?.message || err }), true);
       }
     });
   }
@@ -763,11 +774,11 @@ export function createMusicPage(deps: MusicPageDeps) {
     });
 
     if (countPill) {
-      countPill.textContent = `${filtered.length} ${filtered.length === 1 ? "release" : "releases"}`;
+      countPill.textContent = tn(filtered.length, "{n} release", "{n} releases");
     }
 
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="music-empty">No FreeTunes releases found matching this filter.</div>`;
+      listEl.innerHTML = `<div class="music-empty">${t("No FreeTunes releases found matching this filter.")}</div>`;
       return;
     }
 
@@ -779,7 +790,7 @@ export function createMusicPage(deps: MusicPageDeps) {
       .map((item) => {
         const href = freetunesReleaseHref(item.id, item.params, 0, origin);
         const ms = item.ts > 1e12 ? item.ts : item.ts * 1000;
-        const dateStr = item.ts ? new Date(ms).toLocaleDateString() : "";
+        const dateStr = item.ts ? new Date(ms).toLocaleDateString(uiLocale()) : "";
         const isFollowing = followingSet.has(item.owner);
         const canFollow = Boolean(item.owner && item.owner !== myPubkey);
         return (
@@ -795,20 +806,20 @@ export function createMusicPage(deps: MusicPageDeps) {
               `</div>` +
               `<div class="music-release-actions">` +
                 (canFollow
-                  ? `<button type="button" class="btn-secondary btn-sm music-follow-btn ${isFollowing ? "is-following" : ""}" data-owner="${esc(item.owner)}">${isFollowing ? "✓ Following" : "+ Follow"}</button>`
+                  ? `<button type="button" class="btn-secondary btn-sm music-follow-btn ${isFollowing ? "is-following" : ""}" data-owner="${esc(item.owner)}">${isFollowing ? t("✓ Following") : t("+ Follow")}</button>`
                   : "") +
-                `<button type="button" class="btn-secondary btn-sm music-share-btn" data-release-id="${esc(item.id)}">Share</button>` +
+                `<button type="button" class="btn-secondary btn-sm music-share-btn" data-release-id="${esc(item.id)}">${t("Share")}</button>` +
                 (item.owner && item.owner !== myPubkey && deps.reportRelease
-                  ? `<button type="button" class="btn-secondary btn-sm music-report-btn" data-owner="${esc(item.owner)}" data-release-id="${esc(item.id)}" data-title="${esc(item.title)}" title="Report release">🚩</button>`
+                  ? `<button type="button" class="btn-secondary btn-sm music-report-btn" data-owner="${esc(item.owner)}" data-release-id="${esc(item.id)}" data-title="${esc(item.title)}" title="${t("Report release")}">🚩</button>`
                   : "") +
                 (item.owner && item.owner !== myPubkey
-                  ? `<button type="button" class="btn-secondary btn-sm music-hide-btn" data-owner="${esc(item.owner)}" title="Hide artist">🚫</button>`
+                  ? `<button type="button" class="btn-secondary btn-sm music-hide-btn" data-owner="${esc(item.owner)}" title="${t("Hide artist")}">🚫</button>`
                   : "") +
                 `<a class="btn-secondary btn-sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">↗</a>` +
               `</div>` +
             `</div>` +
             `<div class="music-tracklist" data-release-id="${esc(item.id)}">` +
-              `<div class="music-tracks-loading">Loading tracks…</div>` +
+              `<div class="music-tracks-loading">${t("Loading tracks…")}</div>` +
             `</div>` +
           `</article>`
         );
@@ -837,7 +848,7 @@ export function createMusicPage(deps: MusicPageDeps) {
           listEl.querySelectorAll<HTMLButtonElement>(".music-follow-btn").forEach((b) => {
             if (b.dataset.owner === owner) {
               b.classList.toggle("is-following", nowFollowing);
-              b.textContent = nowFollowing ? "✓ Following" : "+ Follow";
+              b.textContent = nowFollowing ? t("✓ Following") : t("+ Follow");
             }
           });
         } finally {
@@ -879,7 +890,7 @@ export function createMusicPage(deps: MusicPageDeps) {
       const cov = covEl.dataset.cover;
       if (!cov) return;
       void loadCoverUrl(cov, deps.getRawContract).then((url) => {
-        if (url) covEl.innerHTML = `<img src="${esc(url)}" alt="Cover" loading="lazy" />`;
+        if (url) covEl.innerHTML = `<img src="${esc(url)}" alt="${t("Cover")}" loading="lazy" />`;
       });
     });
 
@@ -890,7 +901,7 @@ export function createMusicPage(deps: MusicPageDeps) {
 
       void loadCachedRelease(id, deps.getRawContract).then((rel) => {
         if (!rel || !rel.tracks.length) {
-          tlEl.innerHTML = `<div class="music-tracks-loading">Release metadata unavailable on this node yet.</div>`;
+          tlEl.innerHTML = `<div class="music-tracks-loading">${t("Release metadata unavailable on this node yet.")}</div>`;
           return;
         }
         tlEl.innerHTML = rel.tracks
@@ -902,22 +913,22 @@ export function createMusicPage(deps: MusicPageDeps) {
             return (
               `<div class="music-track-row" data-release-id="${esc(item.id)}" data-idx="${idx}" data-track="${esc(tr.chunks[0] || "")}">` +
                 `<div class="music-track-main">` +
-                  `<button type="button" class="btn-primary btn-sm music-play-track-btn" data-idx="${idx}" aria-label="Play ${esc(tr.title)}">▶</button>` +
+                  `<button type="button" class="btn-primary btn-sm music-play-track-btn" data-idx="${idx}" aria-label="${t("Play {title}", { title: esc(tr.title) })}">▶</button>` +
                   `<span class="music-track-title">${idx + 1}. ${esc(cleanText(tr.title))}</span>` +
                   `<span class="music-track-dur">${dur}</span>` +
-                  `<button type="button" class="btn-secondary btn-sm music-cmt-toggle" aria-expanded="false" aria-label="Comments">💬</button>` +
-                  `<button type="button" class="btn-secondary btn-sm music-queue-track-btn" data-idx="${idx}" title="Add to queue">+ Queue</button>` +
+                  `<button type="button" class="btn-secondary btn-sm music-cmt-toggle" aria-expanded="false" aria-label="${t("Comments")}">💬</button>` +
+                  `<button type="button" class="btn-secondary btn-sm music-queue-track-btn" data-idx="${idx}" title="${t("Add to queue")}">${t("+ Queue")}</button>` +
                 `</div>` +
                 `<div class="music-wave-wrap">` +
-                  `<div class="music-wave" role="slider" tabindex="0" aria-label="Seek in ${esc(cleanText(tr.title))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00">` +
+                  `<div class="music-wave" role="slider" tabindex="0" aria-label="${t("Seek in {title}", { title: esc(cleanText(tr.title)) })}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00">` +
                     svg("all") + `<div class="done-clip">${svg("done")}</div>` +
                   `</div>` +
                   `<div class="music-cmt-lane"></div>` +
                 `</div>` +
                 `<form class="music-cmt-composer" autocomplete="off">` +
-                  `<input type="text" class="composer-input music-cmt-time" inputmode="numeric" placeholder="0:00" maxlength="8" aria-label="Comment at (minutes:seconds); empty for no time" title="Comment at; empty for no time" />` +
-                  `<input type="text" class="composer-input music-cmt-input" maxlength="500" placeholder="Comment at the play position…" aria-label="Comment on ${esc(cleanText(tr.title))}" />` +
-                  `<button type="submit" class="btn-primary btn-sm">Post</button>` +
+                  `<input type="text" class="composer-input music-cmt-time" inputmode="numeric" placeholder="0:00" maxlength="8" aria-label="${t("Comment at (minutes:seconds); empty for no time")}" title="${t("Comment at; empty for no time")}" />` +
+                  `<input type="text" class="composer-input music-cmt-input" maxlength="500" placeholder="${t("Comment at the play position…")}" aria-label="${t("Comment on {title}", { title: esc(cleanText(tr.title)) })}" />` +
+                  `<button type="submit" class="btn-primary btn-sm">${t("Post")}</button>` +
                 `</form>` +
                 `<div class="music-cmt-panel" hidden></div>` +
               `</div>`
@@ -943,7 +954,7 @@ export function createMusicPage(deps: MusicPageDeps) {
       renderReleases();
       return;
     }
-    if (listEl) listEl.innerHTML = `<div class="music-empty">Loading FreeTunes directory from Freenet…</div>`;
+    if (listEl) listEl.innerHTML = `<div class="music-empty">${t("Loading FreeTunes directory from Freenet…")}</div>`;
     try {
       directoryItems = await deps.loadDirectory();
       loadedDir = true;
@@ -952,6 +963,11 @@ export function createMusicPage(deps: MusicPageDeps) {
     }
     renderReleases();
   }
+
+  onUiLang(() => {
+    if (loadedDir) renderReleases();
+    syncPlayerBar();
+  });
 
   // Wire UI & Persistent Mini-Player events
   closeBtn?.addEventListener("click", () => deps.closeModal());

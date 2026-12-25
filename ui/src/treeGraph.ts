@@ -9,6 +9,7 @@ import { repostCountsOf } from "./repost.ts";
 import { parseArticleCaption } from "./articles.ts";
 import { freetunesArtistLink, freetunesLink, FT_TREE_PREFIX } from "./freetunes.ts";
 import { likers, type Community, type Post, type PostCategory } from "./types.ts";
+import { msg, t } from "./i18n.ts";
 
 export type TreeViewMode = "full" | "canopy" | "roots";
 export type TreeScope = "all" | "following";
@@ -166,21 +167,24 @@ const MAX_LEAVES_PER_POST = 10;
 const MAX_ROOTS = 64;
 
 const TREE_STAGES = [
-  { at: 0, name: "Seed", height: 40, girth: 6 },
-  { at: 15, name: "Sprout", height: 58, girth: 9 },
-  { at: 60, name: "Sapling", height: 78, girth: 12.5 },
-  { at: 180, name: "Young Tree", height: 98, girth: 16 },
-  { at: 500, name: "Canopy Tree", height: 118, girth: 20 },
-  { at: 1500, name: "Ancient Yggdrasil", height: 136, girth: 24 },
+  { at: 0, name: msg("Seed"), height: 40, girth: 6 },
+  { at: 15, name: msg("Sprout"), height: 58, girth: 9 },
+  { at: 60, name: msg("Sapling"), height: 78, girth: 12.5 },
+  { at: 180, name: msg("Young Tree"), height: 98, girth: 16 },
+  { at: 500, name: msg("Canopy Tree"), height: 118, girth: 20 },
+  { at: 1500, name: msg("Ancient Yggdrasil"), height: 136, girth: 24 },
 ] as const;
 
 const CATEGORY_BOUGHS: Record<PostCategory, { id: string; slug: string; label: string }> = {
-  thought: { id: "bough:thought", slug: "thoughts", label: "Thoughts" },
-  moment: { id: "bough:moment", slug: "moments", label: "Moments" },
-  event: { id: "bough:event", slug: "events", label: "Events" },
+  thought: { id: "bough:thought", slug: "thoughts", label: msg("Thoughts") },
+  moment: { id: "bough:moment", slug: "moments", label: msg("Moments") },
+  event: { id: "bough:event", slug: "events", label: msg("Events") },
 };
-const ARTICLE_BOUGH = { id: "bough:article", slug: "articles", label: "Articles" };
-const MUSIC_BOUGH = { id: "bough:music", slug: "music", label: "Music" };
+const ARTICLE_BOUGH = { id: "bough:article", slug: "articles", label: msg("Articles") };
+const MUSIC_BOUGH = { id: "bough:music", slug: "music", label: msg("Music") };
+
+/** What a post is, in the inspector. */
+const KIND_LABELS: Record<string, string> = { poll: msg("poll"), thought: msg("thought"), moment: msg("moment"), event: msg("event") };
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const round1 = (v: number) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : 0);
@@ -239,8 +243,8 @@ export function computeNetworkTreeStage(
 
   return {
     index,
-    name: cur.name,
-    nextName: next ? next.name : null,
+    name: t(cur.name),
+    nextName: next ? t(next.name) : null,
     progress,
     vitalityScore,
     trunkGirth: round1(trunkGirth),
@@ -516,7 +520,7 @@ export function buildTreeGraph(input: BuildTreeGraphInput): TreeGraphModel {
       if (!boughBuckets.has(cat.id)) {
         boughBuckets.set(cat.id, {
           slug: cat.slug,
-          label: cat.label,
+          label: t(cat.label),
           isCommunity: false,
           memberCount: 0,
           posts: [],
@@ -532,7 +536,7 @@ export function buildTreeGraph(input: BuildTreeGraphInput): TreeGraphModel {
     boughEntries = [...boughBuckets.entries()].slice(0, 3);
   }
   if (boughEntries.length === 0) {
-    boughEntries = [[CATEGORY_BOUGHS.thought.id, { slug: "thoughts", label: "Thoughts", isCommunity: false, memberCount: 0, posts: [] }]];
+    boughEntries = [[CATEGORY_BOUGHS.thought.id, { slug: "thoughts", label: t("Thoughts"), isCommunity: false, memberCount: 0, posts: [] }]];
   }
 
   boughEntries.sort((a, b) => b[1].posts.length - a[1].posts.length || b[1].memberCount - a[1].memberCount);
@@ -730,7 +734,7 @@ export function buildTreeGraph(input: BuildTreeGraphInput): TreeGraphModel {
   if (mePeer) {
     roots.push({
       pubkey: mePeer.pubkey,
-      name: mePeer.name || input.myName || "You",
+      name: mePeer.name || input.myName || t("You"),
       trustTier: 1,
       isMe: true,
       x: tapX,
@@ -997,8 +1001,8 @@ export function renderTreeSvg(
     `<g class="tree-soil-layer">` +
     `<path class="tree-soil-horizon" d="M-340 2Q0 -14 340 2Q0 16 -340 2Z"/>` +
     `<line class="tree-horizon-line" x1="-330" y1="2" x2="330" y2="2"/>` +
-    `<text class="tree-zone-label" x="-318" y="-10">CANOPY · POSTS &amp; REPLIES</text>` +
-    `<text class="tree-zone-label" x="-318" y="18">ROOTS · PERSONAS &amp; WEB OF TRUST</text>` +
+    `<text class="tree-zone-label" x="-318" y="-10">${t("CANOPY · POSTS &amp; REPLIES")}</text>` +
+    `<text class="tree-zone-label" x="-318" y="18">${t("ROOTS · PERSONAS &amp; WEB OF TRUST")}</text>` +
     `</g>`;
 
   // 3. Underground Roots
@@ -1038,14 +1042,14 @@ export function renderTreeSvg(
       const showLabel = r.isMe || r.trustTier === 1 || r.fresh || r.matched || selected || roots.length <= 22;
       const labelY = r.y + r.radius + 11;
       rootNodesHtml.push(
-        `<g class="${nodeCls}" data-node-type="root" data-pubkey="${escapeHtml(r.pubkey)}" tabindex="0" role="button" aria-label="Persona ${escapeHtml(r.name)} (${r.postCount} posts, ${r.commentCount} replies)">` +
+        `<g class="${nodeCls}" data-node-type="root" data-pubkey="${escapeHtml(r.pubkey)}" tabindex="0" role="button" aria-label="${t("Persona {name} ({posts} posts, {replies} replies)", { name: escapeHtml(r.name), posts: r.postCount, replies: r.commentCount })}">` +
           (r.fresh ? `<circle class="tree-pulse" cx="${r.x}" cy="${r.y}" r="${round1(r.radius + 4)}"/>` : "") +
           (r.supporter ? `<circle class="tree-supporter-ring" cx="${r.x}" cy="${r.y}" r="${round1(r.radius + 2.4)}"/>` : "") +
           `<circle class="tree-root-dot" cx="${r.x}" cy="${r.y}" r="${r.radius}"/>` +
           (showLabel
             ? `<text class="tree-node-label" x="${r.x}" y="${round1(labelY)}" text-anchor="middle">${escapeHtml(cut(r.name, 13))}</text>`
             : "") +
-          `<title>${escapeHtml(r.name)} · ${r.postCount} posts · ${r.commentCount} replies · ${round1(r.linfaTotal)} Linfa</title>` +
+          `<title>${t("{name} · {posts} posts · {replies} replies · {linfa} Linfa", { name: escapeHtml(r.name), posts: r.postCount, replies: r.commentCount, linfa: round1(r.linfaTotal) })}</title>` +
           `</g>`
       );
     }
@@ -1073,10 +1077,10 @@ export function renderTreeSvg(
         `<path class="tree-bough${boughSelected ? " selected" : ""}" stroke-width="${boughWidth}" d="M${b.startX} ${b.startY} Q${round1(cx)} ${round1(cy)} ${b.x} ${b.y}"/>`
       );
       boughNodeHtml.push(
-        `<g class="tree-node tree-bough-node${b.isCommunity ? " community" : ""}${boughSelected ? " selected" : ""}" data-node-type="bough" data-bough-id="${escapeHtml(b.id)}" tabindex="0" role="button" aria-label="Bough ${escapeHtml(b.label)} (${b.postCount} posts)">` +
+        `<g class="tree-node tree-bough-node${b.isCommunity ? " community" : ""}${boughSelected ? " selected" : ""}" data-node-type="bough" data-bough-id="${escapeHtml(b.id)}" tabindex="0" role="button" aria-label="${t("Bough {name} ({posts} posts)", { name: escapeHtml(b.label), posts: b.postCount })}">` +
           `<rect class="tree-bough-pill" x="${round1(b.x - 42)}" y="${round1(b.y - 11)}" width="84" height="20" rx="10"/>` +
           `<text class="tree-bough-label" x="${b.x}" y="${round1(b.y + 3)}" text-anchor="middle">${escapeHtml(cut(b.label, 14))}</text>` +
-          `<title>${escapeHtml(b.label)} · ${b.postCount} posts</title>` +
+          `<title>${t("{name} · {posts} posts", { name: escapeHtml(b.label), posts: b.postCount })}</title>` +
           `</g>`
       );
     }
@@ -1102,7 +1106,7 @@ export function renderTreeSvg(
           .join(" ");
 
         leafHtml.push(
-          `<g data-sim="${i}" class="${lCls}" data-node-type="comment" data-post-id="${escapeHtml(l.postId)}" data-comment-id="${escapeHtml(l.id)}" data-author="${escapeHtml(l.author)}" transform="translate(${l.branchX} ${l.branchY}) rotate(${deg})" tabindex="0" role="button" aria-label="Reply by ${escapeHtml(l.authorName)}">` +
+          `<g data-sim="${i}" class="${lCls}" data-node-type="comment" data-post-id="${escapeHtml(l.postId)}" data-comment-id="${escapeHtml(l.id)}" data-author="${escapeHtml(l.author)}" transform="translate(${l.branchX} ${l.branchY}) rotate(${deg})" tabindex="0" role="button" aria-label="${t("Reply by {name}", { name: escapeHtml(l.authorName) })}">` +
             `<path class="tree-leaf-shape" d="${leafSvgPath(l.size)}"/>` +
             `<title>${escapeHtml(l.authorName)}: ${escapeHtml(cut(plainMentions(l.text), 80))}</title>` +
             `</g>`
@@ -1132,13 +1136,13 @@ export function renderTreeSvg(
 
       const preview = plainMentions(p.caption || "").replace(/\s+/g, " ").trim();
       postNodeHtml.push(
-        `<g data-sim="${i}" class="${pCls}" data-node-type="post" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(p.author)}" tabindex="0" role="button" aria-label="Post by ${escapeHtml(p.authorName)}">` +
+        `<g data-sim="${i}" class="${pCls}" data-node-type="post" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(p.author)}" tabindex="0" role="button" aria-label="${t("Post by {name}", { name: escapeHtml(p.authorName) })}">` +
           (p.fresh ? `<circle class="tree-pulse" cx="${p.x}" cy="${p.y}" r="${round1(p.radius + 3.5)}"/>` : "") +
           `<circle class="tree-post-bud" cx="${p.x}" cy="${p.y}" r="${p.radius}"/>` +
           (p.commentsCount > 0
             ? `<text class="tree-post-count" x="${p.x}" y="${round1(p.y + 3)}" text-anchor="middle">${p.commentsCount}</text>`
             : "") +
-          `<title>${escapeHtml(p.authorName)}: ${escapeHtml(cut(preview || "(media)", 90))} · ${p.likesCount} likes · ${p.commentsCount} replies</title>` +
+          `<title>${t("{name}: {text} · {likes} likes · {replies} replies", { name: escapeHtml(p.authorName), text: escapeHtml(cut(preview || t("(media)"), 90)), likes: p.likesCount, replies: p.commentsCount })}</title>` +
           `</g>`
       );
     }
@@ -1161,7 +1165,7 @@ export function renderTreeSvg(
       : "";
 
   return (
-    `<svg class="radica-tree-svg" viewBox="${vb}" role="group" aria-label="Radica Living Tree graph">` +
+    `<svg class="radica-tree-svg" viewBox="${vb}" role="group" aria-label="${t("Radica Living Tree graph")}">` +
     `<defs>` +
     `<radialGradient id="tree-canopy-grad" cx="50%" cy="50%" r="50%">` +
     `<stop offset="0%" stop-color="var(--linfa-leaf-1)" stop-opacity="0.24"/>` +
@@ -1193,29 +1197,29 @@ export function renderTreeInspectorHtml(
   if (!selection) {
     const pct = Math.round(stage.progress * 100);
     const nextHint = stage.nextName
-      ? `${pct}% toward <b>${escapeHtml(stage.nextName)}</b>`
-      : "Maximum botanical canopy reached — keep growing leaves!";
+      ? t("{pct}% toward <b>{stage}</b>", { pct, stage: escapeHtml(stage.nextName) })
+      : t("Maximum botanical canopy reached — keep growing leaves!");
 
     return (
       `<div class="tree-insp-card">` +
-      `<div class="tree-insp-kicker">Network Organism</div>` +
+      `<div class="tree-insp-kicker">${t("Network Organism")}</div>` +
       `<h4 class="tree-insp-title">${escapeHtml(stage.name)}</h4>` +
       `<div class="tree-insp-progress"><div class="tree-insp-bar"><span style="width: ${pct}%"></span></div><div class="tree-insp-sub">${nextHint}</div></div>` +
       `<div class="tree-stat-grid">` +
-      `<div class="tree-stat-tile"><b>${stats.users}</b><span>Personas</span></div>` +
-      `<div class="tree-stat-tile"><b>${stats.communities}</b><span>Boughs (r/)</span></div>` +
-      `<div class="tree-stat-tile"><b>${stats.posts}</b><span>Branches</span></div>` +
-      `<div class="tree-stat-tile"><b>${stats.comments}</b><span>Leaves</span></div>` +
-      `<div class="tree-stat-tile"><b>${stats.likes}</b><span>Likes</span></div>` +
-      `<div class="tree-stat-tile"><b>${stats.freshPosts}</b><span>Fresh 24h</span></div>` +
+      `<div class="tree-stat-tile"><b>${stats.users}</b><span>${t("Personas")}</span></div>` +
+      `<div class="tree-stat-tile"><b>${stats.communities}</b><span>${t("Boughs (r/)")}</span></div>` +
+      `<div class="tree-stat-tile"><b>${stats.posts}</b><span>${t("Branches")}</span></div>` +
+      `<div class="tree-stat-tile"><b>${stats.comments}</b><span>${t("Leaves")}</span></div>` +
+      `<div class="tree-stat-tile"><b>${stats.likes}</b><span>${t("Likes")}</span></div>` +
+      `<div class="tree-stat-tile"><b>${stats.freshPosts}</b><span>${t("Fresh 24h")}</span></div>` +
       `</div>` +
       `<div class="tree-legend">` +
-      `<div><span class="tree-dot-sample bud"></span> Post branch (size = likes &amp; replies)</div>` +
-      `<div><span class="tree-dot-sample leaf"></span> Comment leaf (bright = last 24h)</div>` +
-      `<div><span class="tree-dot-sample root"></span> Persona root (pulses when active)</div>` +
+      `<div><span class="tree-dot-sample bud"></span> ${t("Post branch (size = likes &amp; replies)")}</div>` +
+      `<div><span class="tree-dot-sample leaf"></span> ${t("Comment leaf (bright = last 24h)")}</div>` +
+      `<div><span class="tree-dot-sample root"></span> ${t("Persona root (pulses when active)")}</div>` +
       `</div>` +
-      `<p class="tree-insp-hint">Click any root, bough, post branch, or leaf on the tree to trace sap links and jump straight into Radica.</p>` +
-      `<button type="button" class="btn-secondary btn-sm tree-insp-btn btn-icon-text" data-tree-open-milestones="true">${renderIcon("radica", { className: "icon-xs" })} <span>View Network Milestones</span></button>` +
+      `<p class="tree-insp-hint">${t("Click any root, bough, post branch, or leaf on the tree to trace sap links and jump straight into Radica.")}</p>` +
+      `<button type="button" class="btn-secondary btn-sm tree-insp-btn btn-icon-text" data-tree-open-milestones="true">${renderIcon("radica", { className: "icon-xs" })} <span>${t("View Network Milestones")}</span></button>` +
       `</div>`
     );
   }
@@ -1244,23 +1248,24 @@ export function renderTreeInspectorHtml(
       );
     });
 
+    const kind: string = branch?.isPoll ? "poll" : post?.category ?? "thought";
     const isRelease = selection.postId.startsWith(FT_TREE_PREFIX); // a FreeTunes release, not a Radica post
     return (
       `<div class="tree-insp-card">` +
-      `<div class="tree-insp-head"><div><div class="tree-insp-kicker">${isRelease ? "FreeTunes Release" : "Post Branch"}</div><h4 class="tree-insp-title">${escapeHtml(isRelease ? (caption ?? "").split("\n")[0] : authorName)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="Back to overview">✕</button></div>` +
-      (comm ? `<div class="tree-insp-pill">r/${escapeHtml(comm.slug)}</div>` : `<div class="tree-insp-pill">${escapeHtml(branch?.isPoll ? "poll" : post?.category ?? "thought")}</div>`) +
-      `<div class="tree-insp-body">${escapeHtml(cut(caption || "(Media post)", 280))}</div>` +
+      `<div class="tree-insp-head"><div><div class="tree-insp-kicker">${isRelease ? t("FreeTunes Release") : t("Post Branch")}</div><h4 class="tree-insp-title">${escapeHtml(isRelease ? (caption ?? "").split("\n")[0] : authorName)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="${t("Back to overview")}">✕</button></div>` +
+      (comm ? `<div class="tree-insp-pill">r/${escapeHtml(comm.slug)}</div>` : `<div class="tree-insp-pill">${escapeHtml(KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : kind)}</div>`) +
+      `<div class="tree-insp-body">${escapeHtml(cut(caption || t("(Media post)"), 280))}</div>` +
       `<div class="tree-insp-metrics"><span class="btn-icon-text">${renderIcon("heart", { className: "icon-xs" })} ${likes}</span><span class="btn-icon-text">${renderIcon("messageSquare", { className: "icon-xs" })} ${comments.length}</span><span class="btn-icon-text">${renderIcon("repeat", { className: "icon-xs" })} ${branch?.repostsCount ?? 0}</span></div>` +
       `<div class="tree-insp-actions">` +
-      `<button type="button" class="btn-primary btn-sm" data-tree-open-post="${escapeHtml(selection.postId)}" data-tree-author="${escapeHtml(selection.author)}">${isRelease ? "Play in Music →" : "Open Post →"}</button>` +
+      `<button type="button" class="btn-primary btn-sm" data-tree-open-post="${escapeHtml(selection.postId)}" data-tree-author="${escapeHtml(selection.author)}">${isRelease ? t("Play in Music →") : t("Open Post →")}</button>` +
       (isRelease
         ? ""
-        : `<button type="button" class="btn-secondary btn-sm" data-tree-open-profile="${escapeHtml(selection.author)}">View Author</button>` +
-          `<button type="button" class="btn-secondary btn-sm" data-tree-focus-author="${escapeHtml(selection.author)}">Trace Author Sap</button>`) +
+        : `<button type="button" class="btn-secondary btn-sm" data-tree-open-profile="${escapeHtml(selection.author)}">${t("View Author")}</button>` +
+          `<button type="button" class="btn-secondary btn-sm" data-tree-focus-author="${escapeHtml(selection.author)}">${t("Trace Author Sap")}</button>`) +
       `</div>` +
       (commentItems.length
-        ? `<div class="tree-insp-subhead">Leaves on this branch (${comments.length})</div><div class="tree-insp-leaf-list">${commentItems.join("")}</div>`
-        : `<p class="tree-insp-hint">No reply leaves on this branch yet.</p>`) +
+        ? `<div class="tree-insp-subhead">${t("Leaves on this branch")} (${comments.length})</div><div class="tree-insp-leaf-list">${commentItems.join("")}</div>`
+        : `<p class="tree-insp-hint">${t("No reply leaves on this branch yet.")}</p>`) +
       `</div>`
     );
   }
@@ -1274,13 +1279,13 @@ export function renderTreeInspectorHtml(
 
     return (
       `<div class="tree-insp-card">` +
-      `<div class="tree-insp-head"><div><div class="tree-insp-kicker">Comment Leaf</div><h4 class="tree-insp-title">${escapeHtml(authorName)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="Back to overview">✕</button></div>` +
-      `<div class="tree-insp-body">${escapeHtml(cut(text || "(Reply)", 280))}</div>` +
-      (parentPreview ? `<div class="tree-insp-quote">On branch: ${escapeHtml(cut(parentPreview, 110))}</div>` : "") +
+      `<div class="tree-insp-head"><div><div class="tree-insp-kicker">${t("Comment Leaf")}</div><h4 class="tree-insp-title">${escapeHtml(authorName)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="${t("Back to overview")}">✕</button></div>` +
+      `<div class="tree-insp-body">${escapeHtml(cut(text || t("(Reply)"), 280))}</div>` +
+      (parentPreview ? `<div class="tree-insp-quote">${t("On branch: {text}", { text: escapeHtml(cut(parentPreview, 110)) })}</div>` : "") +
       `<div class="tree-insp-actions">` +
-      (post ? `<button type="button" class="btn-primary btn-sm" data-tree-open-post="${escapeHtml(post.id)}" data-tree-author="${escapeHtml(post.author)}">Open Thread →</button>` : "") +
-      (post ? `<button type="button" class="btn-secondary btn-sm" data-tree-select-post="${escapeHtml(post.id)}" data-tree-author="${escapeHtml(post.author)}">↑ Select Parent Branch</button>` : "") +
-      `<button type="button" class="btn-secondary btn-sm" data-tree-open-profile="${escapeHtml(selection.author)}">View Commenter</button>` +
+      (post ? `<button type="button" class="btn-primary btn-sm" data-tree-open-post="${escapeHtml(post.id)}" data-tree-author="${escapeHtml(post.author)}">${t("Open Thread →")}</button>` : "") +
+      (post ? `<button type="button" class="btn-secondary btn-sm" data-tree-select-post="${escapeHtml(post.id)}" data-tree-author="${escapeHtml(post.author)}">${t("↑ Select Parent Branch")}</button>` : "") +
+      `<button type="button" class="btn-secondary btn-sm" data-tree-open-profile="${escapeHtml(selection.author)}">${t("View Commenter")}</button>` +
       `</div>` +
       `</div>`
     );
@@ -1290,24 +1295,24 @@ export function renderTreeInspectorHtml(
     const root = model.roots.find((r) => r.pubkey === selection.pubkey);
     const name = root?.name || getDisplayName(selection.pubkey);
     const tierLabel = root?.isMe
-      ? "You (Taproot)"
+      ? t("You (Taproot)")
       : root?.trustTier === 1
-        ? "Followed Root (Tier 1)"
+        ? t("Followed Root (Tier 1)")
         : root?.trustTier === 2
-          ? "Friend of Friend / Supporter (Tier 2)"
-          : "Discovered Peer";
+          ? t("Friend of Friend / Supporter (Tier 2)")
+          : t("Discovered Peer");
     const linfaTotal = root?.linfaTotal ?? 0;
 
     return (
       `<div class="tree-insp-card">` +
-      `<div class="tree-insp-head"><div><div class="tree-insp-kicker">Underground Root</div><h4 class="tree-insp-title">${escapeHtml(name)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="Back to overview">✕</button></div>` +
+      `<div class="tree-insp-head"><div><div class="tree-insp-kicker">${t("Underground Root")}</div><h4 class="tree-insp-title">${escapeHtml(name)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="${t("Back to overview")}">✕</button></div>` +
       `<div class="tree-insp-mono">${escapeHtml(shortenKey(selection.pubkey))}</div>` +
       `<div class="tree-insp-pill">${escapeHtml(tierLabel)}</div>` +
       `<div class="tree-insp-mini-plant">${plantSvg(selection.pubkey, linfaTotal)}</div>` +
-      `<div class="tree-insp-metrics"><span>${round1(linfaTotal)} Linfa</span><span>${root?.postCount ?? 0} posts</span><span>${root?.commentCount ?? 0} replies</span></div>` +
+      `<div class="tree-insp-metrics"><span>${round1(linfaTotal)} Linfa</span><span>${t("{n} posts", { n: root?.postCount ?? 0 })}</span><span>${t("{n} replies", { n: root?.commentCount ?? 0 })}</span></div>` +
       `<div class="tree-insp-actions">` +
-      `<button type="button" class="btn-primary btn-sm" data-tree-open-profile="${escapeHtml(selection.pubkey)}">Open Profile →</button>` +
-      `<button type="button" class="btn-secondary btn-sm" data-tree-focus-author="${escapeHtml(selection.pubkey)}">Highlight Sap Activity</button>` +
+      `<button type="button" class="btn-primary btn-sm" data-tree-open-profile="${escapeHtml(selection.pubkey)}">${t("Open Profile →")}</button>` +
+      `<button type="button" class="btn-secondary btn-sm" data-tree-focus-author="${escapeHtml(selection.pubkey)}">${t("Highlight Sap Activity")}</button>` +
       `</div>` +
       `</div>`
     );
@@ -1318,12 +1323,12 @@ export function renderTreeInspectorHtml(
   const comm = bough?.isCommunity ? communities.find((c) => c.id === bough.id) : undefined;
   return (
     `<div class="tree-insp-card">` +
-    `<div class="tree-insp-head"><div><div class="tree-insp-kicker">${bough?.isCommunity ? "Community Bough" : "Category Bough"}</div><h4 class="tree-insp-title">${escapeHtml(bough?.label ?? selection.boughId)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="Back to overview">✕</button></div>` +
+    `<div class="tree-insp-head"><div><div class="tree-insp-kicker">${bough?.isCommunity ? t("Community Bough") : t("Category Bough")}</div><h4 class="tree-insp-title">${escapeHtml(bough?.label ?? selection.boughId)}</h4></div><button type="button" class="btn-secondary btn-xs" data-tree-clear-selection="true" title="${t("Back to overview")}">✕</button></div>` +
     (comm?.description ? `<div class="tree-insp-body">${escapeHtml(cut(comm.description, 220))}</div>` : "") +
-    `<div class="tree-insp-metrics"><span>${bough?.postCount ?? 0} branches</span>${bough?.isCommunity ? `<span>${bough.memberCount} members</span>` : ""}</div>` +
+    `<div class="tree-insp-metrics"><span>${t("{n} branches", { n: bough?.postCount ?? 0 })}</span>${bough?.isCommunity ? `<span>${t("{n} members", { n: bough.memberCount })}</span>` : ""}</div>` +
     `<div class="tree-insp-actions">` +
-    (comm ? `<button type="button" class="btn-primary btn-sm" data-tree-open-comm="${escapeHtml(comm.id)}">Open r/${escapeHtml(comm.slug)} →</button>` : "") +
-    (comm ? `<button type="button" class="btn-secondary btn-sm" data-tree-filter-comm="${escapeHtml(comm.id)}">Filter Tree to Bough</button>` : "") +
+    (comm ? `<button type="button" class="btn-primary btn-sm" data-tree-open-comm="${escapeHtml(comm.id)}">${t("Open {community} →", { community: `r/${escapeHtml(comm.slug)}` })}</button>` : "") +
+    (comm ? `<button type="button" class="btn-secondary btn-sm" data-tree-filter-comm="${escapeHtml(comm.id)}">${t("Filter Tree to Bough")}</button>` : "") +
     `</div>` +
     `</div>`
   );

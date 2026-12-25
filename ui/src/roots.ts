@@ -1,5 +1,6 @@
 // "Your roots": you at the center, a root to each person you follow. A root that posted lately pulses.
 import { escapeHtml as escape } from "./html.ts";
+import { t } from "./i18n.ts";
 const cut = (t: string) => (t.length > 11 ? t.slice(0, 10) + "…" : t);
 
 export interface Root {
@@ -29,16 +30,16 @@ export function rootsSvg(roots: Root[], max = 12): string {
     const lx = x + cos * 13;
     const ly = y + Math.sin(a) * 19 + 5; // clear of the dot and its pulse above and below
     nodes.push(
-      `<g class="root-node${f}" data-author="${escape(r.pk)}" tabindex="0" role="button" aria-label="${escape(r.name)}${r.fresh ? ", posted lately" : ""}">` +
+      `<g class="root-node${f}" data-author="${escape(r.pk)}" tabindex="0" role="button" aria-label="${r.fresh ? t("{name}, posted lately", { name: escape(r.name) }) : escape(r.name)}">` +
         (r.fresh ? `<circle class="root-pulse" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8"></circle>` : "") +
         `<circle class="root-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7"></circle>` +
         `<text class="root-label" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}">${escape(cut(r.name))}</text></g>`
     );
   });
   return (
-    `<svg class="roots-svg" viewBox="-60 -14 440 288" role="group" aria-label="Your roots: the people you follow">` +
+    `<svg class="roots-svg" viewBox="-60 -14 440 288" role="group" aria-label="${t("Your roots: the people you follow")}">` +
     lines.join("") +
-    `<circle class="root-center" cx="${cx}" cy="${cy}" r="17"></circle><text class="root-center-label" x="${cx}" y="${cy + 4}" text-anchor="middle">You</text>` +
+    `<circle class="root-center" cx="${cx}" cy="${cy}" r="17"></circle><text class="root-center-label" x="${cx}" y="${cy + 4}" text-anchor="middle">${t("You")}</text>` +
     nodes.join("") +
     `</svg>`
   );

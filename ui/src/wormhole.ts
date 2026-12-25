@@ -5,6 +5,7 @@
 
 import { escapeHtml as esc } from "./html.ts";
 import { defaultNodeOrigin } from "./orto.ts";
+import { t } from "./i18n.ts";
 
 /** Published FreeHole web container contract key on Freenet. */
 export const FREEHOLE_SITE = "6d7GS576m4QBnsHh6fjdYYJfBZbCkR1W7Cu2xaqa78sp";
@@ -92,19 +93,19 @@ export function freeholeCard(caption: string, origin = defaultNodeOrigin()): str
       `<div class="blog-embed-card">` +
       `<div class="blog-embed-head">` +
       `<span class="blog-badge wormhole-badge">&#x1F300; FreeHole P2P</span>` +
-      `<span class="blog-embed-sitename">E2EE Transfer</span>` +
+      `<span class="blog-embed-sitename">${t("E2EE Transfer")}</span>` +
       `</div>` +
       `<div class="wormhole-code-box">` +
-      `<span class="wormhole-code-label">Transfer Code:</span>` +
+      `<span class="wormhole-code-label">${t("Transfer Code:")}</span>` +
       `<code class="wormhole-code-val">${esc(ref.code)}</code>` +
-      `<button type="button" class="wormhole-copy-btn btn-secondary btn-xs" data-copy-code="${esc(ref.code)}" title="Copy transfer code">Copy</button>` +
+      `<button type="button" class="wormhole-copy-btn btn-secondary btn-xs" data-copy-code="${esc(ref.code)}" title="${t("Copy transfer code")}">${t("Copy")}</button>` +
       `</div>` +
-      `<p class="blog-embed-excerpt">Decentralized Freenet chunk contract file transfer with Reed-Solomon redundancy. Sovereign and serverless.</p>` +
+      `<p class="blog-embed-excerpt">${t("Decentralized Freenet chunk contract file transfer with Reed-Solomon redundancy. Sovereign and serverless.")}</p>` +
       `<div class="wormhole-cli-snippet">` +
       `<code>fh receive ${esc(ref.code)} --freenet</code>` +
       `</div>` +
       `<div class="blog-embed-footer">` +
-      `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Receive on FreeHole \u2197</a>` +
+      `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Receive on FreeHole")} \u2197</a>` +
       `</div>` +
       `</div>` +
       `</div>`
@@ -118,10 +119,10 @@ export function freeholeCard(caption: string, origin = defaultNodeOrigin()): str
     `<span class="blog-badge wormhole-badge">&#x1F300; FreeHole</span>` +
     `<span class="blog-embed-sitename">Freenet</span>` +
     `</div>` +
-    `<a class="blog-embed-title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Decentralized P2P File Transfer</a>` +
-    `<p class="blog-embed-excerpt">High-performance sovereign file transfer using Freenet chunk contracts with Reed-Solomon redundancy.</p>` +
+    `<a class="blog-embed-title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Decentralized P2P File Transfer")}</a>` +
+    `<p class="blog-embed-excerpt">${t("High-performance sovereign file transfer using Freenet chunk contracts with Reed-Solomon redundancy.")}</p>` +
     `<div class="blog-embed-footer">` +
-    `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open FreeHole \u2197</a>` +
+    `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Open FreeHole")} \u2197</a>` +
     `</div>` +
     `</div>` +
     `</div>`
@@ -140,9 +141,8 @@ export function fillFreeHole(root: ParentNode): void {
       const code = btn.dataset.copyCode;
       if (!code) return;
       void navigator.clipboard.writeText(code).then(() => {
-        const orig = btn.textContent;
-        btn.textContent = "Copied!";
-        setTimeout(() => (btn.textContent = orig), 2000);
+        btn.textContent = t("Copied!");
+        setTimeout(() => (btn.textContent = t("Copy")), 2000);
       });
     });
   });

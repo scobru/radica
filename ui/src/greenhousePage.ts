@@ -30,6 +30,7 @@ import { AI_REPORTERS, RADICA_MAINTAINER } from "./types.ts";
 import { verifiedGhostkeys } from "./ghostkey.ts";
 import { verifiedPohs, parseStoredPoh } from "./viso.ts";
 import { renderIcon } from "./icons.ts";
+import { msg, onUiLang, t, tn } from "./i18n.ts";
 
 export interface GreenhouseLinfaInfo {
   weights: Map<string, number>;
@@ -55,15 +56,16 @@ let kindFilter: "all" | SeedKind = "all";
 let searchQuery = "";
 let sortOverride: SeedSort | "" = "";
 let composerOpen = false;
+let opened = false;
 let lastCanVote = false;
 let lastMe = "";
 const verified = new Map<string, SupporterTier | null>(); // `${author}|${token}` -> tier, or null when it does not verify
 
 const BUCKET_META: Record<SeedBucket, string> = {
-  voting: "🗳️ Voting",
-  planned: "🗓️ Planned",
-  done: "✅ Done",
-  archive: "📦 Archive",
+  voting: msg("🗳️ Voting"),
+  planned: msg("🗓️ Planned"),
+  done: msg("✅ Done"),
+  archive: msg("📦 Archive"),
 };
 
 const myGhostkey = (): string | null => {
@@ -105,36 +107,44 @@ async function tiers(): Promise<(author: string) => SupporterTier | undefined> {
   };
 }
 
+const warningText = (warnings: string[]) => warnings.map((w) => t(w)).join("\n");
+
+/** What went wrong, for a toast. */
+const reasonOf = (err: any): string => {
+  const reason: string = err?.message || String(err);
+  return t(reason);
+};
+
 const left = (ms: number) => {
   const h = Math.ceil(ms / 3_600_000);
-  return h > 48 ? `${Math.ceil(h / 24)} days left` : `${h} h left`;
+  return h > 48 ? t("{n} days left", { n: Math.ceil(h / 24) }) : t("{n} h left", { n: h });
 };
 
 function commentHtml(c: SeedComment, _seedId: string, me: string): string {
   const others = c.author !== me;
   return `<div class="gh-comment"><span class="author-clickable" data-author="${escapeHtml(c.author)}"><b>${escapeHtml(displayName(c.author))}</b></span> ${renderChatText(c.text, displayName)}
-    ${others ? `<button type="button" class="btn-secondary btn-xs" data-gh-report="${escapeHtml(c.id)}" data-gh-author="${escapeHtml(c.author)}" aria-label="Report comment">Report</button><button type="button" class="btn-secondary btn-xs" data-gh-hide="${escapeHtml(c.author)}" aria-label="Hide author">Hide author</button>` : ""}
+    ${others ? `<button type="button" class="btn-secondary btn-xs" data-gh-report="${escapeHtml(c.id)}" data-gh-author="${escapeHtml(c.author)}" aria-label="${t("Report comment")}">${t("Report")}</button><button type="button" class="btn-secondary btn-xs" data-gh-hide="${escapeHtml(c.author)}" aria-label="${t("Hide author")}">${t("Hide author")}</button>` : ""}
   </div>`;
 }
 
 function seedHtml(s: Seed, canVote: boolean, isMaintainer: boolean, me = ""): string {
   const bucket = classifySeed(s);
   const open = s.closes > Date.now();
-  const outcome = open ? left(s.closes - Date.now()) : s.up > s.down ? "🌱 Sprouted" : "🥀 Withered";
+  const outcome = open ? left(s.closes - Date.now()) : s.up > s.down ? t("🌱 Sprouted") : t("🥀 Withered");
   const titleText = shouldMaskBadWords() ? maskProfanity(s.title) : s.title;
   const vote = (v: 1 | -1, label: string, title: string) =>
     `<button type="button" class="btn-secondary btn-xs${s.mine === v ? " active" : ""}" data-gh-vote="${v}" data-gh-seed="${escapeHtml(s.id)}" title="${title}" ${canVote && open ? "" : "disabled"}>${label}</button>`;
   const statusPill = s.status
-    ? `<span class="gh-status-pill" data-status="${s.status}">${SEED_STATUSES[s.status]}</span>`
+    ? `<span class="gh-status-pill" data-status="${s.status}">${t(SEED_STATUSES[s.status])}</span>`
     : "";
   const statusSelect = isMaintainer
-    ? `<select class="gh-status" data-gh-seed="${escapeHtml(s.id)}" aria-label="Status"><option value="">No status</option>${Object.entries(SEED_STATUSES)
-        .map(([k, l]) => `<option value="${k}"${s.status === k ? " selected" : ""}>${l}</option>`)
+    ? `<select class="gh-status" data-gh-seed="${escapeHtml(s.id)}" aria-label="${t("Status")}"><option value="">${t("No status")}</option>${Object.entries(SEED_STATUSES)
+        .map(([k, l]) => `<option value="${k}"${s.status === k ? " selected" : ""}>${t(l)}</option>`)
         .join("")}</select>`
     : "";
   const others = s.author !== me;
   const modBtns = others
-    ? `<button type="button" class="btn-secondary btn-xs" data-gh-report-seed="${escapeHtml(s.id)}" data-gh-author="${escapeHtml(s.author)}" aria-label="Report proposal">Report</button><button type="button" class="btn-secondary btn-xs" data-gh-hide="${escapeHtml(s.author)}" aria-label="Hide author">Hide author</button>`
+    ? `<button type="button" class="btn-secondary btn-xs" data-gh-report-seed="${escapeHtml(s.id)}" data-gh-author="${escapeHtml(s.author)}" aria-label="${t("Report proposal")}">${t("Report")}</button><button type="button" class="btn-secondary btn-xs" data-gh-hide="${escapeHtml(s.author)}" aria-label="${t("Hide author")}">${t("Hide author")}</button>`
     : "";
   const classes = [
     "gh-seed",
@@ -146,44 +156,44 @@ function seedHtml(s: Seed, canVote: boolean, isMaintainer: boolean, me = ""): st
     .join(" ");
   const statusAttr = s.status ? ` data-status="${s.status}"` : "";
   return `<div class="${classes}" id="gh-seed-${escapeHtml(s.id)}" data-gh-seed="${escapeHtml(s.id)}"${statusAttr}>
-    <div class="gh-seed-head"><span class="identity-badge">${s.kind === "bug" ? "🐛 Bug" : "💡 Feature"}</span><strong>${escapeHtml(titleText)}</strong>${statusPill}</div>
+    <div class="gh-seed-head"><span class="identity-badge">${s.kind === "bug" ? t("🐛 Bug") : t("💡 Feature")}</span><strong>${escapeHtml(titleText)}</strong>${statusPill}</div>
     ${s.text ? `<div class="gh-seed-text">${renderChatText(s.text, displayName)}</div>` : ""}
-    <div class="gh-seed-meta">by <span class="author-clickable" data-author="${escapeHtml(s.author)}">${escapeHtml(displayName(s.author))}</span> · ${outcome} · ${s.voters} ${s.voters === 1 ? "voter" : "voters"} ${statusSelect}</div>
+    <div class="gh-seed-meta">${t("by {name}", { name: `<span class="author-clickable" data-author="${escapeHtml(s.author)}">${escapeHtml(displayName(s.author))}</span>` })} · ${outcome} · ${tn(s.voters, "{n} voter", "{n} voters")} ${statusSelect}</div>
     <div class="gh-seed-votes">
-      ${vote(1, `▲ ${s.up}`, s.kind === "bug" ? "Me too" : "I want this")}${s.kind === "feature" ? vote(-1, `▼ ${s.down}`, "I don't want this") : ""}
-      <button type="button" class="btn-secondary btn-xs gh-share-btn" data-gh-share="${escapeHtml(s.id)}" data-gh-title="${escapeHtml(titleText)}" title="Share link to this proposal" aria-label="Share proposal">
-        ${renderIcon("share2", { className: "icon-xs" })} Share
+      ${vote(1, `▲ ${s.up}`, s.kind === "bug" ? t("Me too") : t("I want this"))}${s.kind === "feature" ? vote(-1, `▼ ${s.down}`, t("I don't want this")) : ""}
+      <button type="button" class="btn-secondary btn-xs gh-share-btn" data-gh-share="${escapeHtml(s.id)}" data-gh-title="${escapeHtml(titleText)}" title="${t("Share link to this proposal")}" aria-label="${t("Share proposal")}">
+        ${renderIcon("share2", { className: "icon-xs" })} ${t("Share")}
       </button>
-      <button type="button" class="btn-secondary btn-xs gh-copy-ai-btn" data-gh-copy="${escapeHtml(s.id)}" title="Copy proposal formatted for an AI agent" aria-label="Copy proposal for AI">
-        🤖 Copy for AI
+      <button type="button" class="btn-secondary btn-xs gh-copy-ai-btn" data-gh-copy="${escapeHtml(s.id)}" title="${t("Copy proposal formatted for an AI agent")}" aria-label="${t("Copy proposal for AI")}">
+        ${t("🤖 Copy for AI")}
       </button>
       ${modBtns}
     </div>
     <details class="gh-comments" data-gh-comments="${escapeHtml(s.id)}">
-      <summary>💬 ${s.comments.length} ${s.comments.length === 1 ? "comment" : "comments"}</summary>
+      <summary>💬 ${tn(s.comments.length, "{n} comment", "{n} comments")}</summary>
       ${s.comments.map((c) => commentHtml(c, s.id, me)).join("")}
-      ${canVote ? `<form class="gh-comment-form" data-gh-seed="${escapeHtml(s.id)}"><input name="text" maxlength="${MAX_COMMENT}" placeholder="Write a comment…" autocomplete="off" required /><button type="submit" class="btn-primary btn-xs">Send</button></form>` : ""}
+      ${canVote ? `<form class="gh-comment-form" data-gh-seed="${escapeHtml(s.id)}"><input name="text" maxlength="${MAX_COMMENT}" placeholder="${t("Write a comment…")}" autocomplete="off" required /><button type="submit" class="btn-primary btn-xs">${t("Send")}</button></form>` : ""}
     </details>
   </div>`;
 }
 
 function emptyBucketHtml(bucket: SeedBucket, grouped: Record<SeedBucket, Seed[]>): string {
   if (lastRenderedSeeds.length === 0) {
-    return `<div class="gh-empty"><p>Nothing planted yet.</p></div>`;
+    return `<div class="gh-empty"><p>${t("Nothing planted yet.")}</p></div>`;
   }
   const hasFilters = kindFilter !== "all" || searchQuery.trim().length > 0;
   const otherNonEmpty = SEED_BUCKETS.filter((b) => b !== bucket && grouped[b].length > 0);
   if (otherNonEmpty.length > 0) {
     return `<div class="gh-empty">
-      <p>No proposals in ${BUCKET_META[bucket]}${hasFilters ? " matching your filters" : ""}.</p>
+      <p>${hasFilters ? t("No proposals in {tab} matching your filters.", { tab: t(BUCKET_META[bucket]) }) : t("No proposals in {tab}.", { tab: t(BUCKET_META[bucket]) })}</p>
       <div class="gh-empty-jumps">${otherNonEmpty
-        .map((b) => `<button type="button" class="btn-secondary btn-xs gh-jump-tab" data-gh-jump="${b}">View ${BUCKET_META[b]} (${grouped[b].length})</button>`)
+        .map((b) => `<button type="button" class="btn-secondary btn-xs gh-jump-tab" data-gh-jump="${b}">${t("View {tab} ({n})", { tab: t(BUCKET_META[b]), n: grouped[b].length })}</button>`)
         .join("")}</div>
     </div>`;
   }
   return `<div class="gh-empty">
-    <p>No proposals match your current filter or search.</p>
-    <div class="gh-empty-jumps"><button type="button" class="btn-secondary btn-xs gh-reset-filters-btn">Clear filters</button></div>
+    <p>${t("No proposals match your current filter or search.")}</p>
+    <div class="gh-empty-jumps"><button type="button" class="btn-secondary btn-xs gh-reset-filters-btn">${t("Clear filters")}</button></div>
   </div>`;
 }
 
@@ -266,9 +276,9 @@ function paintGreenhouse(allowAutoBucket = false): void {
       const considering = bucketSeeds.filter((s) => s.status === "considering");
       if (planned.length > 0 && considering.length > 0) {
         innerHtml =
-          `<h4 class="gh-subhead">🗓️ Planned (${planned.length})</h4>` +
+          `<h4 class="gh-subhead">${t("🗓️ Planned")} (${planned.length})</h4>` +
           planned.map((s) => seedHtml(s, lastCanVote, isMaintainer, lastMe)).join("") +
-          `<h4 class="gh-subhead">🔍 Considering (${considering.length})</h4>` +
+          `<h4 class="gh-subhead">${t("🔍 Considering")} (${considering.length})</h4>` +
           considering.map((s) => seedHtml(s, lastCanVote, isMaintainer, lastMe)).join("");
       } else {
         innerHtml = bucketSeeds.map((s) => seedHtml(s, lastCanVote, isMaintainer, lastMe)).join("");
@@ -310,8 +320,8 @@ export async function renderGreenhouse(): Promise<void> {
   if (gate) {
     gate.style.display = canVote ? "none" : "";
     if (!canVote) {
-      const progress = linfaInfo.myStage ? ` (your plant: <b>${escapeHtml(linfaInfo.myStage)}</b>, ${Math.floor(linfaInfo.myTotal ?? 0)} / 12 Linfa)` : "";
-      gate.innerHTML = `Anyone can read. To plant and vote, grow your <b>🌱 Linfa</b> to <b>Sapling</b> (12+ pts with replies or likes from your network)${progress}, or verify via <b>Identity → Extra → Support Radica</b> (Supporter badge, Freenet GhostKey, or Viso Human Proof).`;
+      const progress = linfaInfo.myStage ? ` ${t("(your plant: <b>{stage}</b>, {n} / 12 Linfa)", { stage: escapeHtml(t(linfaInfo.myStage)), n: Math.floor(linfaInfo.myTotal ?? 0) })}` : "";
+      gate.innerHTML = t("Anyone can read. To plant and vote, grow your <b>🌱 Linfa</b> to <b>Sapling</b> (12+ pts with replies or likes from your network){progress}, or verify via <b>Identity → Extra → Support Radica</b> (Supporter badge, Freenet GhostKey, or Viso Human Proof).", { progress });
     }
   }
   const seeds = foldGreenhouse(entries, tierOf, me, RADICA_MAINTAINER, (a) => linfaInfo.weights.get(a) ?? 0, AI_REPORTERS, (author, target) => isHidden(author) || isReported(target));
@@ -343,7 +353,7 @@ async function copyTextWithFeedback(text: string, btn: HTMLButtonElement | null,
   const markCopied = () => {
     if (btn) {
       const origHtml = btn.innerHTML;
-      btn.innerHTML = `${renderIcon("check", { className: "icon-xs" })} Copied!`;
+      btn.innerHTML = `${renderIcon("check", { className: "icon-xs" })} ${t("Copied!")}`;
       setTimeout(() => { btn.innerHTML = origHtml; }, 2000);
     }
     showToastNotice?.(toastMsg, "info");
@@ -363,7 +373,7 @@ async function copyTextWithFeedback(text: string, btn: HTMLButtonElement | null,
       if (err?.name === "AbortError") return;
     }
   }
-  await promptDialog("Copy to clipboard:", { defaultValue: text, readOnly: true });
+  await promptDialog(t("Copy to clipboard:"), { defaultValue: text, readOnly: true });
 }
 
 async function handleShareSeed(btn: HTMLButtonElement): Promise<void> {
@@ -373,7 +383,7 @@ async function handleShareSeed(btn: HTMLButtonElement): Promise<void> {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   const permalink = greenhousePermalink(seedId, `${origin}${pathname}`);
-  await copyTextWithFeedback(permalink, btn, "Greenhouse proposal link copied to clipboard!", {
+  await copyTextWithFeedback(permalink, btn, t("Greenhouse proposal link copied to clipboard!"), {
     title: `Radica Greenhouse: ${title}`,
     text: `Vote on "${title}" in the Radica Greenhouse`,
     url: permalink,
@@ -430,9 +440,16 @@ export function initGreenhouse(deps: {
   reportComment = deps.report;
   requireIdentity = deps.requireIdentity;
   const days = document.getElementById("greenhouse-days") as HTMLSelectElement | null;
-  if (days) days.innerHTML = SEED_DAYS.map((d) => `<option value="${d}"${d === 14 ? " selected" : ""}>${d} days</option>`).join("");
-  const weights = document.getElementById("greenhouse-weights");
-  if (weights) weights.textContent = `Votes weigh by supporter tier or Linfa age (whichever is higher): 🌱 Sprout / Sapling / Young tree ${TIER_WEIGHT.sprout}, 🌿 Root / Tree ${TIER_WEIGHT.root}, 🌳 Oak / 👻 GhostKey / 🌲 Elder tree ${TIER_WEIGHT.oak}.`;
+  const paintForm = (chosen: string) => {
+    if (days) days.innerHTML = SEED_DAYS.map((d) => `<option value="${d}"${String(d) === chosen ? " selected" : ""}>${t("{n} days", { n: d })}</option>`).join("");
+    const weights = document.getElementById("greenhouse-weights");
+    if (weights) weights.textContent = t("Votes weigh by supporter tier or Linfa age (whichever is higher): 🌱 Sprout / Sapling / Young tree {sprout}, 🌿 Root / Tree {root}, 🌳 Oak / 👻 GhostKey / 🌲 Elder tree {oak}.", { ...TIER_WEIGHT });
+  };
+  paintForm("14");
+  onUiLang(() => {
+    paintForm(days?.value ?? "14");
+    if (opened) void renderGreenhouse();
+  });
 
   const form = document.getElementById("greenhouse-form") as HTMLFormElement | null;
   const plantBtn = document.getElementById("greenhouse-plant-btn") as HTMLButtonElement | null;
@@ -461,8 +478,8 @@ export function initGreenhouse(deps: {
     if (
       (check.containsPII || check.isToxic) &&
       !(await confirmDialog(
-        `${check.warnings.join("\n") || "This proposal may contain personal data or abusive language."}\n\nPlant it anyway?`,
-        { okLabel: "Plant anyway" }
+        `${warningText(check.warnings) || t("This proposal may contain personal data or abusive language.")}\n\n${t("Plant it anyway?")}`,
+        { okLabel: t("Plant anyway") }
       ))
     ) {
       return;
@@ -476,9 +493,9 @@ export function initGreenhouse(deps: {
       setComposerOpen(false);
       userPickedTab = true;
       selectBucket("voting", false);
-      showToastNotice?.("Seed planted in 🗳️ Voting!", "info");
+      showToastNotice?.(t("Seed planted in 🗳️ Voting!"), "info");
     } catch (err) {
-      showToast(`Could not plant it: ${(err as Error).message || err}`, "error");
+      showToast(t("Could not plant it: {error}", { error: reasonOf(err) }), "error");
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -554,7 +571,7 @@ export function initGreenhouse(deps: {
     if (!text) return;
     // on-device check: personal data or abusive wording is worth a second look before it goes to everyone
     const check = analyzeTextContent(text);
-    if ((check.containsPII || check.isToxic) && !(await confirmDialog(`${check.warnings.join("\n") || "This comment may contain personal data or abusive language."}\n\nPost it anyway?`, { okLabel: "Post anyway" }))) return;
+    if ((check.containsPII || check.isToxic) && !(await confirmDialog(`${warningText(check.warnings) || t("This comment may contain personal data or abusive language.")}\n\n${t("Post it anyway?")}`, { okLabel: t("Post anyway") }))) return;
     const btn = f.querySelector<HTMLButtonElement>("button[type=submit]");
     if (btn) btn.disabled = true;
     // emptied before sending: the redraw after it keeps whatever an open box still holds as a draft
@@ -564,7 +581,7 @@ export function initGreenhouse(deps: {
     } catch (err) {
       const box = f.querySelector<HTMLInputElement>("input[name=text]");
       if (box && !box.value) box.value = text;
-      showToast(`Could not comment: ${(err as Error).message || err}`, "error");
+      showToast(t("Could not comment: {error}", { error: reasonOf(err) }), "error");
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -585,18 +602,18 @@ export function initGreenhouse(deps: {
     }
     const repSeedBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-gh-report-seed]");
     if (repSeedBtn) {
-      if (requireIdentity && !requireIdentity("report content")) return;
+      if (requireIdentity && !requireIdentity(t("report content"))) return;
       const author = repSeedBtn.dataset.ghAuthor!;
       const seedId = repSeedBtn.dataset.ghReportSeed!;
       const entryId = seedId.startsWith(`${author}:`) ? seedId.slice(author.length + 1) : seedId;
-      void promptDialog(`Report this proposal by ${displayName(author)}?\n\nWhy (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's moderators are notified.`, { okLabel: "Report" }).then((reason) => {
+      void promptDialog(`${t("Report this proposal by {name}?", { name: displayName(author) })}\n\n${t("Why (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's moderators are notified.")}`, { okLabel: t("Report") }).then((reason) => {
         if (reason !== null) {
           void reportComment?.(author, entryId, reason.trim()).then(
             () => {
-              showToastNotice?.("Proposal reported and hidden.", "info");
+              showToastNotice?.(t("Proposal reported and hidden."), "info");
               return renderGreenhouse();
             },
-            (err) => showToast(`Could not report it: ${err.message || err}`, "error")
+            (err) => showToast(t("Could not report it: {error}", { error: reasonOf(err) }), "error")
           );
         }
       });
@@ -604,10 +621,10 @@ export function initGreenhouse(deps: {
     }
     const repBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-gh-report]");
     if (repBtn) {
-      if (requireIdentity && !requireIdentity("report content")) return;
+      if (requireIdentity && !requireIdentity(t("report content"))) return;
       const [author, target] = [repBtn.dataset.ghAuthor!, repBtn.dataset.ghReport!];
-      void promptDialog(`Report this comment by ${displayName(author)}?\n\nWhy (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's moderators are notified.`, { okLabel: "Report" }).then((reason) => {
-        if (reason !== null) void reportComment?.(author, target, reason.trim()).then(renderGreenhouse, (err) => showToast(`Could not report it: ${err.message || err}`, "error"));
+      void promptDialog(`${t("Report this comment by {name}?", { name: displayName(author) })}\n\n${t("Why (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's moderators are notified.")}`, { okLabel: t("Report") }).then((reason) => {
+        if (reason !== null) void reportComment?.(author, target, reason.trim()).then(renderGreenhouse, (err) => showToast(t("Could not report it: {error}", { error: reasonOf(err) }), "error"));
       });
       return;
     }
@@ -621,7 +638,7 @@ export function initGreenhouse(deps: {
     if (voteBtn) {
       const v = Number(voteBtn.dataset.ghVote);
       // pressing my current vote again takes it back
-      void append({ type: "vote", seed: voteBtn.dataset.ghSeed, v: voteBtn.classList.contains("active") ? 0 : v }).catch((err) => showToast(`Could not vote: ${err.message || err}`, "error"));
+      void append({ type: "vote", seed: voteBtn.dataset.ghSeed, v: voteBtn.classList.contains("active") ? 0 : v }).catch((err) => showToast(t("Could not vote: {error}", { error: reasonOf(err) }), "error"));
       return;
     }
     const shareBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-gh-share]");
@@ -632,55 +649,56 @@ export function initGreenhouse(deps: {
     const copyBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-gh-copy]");
     if (copyBtn) {
       const seed = lastRenderedSeeds.find((s) => s.id === copyBtn.dataset.ghCopy);
-      if (seed) void copyTextWithFeedback(formatSeedsForAi([seed], displayName), copyBtn, "Proposal copied for AI agent!");
+      if (seed) void copyTextWithFeedback(formatSeedsForAi([seed], displayName), copyBtn, t("Proposal copied for AI agent!"));
       return;
     }
   });
   const exportAiBtn = document.getElementById("greenhouse-export-ai-btn") as HTMLButtonElement | null;
   exportAiBtn?.addEventListener("click", () => {
-    void copyTextWithFeedback(formatSeedsForAi(lastRenderedSeeds, displayName, true), exportAiBtn, "Open & planned Greenhouse proposals copied for AI agent!");
+    void copyTextWithFeedback(formatSeedsForAi(lastRenderedSeeds, displayName, true), exportAiBtn, t("Open & planned Greenhouse proposals copied for AI agent!"));
   });
   list?.addEventListener("change", (e) => {
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>(".gh-status");
     if (!sel) return;
     const val = sel.value as keyof typeof SEED_STATUSES | "";
-    const msg =
+    const note =
       val === "done"
-        ? "Marked ✅ Done — moved to Done tab"
+        ? t("Marked ✅ Done — moved to Done tab")
         : val === "planned"
-          ? "Marked 🗓️ Planned — moved to Planned tab"
+          ? t("Marked 🗓️ Planned — moved to Planned tab")
           : val === "considering"
-            ? "Marked 🔍 Considering — moved to Planned tab"
+            ? t("Marked 🔍 Considering — moved to Planned tab")
             : val === "not-now"
-              ? "Marked 💤 Not now — moved to Archive tab"
-              : "Status cleared";
+              ? t("Marked 💤 Not now — moved to Archive tab")
+              : t("Status cleared");
     void freenet
       .greenhouseAppend({ type: "status", seed: sel.dataset.ghSeed, status: val || null })
       .then(async () => {
         await renderGreenhouse();
-        showToastNotice?.(msg, "info");
+        showToastNotice?.(note, "info");
       })
-      .catch((err) => showToast(`Could not update status: ${(err as Error).message || err}`, "error"));
+      .catch((err) => showToast(t("Could not update status: {error}", { error: reasonOf(err) }), "error"));
   });
 }
 
-const greenhouseLoaderHtml = (msg = "Loading Greenhouse proposals…") =>
-  `<div class="greenhouse-loader" role="status" aria-live="polite"><div class="boot-bar"><span></span></div><p>${msg}</p></div>`;
+const greenhouseLoaderHtml = (text = t("Loading Greenhouse proposals…")) =>
+  `<div class="greenhouse-loader" role="status" aria-live="polite"><div class="boot-bar"><span></span></div><p>${text}</p></div>`;
 
 /** Open the page: draw what is here, then what the network has. */
 export async function openGreenhouse(targetSeedId?: string): Promise<void> {
+  opened = true;
   if (targetSeedId) targetSeedToFocus = targetSeedId;
   const list = document.getElementById("greenhouse-list");
   const hadSeeds = !!list?.querySelector(".gh-seed");
   if (list && !hadSeeds) {
-    list.innerHTML = greenhouseLoaderHtml("Loading Greenhouse proposals…");
+    list.innerHTML = greenhouseLoaderHtml();
   }
   await renderGreenhouse();
   if (targetSeedToFocus && focusGreenhouseSeed(targetSeedToFocus)) {
     targetSeedToFocus = null;
   }
   if (list && !list.querySelector(".gh-seed")) {
-    list.innerHTML = greenhouseLoaderHtml("Fetching proposals from the network…");
+    list.innerHTML = greenhouseLoaderHtml(t("Fetching proposals from the network…"));
   }
   await freenet.refreshLog("greenhouse").catch(() => {});
   await renderGreenhouse();

@@ -10,6 +10,7 @@ import { selectCommunity } from "./communities.ts";
 import { guestPreferKeys } from "./guestMode.ts";
 import type { WebOfTrust } from "./wot.ts";
 import type { Counts } from "./milestones.ts";
+import { t } from "./i18n.ts";
 
 /** main.ts state the block reads and writes: live getters/setters, the variables stay in main.ts. */
 export interface LivingTreeState {
@@ -144,7 +145,7 @@ function loadTreePage() {
         },
         getPeers: () => collectTreePeers(collectTreePosts()),
         getMyPubkey: () => S.currentIdentity?.pubkey ?? "",
-        getMyName: () => (S.currentIdentity ? getAuthorDisplayName(S.currentIdentity.pubkey) : "You"),
+        getMyName: () => (S.currentIdentity ? getAuthorDisplayName(S.currentIdentity.pubkey) : t("You")),
         getDisplayName: getAuthorDisplayName,
         refreshNetwork: async () => {
           treeReleases = await freenet.freetunesDirectory();
