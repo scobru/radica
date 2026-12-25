@@ -90,7 +90,7 @@ node's `authToken` from its own URL query and sends it on every socket, `""` rat
 - Built files kept in other containers: `moderation/litert/` in `radica-litert`, `moderation/model/` and
   `moderation/filter/` in `radica-filter`, `gifs/` and `translate/` in `radica-assets` **[code]**
   (`ui/scripts/heavy.mjs`).
-- `radica-lang-<code>`: one container per language's translation models; published: it, es, fr, de **[code]**
+- `radica-lang-<code>`: one container per language's translation models; published: it, es, fr, de, pt **[code]**
   (`ui/freenet-assets.json`).
 - Container keys and fingerprints are pinned in `ui/freenet-assets.json`. A fingerprint is sha256 over the files sorted
   by name, each as `name + "\0" + bytes`, root `index.html` left out **[code]** (`ui/scripts/heavy.mjs`
@@ -302,7 +302,7 @@ merges it; the network carries it to readers, whose pages verify it again and fi
   the pins, and served as `blob:` URLs; they are refused under 2 GB of device memory **[code]**
   (`ui/src/heavyAssets.ts` `ensureHeavy`, `ui/src/webContainer.ts`). No persistent cache: the files stay in memory for
   the page session **[code]** (`ui/src/heavyAssets.ts`, `ui/src/storage.ts`).
-- No `langFingerprints` are pinned yet, so no Translate language is offered at a custom domain today **[code]**
+- Translate at a custom domain offers only languages with both a key (`langs`) and a pin (`langFingerprints`) **[code]**
   (`ui/freenet-assets.json`, `ui/src/translate.ts` `availableLangs`).
 - `--hosted-max-active-users` counts tokens, not sockets, in one pool for the gateway and its custom domains
   **[docs]** (`tasks/124-heavy-over-websocket.md`, [SELF-HOSTING §9](SELF-HOSTING.md#9-custom-domain-optional)). At a
