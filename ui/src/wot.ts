@@ -10,6 +10,8 @@
 //
 // Furthermore, community creators and moderators act as Tier 1 authorities within their respective community posts.
 
+import { msg, tn } from "./i18n.ts";
+
 export interface PostReactionEvaluation {
   wotScore: number;
   trustedLikers: string[];
@@ -21,6 +23,7 @@ export interface PostReactionEvaluation {
 export interface TrustBadgeInfo {
   tier: 0 | 1 | 2;
   isTrusted: boolean;
+  /** English, also compared; drawn through t(), like the description. */
   label: string;
   badgeClass: string;
   icon: string;
@@ -100,59 +103,59 @@ export class WebOfTrust {
       return {
         tier,
         isTrusted: true,
-        label: "Supporter",
+        label: msg("Supporter"),
         badgeClass: "badge-trusted-tier2 badge-trusted-supporter",
         icon: "✨",
-        description: tier === 1 ? (pubkey === this.me ? "Your profile · Verified Radica supporter" : "Verified Radica supporter · in your roots") : "Verified Radica supporter",
+        description: tier === 1 ? (pubkey === this.me ? msg("Your profile · Verified Radica supporter") : msg("Verified Radica supporter · in your roots")) : msg("Verified Radica supporter"),
       };
     }
     if (this.ghostkeys.has(pubkey)) {
       return {
         tier,
         isTrusted: true,
-        label: "GhostKey",
+        label: msg("GhostKey"),
         badgeClass: "badge-trusted-tier2 badge-ghostkey",
         icon: "👻",
-        description: "Vouched for by a Freenet GhostKey",
+        description: msg("Vouched for by a Freenet GhostKey"),
       };
     }
     if (this.humans.has(pubkey)) {
       return {
         tier,
         isTrusted: true,
-        label: "Verified Human",
+        label: msg("Verified Human"),
         badgeClass: "badge-trusted-tier2 badge-poh-human",
         icon: "🛡️",
-        description: tier === 1 ? (pubkey === this.me ? "Your profile · Anonymous Proof-of-Personhood via Viso (GitHub)" : "Anonymous Proof-of-Personhood via Viso (GitHub) · in your roots") : "Anonymous Proof-of-Personhood via Viso (GitHub)",
+        description: tier === 1 ? (pubkey === this.me ? msg("Your profile · Anonymous Proof-of-Personhood via Viso (GitHub)") : msg("Anonymous Proof-of-Personhood via Viso (GitHub) · in your roots")) : msg("Anonymous Proof-of-Personhood via Viso (GitHub)"),
       };
     }
     if (tier === 1) {
       return {
         tier: 1,
         isTrusted: true,
-        label: "Rooted",
+        label: msg("Rooted"),
         badgeClass: "badge-trusted-tier1",
         icon: "🌿",
-        description: pubkey === this.me ? "Your profile" : "Direct root connection (Web-of-Trust Tier 1)",
+        description: pubkey === this.me ? msg("Your profile") : msg("Direct root connection (Web-of-Trust Tier 1)"),
       };
     }
     if (tier === 2) {
       return {
         tier: 2,
         isTrusted: true,
-        label: "Trusted",
+        label: msg("Trusted"),
         badgeClass: "badge-trusted-tier2",
         icon: "🌱",
-        description: "Extended Web-of-Trust (Friend of a friend)",
+        description: msg("Extended Web-of-Trust (Friend of a friend)"),
       };
     }
     return {
       tier: 0,
       isTrusted: false,
-      label: "New",
+      label: msg("New"),
       badgeClass: "badge-untrusted",
       icon: "✨",
-      description: "Outside your Web-of-Trust (New peer / Pending connection)",
+      description: msg("Outside your Web-of-Trust (New peer / Pending connection)"),
     };
   }
 
@@ -205,10 +208,7 @@ export class WebOfTrust {
 
     let penaltyReason: string | null = null;
     if (isPenalized) {
-      penaltyReason =
-        trustedDislikers.length === 1
-          ? "Disliked by a contact in your Web-of-Trust"
-          : `Disliked by ${trustedDislikers.length} contacts in your Web-of-Trust`;
+      penaltyReason = tn(trustedDislikers.length, "Disliked by a contact in your Web-of-Trust", "Disliked by {n} contacts in your Web-of-Trust");
     }
 
     return {

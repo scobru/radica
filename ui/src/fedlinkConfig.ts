@@ -7,6 +7,7 @@ import { fromBase58, toBase58 } from "./base58.ts";
 import { bytesToHex } from "./crypto.ts";
 import { safeStorage } from "./storage.ts";
 import { TESTNET, type TestnetConfig } from "./testnetConfig.ts";
+import { msg } from "./i18n.ts";
 
 export interface FedlinkBridge {
   /** `host` (a published build) or `host[:port]` (a testnet build), lower case */
@@ -38,7 +39,7 @@ export function defaultFedlinkBridge(testnet: TestnetConfig | null = TESTNET): F
 
 /** What a testnet build without a bridge shows in Identity → Fediverse and Settings (one line, no production domain). */
 export const TESTNET_NO_BRIDGE_TEXT =
-  "This testnet has no fediverse bridge: start it with `nix run .#desktop-testnet` or `npm run app:testnet` (without --no-fedlink); <testnet dir>/fedlink/status.json says why it did not start.";
+  msg("This testnet has no fediverse bridge: start it with `nix run .#desktop-testnet` or `npm run app:testnet` (without --no-fedlink); <testnet dir>/fedlink/status.json says why it did not start.");
 
 /** The host of a bridge domain as typed or stored: trimmed, lower case, without scheme, trailing `/` and port. */
 function bridgeHost(domain: unknown): string {

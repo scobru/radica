@@ -24,6 +24,7 @@ import { checkNativeAppUpdate, getAppVersion, GITHUB_RELEASES_PAGE } from "./ver
 import { renderMailList, updateMailBadges } from "./mailGlue.ts";
 import { stopFediverse } from "./fediGlue.ts";
 import { isIdentityTab, nextIdentityTab, resolveIdentityTab, visibleIdentityTabs, type IdentityTab, type IdentityTabContext } from "./identityTabs.ts";
+import { onUiLang, t, tn, uiLocale } from "./i18n.ts";
 
 /** main.ts state the block reads and writes: live getters/setters, the variables stay in main.ts. */
 export interface IdentityState {
@@ -89,25 +90,25 @@ async function renderDevices(): Promise<void> {
   if (S.currentIdentity?.pubkey !== me) return; // signed out or switched while the log loaded
   box.innerHTML = list.length
     ? ""
-    : `<span style="color: var(--text-muted);">No device has announced a key yet.</span>`;
+    : `<span style="color: var(--text-muted);">${t("No device has announced a key yet.")}</span>`;
   for (const d of list) {
     const row = document.createElement("div");
     row.style.cssText = "display: flex; align-items: center; gap: 8px; flex-wrap: wrap;";
-    row.innerHTML = `<code>${d.key.slice(0, 12)}…</code>${d.secret ? `<span class="identity-badge">Secret Chats</span>` : ""}<span style="color: var(--text-muted);">last heard ${new Date(d.seen).toISOString().slice(0, 10)}</span>${d.current ? `<span class="identity-badge local">This device</span>` : ""}`;
+    row.innerHTML = `<code>${d.key.slice(0, 12)}…</code>${d.secret ? `<span class="identity-badge">${t("Secret Chats")}</span>` : ""}<span style="color: var(--text-muted);">${t("last heard {date}", { date: new Date(d.seen).toISOString().slice(0, 10) })}</span>${d.current ? `<span class="identity-badge local">${t("This device")}</span>` : ""}`;
     if (!d.current) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn-secondary btn-sm";
       btn.style.cssText = "color: var(--danger); margin-left: auto;";
-      btn.textContent = "Revoke";
+      btn.textContent = t("Revoke");
       btn.onclick = async () => {
-        if (!(await confirmDialog(`Revoke ${d.key.slice(0, 12)}…? It stops receiving new messages, for good: it keeps what it already has and can only come back with a new key.`, { danger: true }))) return;
+        if (!(await confirmDialog(t("Revoke {key}…? It stops receiving new messages, for good: it keeps what it already has and can only come back with a new key.", { key: d.key.slice(0, 12) }), { danger: true }))) return;
         btn.disabled = true;
         try {
           await freenet.revokeDevice(d.key);
-          showToast("Device revoked", "info");
+          showToast(t("Device revoked"), "info");
         } catch (e) {
-          showToast((e as Error).message || "Could not revoke", "error");
+          showToast(t((e as Error).message) || t("Could not revoke"), "error");
         }
         void renderDevices();
       };
@@ -122,13 +123,15 @@ export function renderMigrationBanners() {
   const notice = freenet.migrationNotice();
   const show = !!notice && notice.id !== dismissedNoticeId(safeStorage);
   const text = show
-    ? notice.text + (notice.migrateAt ? ` (migration: ${new Date(notice.migrateAt).toLocaleDateString()})` : "")
+    ? notice.migrateAt
+      ? t("{notice} (migration: {date})", { notice: notice.text, date: new Date(notice.migrateAt).toLocaleDateString(uiLocale()) })
+      : notice.text
     : "";
   document.querySelectorAll<HTMLElement>(".migration-banner").forEach((el) => {
     el.hidden = !show;
     el.querySelector(".migration-banner-text")!.textContent = text;
     const action = el.querySelector<HTMLButtonElement>(".migration-banner-action")!;
-    action.textContent = S.currentIdentity ? "Download backup" : "Sign in to back up";
+    action.textContent = S.currentIdentity ? t("Download backup") : t("Sign in to back up");
   });
 }
 
@@ -140,9 +143,9 @@ function downloadStateBackup() {
     a.download = backupFilename(backup.pubkey);
     a.click();
     URL.revokeObjectURL(a.href);
-    showToast("Backup downloaded. Keep it private: it holds your chats, room keys and mail.", "warning");
+    showToast(t("Backup downloaded. Keep it private: it holds your chats, room keys and mail."), "warning");
   } catch (e) {
-    showToast((e as Error).message || "Could not create the backup", "error");
+    showToast(t((e as Error).message) || t("Could not create the backup"), "error");
   }
 }
 
@@ -156,13 +159,13 @@ function initStateBackup(onImported: () => void) {
     file.value = ""; // the same file can be picked again
     if (!picked) return;
     try {
-      const res = await withBusy(restoreBtn, "Restoring…", async () => freenet.importBackup(await picked.text()));
+      const res = await withBusy(restoreBtn, t("Restoring…"), async () => freenet.importBackup(await picked.text()));
       onImported();
-      const skipped = res.skipped ? ` ${res.skipped} item(s) were skipped.` : "";
-      if (res.published) showToast(`Backup restored and sent to the network.${skipped}`, res.skipped ? "warning" : "info", 8000);
-      else showToast(`Backup restored on this device, but not all of it reached the network. Restore the same file again once connected.${skipped}`, "warning", 15000);
+      const skipped = res.skipped ? ` ${tn(res.skipped, "{n} item(s) were skipped.", "{n} item(s) were skipped.")}` : "";
+      if (res.published) showToast(t("Backup restored and sent to the network.") + skipped, res.skipped ? "warning" : "info", 8000);
+      else showToast(t("Backup restored on this device, but not all of it reached the network. Restore the same file again once connected.") + skipped, "warning", 15000);
     } catch (e) {
-      showToast((e as Error).message || "Could not restore the backup", "error");
+      showToast(t((e as Error).message) || t("Could not restore the backup"), "error");
     }
   });
 
@@ -180,31 +183,31 @@ function initStateBackup(onImported: () => void) {
   });
 
   document.getElementById("id-notice-announce-btn")?.addEventListener("click", async () => {
-    const text = await promptDialog("Migration notice text shown to everyone", {
+    const text = await promptDialog(t("Migration notice text shown to everyone"), {
       defaultValue: "Radica contracts are migrating soon. Download a backup of your data.",
     });
     if (!text?.trim()) return;
-    const answer = await promptDialog("Days until the migration", { defaultValue: "3" });
+    const answer = await promptDialog(t("Days until the migration"), { defaultValue: "3" });
     if (answer === null) return;
     const days = Number(answer);
-    if (!(days > 0)) return showToast("Enter a number of days greater than 0", "error");
+    if (!(days > 0)) return showToast(t("Enter a number of days greater than 0"), "error");
     const migrateAt = Date.now() + days * 86_400_000;
     try {
       // the banner stays one more day, for whoever comes back right after
       await freenet.announceMigrationNotice({ text, migrateAt, expiresAt: migrateAt + 86_400_000 });
-      showToast("Migration notice published", "info");
+      showToast(t("Migration notice published"), "info");
     } catch (e) {
-      showToast((e as Error).message || "Could not publish the notice", "error");
+      showToast(t((e as Error).message) || t("Could not publish the notice"), "error");
     }
     renderMigrationBanners();
   });
   document.getElementById("id-notice-clear-btn")?.addEventListener("click", async () => {
-    if (!(await confirmDialog("Remove the migration banner for everyone?"))) return;
+    if (!(await confirmDialog(t("Remove the migration banner for everyone?")))) return;
     try {
       await freenet.clearMigrationNotice();
-      showToast("Migration notice cleared", "info");
+      showToast(t("Migration notice cleared"), "info");
     } catch (e) {
-      showToast((e as Error).message || "Could not clear the notice", "error");
+      showToast(t((e as Error).message) || t("Could not clear the notice"), "error");
     }
     renderMigrationBanners();
   });
@@ -262,29 +265,29 @@ export function renderIdentityModal() {
   identityCloseBtn.style.display = S.currentIdentity || canBrowseGuest ? "" : "none"; // nothing to go back to before signing in in Messenger
   if (idBrowseReadonlyBtn) idBrowseReadonlyBtn.hidden = !canBrowseGuest;
   if (!S.currentIdentity) {
-    identityPersonaName.textContent = "Not signed in";
-    identityPubkeyVal.textContent = "Choose how to sign in below.";
+    identityPersonaName.textContent = t("Not signed in");
+    identityPubkeyVal.textContent = t("Choose how to sign in below.");
     identityTypeBadge.className = "identity-badge";
-    identityTypeBadge.textContent = "● No identity";
+    identityTypeBadge.textContent = t("● No identity");
     identityBackupActions.style.display = "none";
     identityVisoActions.style.display = "none";
   } else if (S.currentIdentity.type === "viso") {
     identityPersonaName.textContent = S.currentIdentity.personaName || personaName(S.currentIdentity.pubkey);
     identityPubkeyVal.textContent = S.currentIdentity.pubkey;
     identityTypeBadge.className = "identity-badge viso";
-    identityTypeBadge.textContent = "● Viso Persona";
+    identityTypeBadge.textContent = t("● Viso Persona");
     identityBackupActions.style.display = "none";
     identityVisoActions.style.display = "flex";
   } else {
     identityPersonaName.textContent = S.currentIdentity.personaName || personaName(S.currentIdentity.pubkey);
     identityPubkeyVal.textContent = S.currentIdentity.pubkey;
     identityTypeBadge.className = "identity-badge local";
-    identityTypeBadge.textContent = "● Local Keypair";
+    identityTypeBadge.textContent = t("● Local Keypair");
     identityBackupActions.style.display = "flex";
     identityVisoActions.style.display = "none";
     idSecretKeyDisplay.style.display = "none";
     idSecretKeyDisplay.textContent = localIdentityKey() || "";
-    idShowKeyBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("eye", { className: "icon-sm" })} <span>Show Secret Key</span></span>`;
+    idShowKeyBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("eye", { className: "icon-sm" })} <span>${t("Show Secret Key")}</span></span>`;
   }
 
   visoUrlInput.value = safeStorage.getItem("radica_viso_url") || safeStorage.getItem("spruce_viso_url") || officialViso();
@@ -305,7 +308,7 @@ export function renderIdentityModal() {
   const idHandleStatus = document.getElementById("identity-handle-status");
   if (idHandleVal) {
     if (!S.currentIdentity) {
-      idHandleVal.textContent = "None (sign in first)";
+      idHandleVal.textContent = t("None (sign in first)");
       if (idCopyHandleBtn) idCopyHandleBtn.style.display = "none";
     } else {
       const activeH = freenet.handleOf(S.currentIdentity.pubkey);
@@ -315,15 +318,15 @@ export function renderIdentityModal() {
           idCopyHandleBtn.style.display = "inline-flex";
           idCopyHandleBtn.onclick = () => {
             void navigator.clipboard.writeText(`@${activeH}`);
-            showToast(`Copied @${activeH} to clipboard`, "info");
+            showToast(t("Copied @{handle} to clipboard", { handle: activeH }), "info");
           };
         }
         if (idHandleInput && !idHandleInput.value) idHandleInput.value = activeH;
-        if (idHandleStatus) idHandleStatus.textContent = `Active handle @${activeH} registered on Freenet. Leave empty and click Register to release.`;
+        if (idHandleStatus) idHandleStatus.textContent = t("Active handle @{handle} registered on Freenet. Leave empty and click Register to release.", { handle: activeH });
       } else {
-        idHandleVal.textContent = "No @handle registered";
+        idHandleVal.textContent = t("No @handle registered");
         if (idCopyHandleBtn) idCopyHandleBtn.style.display = "none";
-        if (idHandleStatus) idHandleStatus.textContent = "3-30 chars: lowercase letters, numbers, hyphens and underscores. First-come, first-served on Freenet.";
+        if (idHandleStatus) idHandleStatus.textContent = t("3-30 chars: lowercase letters, numbers, hyphens and underscores. First-come, first-served on Freenet.");
       }
     }
   }
@@ -345,7 +348,7 @@ export function renderIdentityModal() {
           fmailContactCardVal.textContent = S.currentFmailIdentity.contactCard;
         }
         if (fmailKeyWordsBadge) {
-          fmailKeyWordsBadge.textContent = `key: ${S.currentFmailIdentity.fingerprintShort}`;
+          fmailKeyWordsBadge.textContent = t("key: {words}", { words: S.currentFmailIdentity.fingerprintShort });
         }
         if (fmailAddressVal) {
           fmailAddressVal.textContent = `${S.currentFmailIdentity.alias}@${S.currentFmailIdentity.inboxAddress}`;
@@ -396,7 +399,7 @@ const handleSignOut = async () => {
   if (
     isLocal &&
     !(await confirmDialog(
-      "Signing out deletes this key from this browser. Without your backup file or key, this identity cannot be recovered. Are you sure you want to sign out?", { danger: true }
+      t("Signing out deletes this key from this browser. Without your backup file or key, this identity cannot be recovered. Are you sure you want to sign out?"), { danger: true }
     ))
   ) {
     return;
@@ -454,6 +457,7 @@ export function initIdentity(deps: IdentityDeps) {
   fmailStatusMsg = document.getElementById("fmail-status-msg") as HTMLElement | null;
 
   initStateBackup(deps.onBackupImported);
+  onUiLang(renderMigrationBanners); // on Feed and Messenger, drawn once
   initIdentityTabs();
 
   if (openIdentityBtn) {
@@ -548,24 +552,23 @@ export function initIdentity(deps: IdentityDeps) {
   if (settingsCheckUpdateBtn) {
     settingsCheckUpdateBtn.addEventListener("click", async () => {
       const textEl = document.getElementById("settings-check-update-btn-text");
-      const originalText = textEl?.textContent || "Check for updates";
-      if (textEl) textEl.textContent = "Checking…";
+      if (textEl) textEl.textContent = t("Checking…");
       settingsCheckUpdateBtn.setAttribute("disabled", "true");
       try {
         await checkNativeAppUpdate({
           force: true,
           onResult: async (res) => {
             if (res.unreachable) {
-              if (await confirmDialog("Radica could not reach GitHub to check for a new release.\n\nOpen the releases page instead?")) openExternalUrl(GITHUB_RELEASES_PAGE, { fallbackWindowOpen: true });
+              if (await confirmDialog(t("Radica could not reach GitHub to check for a new release.\n\nOpen the releases page instead?"))) openExternalUrl(GITHUB_RELEASES_PAGE, { fallbackWindowOpen: true });
             } else if (!res.hasUpdate) {
-              showToast(`You are on the latest version of Radica (v${res.current ?? getAppVersion()}).`);
+              showToast(t("You are on the latest version of Radica (v{version}).", { version: res.current ?? getAppVersion() }));
             }
           },
         });
       } catch {
-        showToast("Unable to reach update servers. Check your connection.", "warning");
+        showToast(t("Unable to reach update servers. Check your connection."), "warning");
       } finally {
-        if (textEl) textEl.textContent = originalText;
+        if (textEl) textEl.textContent = t("Check for updates");
         settingsCheckUpdateBtn.removeAttribute("disabled");
       }
     });
@@ -574,10 +577,10 @@ export function initIdentity(deps: IdentityDeps) {
   idShowKeyBtn.addEventListener("click", () => {
     if (idSecretKeyDisplay.style.display === "none") {
       idSecretKeyDisplay.style.display = "block";
-      idShowKeyBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("eye", { className: "icon-sm" })} <span>Hide Secret Key</span></span>`;
+      idShowKeyBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("eye", { className: "icon-sm" })} <span>${t("Hide Secret Key")}</span></span>`;
     } else {
       idSecretKeyDisplay.style.display = "none";
-      idShowKeyBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("eye", { className: "icon-sm" })} <span>Show Secret Key</span></span>`;
+      idShowKeyBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("eye", { className: "icon-sm" })} <span>${t("Show Secret Key")}</span></span>`;
     }
   });
 
@@ -601,10 +604,10 @@ export function initIdentity(deps: IdentityDeps) {
       if (!S.currentFmailIdentity) return;
       try {
         await navigator.clipboard.writeText(S.currentFmailIdentity.recoveryKey);
-        if (fmailStatusMsg) fmailStatusMsg.textContent = "✓ Recovery Key copied! Paste it in Freenet Mail -> Restore identity.";
+        if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Recovery Key copied! Paste it in Freenet Mail -> Restore identity.");
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
       } catch {
-        void promptDialog("Copy your Freenet Mail recovery key:", { defaultValue: S.currentFmailIdentity.recoveryKey, readOnly: true });
+        void promptDialog(t("Copy your Freenet Mail recovery key:"), { defaultValue: S.currentFmailIdentity.recoveryKey, readOnly: true });
       }
     });
   }
@@ -613,7 +616,7 @@ export function initIdentity(deps: IdentityDeps) {
     fmailDownloadBackupBtn.addEventListener("click", () => {
       if (!S.currentFmailIdentity) return;
       downloadIdentityBackup(S.currentFmailIdentity.alias, S.currentFmailIdentity.seeds, "Radica decentralized identity");
-      if (fmailStatusMsg) fmailStatusMsg.textContent = "✓ Backup JSON downloaded! Upload it in Freenet Mail -> Restore identity.";
+      if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Backup JSON downloaded! Upload it in Freenet Mail -> Restore identity.");
       setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
     });
   }
@@ -624,7 +627,7 @@ export function initIdentity(deps: IdentityDeps) {
       const raw = fmailAliasInput?.value?.trim() || "";
       const clean = sanitizeMailAlias(raw);
       if (!clean) {
-        showToast("Please enter a valid handle (letters, numbers, dot, dash, underscore).", "error");
+        showToast(t("Please enter a valid handle (letters, numbers, dot, dash, underscore)."), "error");
         return;
       }
       safeStorage.setItem(`radica_mail_alias_${S.currentIdentity.pubkey}`, clean);
@@ -638,7 +641,7 @@ export function initIdentity(deps: IdentityDeps) {
           fmailContactCardVal.textContent = fmail.contactCard;
         }
         if (fmailKeyWordsBadge) {
-          fmailKeyWordsBadge.textContent = `key: ${fmail.fingerprintShort}`;
+          fmailKeyWordsBadge.textContent = t("key: {words}", { words: fmail.fingerprintShort });
         }
         if (fmailAddressVal) {
           fmailAddressVal.textContent = `${fmail.alias}@${fmail.inboxAddress}`;
@@ -648,9 +651,9 @@ export function initIdentity(deps: IdentityDeps) {
         }
       }
       renderMailList();
-      showToast(`✓ Mail handle saved: @${clean}`, "info");
+      showToast(t("✓ Mail handle saved: @{handle}", { handle: clean }), "info");
       if (fmailStatusMsg) {
-        fmailStatusMsg.textContent = `✓ Mail handle saved: @${clean}`;
+        fmailStatusMsg.textContent = t("✓ Mail handle saved: @{handle}", { handle: clean });
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
       }
     });
@@ -668,21 +671,21 @@ export function initIdentity(deps: IdentityDeps) {
       try {
         if (!val) {
           await freenet.releaseHandle(S.currentIdentity);
-          if (status) status.textContent = "Handle released.";
+          if (status) status.textContent = t("Handle released.");
           renderIdentityModal();
           if (sidebarHandle) sidebarHandle.textContent = `@${shortenKey(personaName(S.currentIdentity.pubkey))}`;
-          showToast("Handle released.", "info");
+          showToast(t("Handle released."), "info");
         } else {
           const res = await freenet.claimHandle(S.currentIdentity, val);
           if (res.success) {
             const norm = normalizeHandle(val);
-            if (status) status.textContent = `Registered active handle: @${norm}`;
+            if (status) status.textContent = t("Registered active handle: @{handle}", { handle: norm! });
             renderIdentityModal();
             if (sidebarHandle) sidebarHandle.textContent = `@${norm}`;
-            showToast(`Handle @${norm} registered!`, "info");
+            showToast(t("Handle @{handle} registered!", { handle: norm! }), "info");
           } else {
-            if (status) status.textContent = res.error || "Could not claim handle.";
-            showToast(res.error || "Could not claim handle", "error");
+            if (status) status.textContent = (res.error && t(res.error)) || t("Could not claim handle.");
+            showToast((res.error && t(res.error)) || t("Could not claim handle"), "error");
           }
         }
       } finally {
@@ -696,11 +699,11 @@ export function initIdentity(deps: IdentityDeps) {
       if (!S.currentFmailIdentity) return;
       try {
         await navigator.clipboard.writeText(S.currentFmailIdentity.inboxAddress);
-        if (fmailStatusMsg) fmailStatusMsg.textContent = "✓ Native Freenet Mail inbox address copied!";
+        if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Native Freenet Mail inbox address copied!");
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
-        showToast("✓ Copied native Freenet Mail inbox address!", "info");
+        showToast(t("✓ Copied native Freenet Mail inbox address!"), "info");
       } catch {
-        void promptDialog("Copy inbox address:", { defaultValue: S.currentFmailIdentity.inboxAddress, readOnly: true });
+        void promptDialog(t("Copy inbox address:"), { defaultValue: S.currentFmailIdentity.inboxAddress, readOnly: true });
       }
     });
   }
@@ -710,11 +713,11 @@ export function initIdentity(deps: IdentityDeps) {
       if (!S.currentFmailIdentity) return;
       try {
         await navigator.clipboard.writeText(S.currentFmailIdentity.inboxAddress);
-        if (fmailStatusMsg) fmailStatusMsg.textContent = "✓ Native inbox address copied!";
+        if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Native inbox address copied!");
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
-        showToast("✓ Copied native inbox address!", "info");
+        showToast(t("✓ Copied native inbox address!"), "info");
       } catch {
-        void promptDialog("Copy inbox address:", { defaultValue: S.currentFmailIdentity.inboxAddress, readOnly: true });
+        void promptDialog(t("Copy inbox address:"), { defaultValue: S.currentFmailIdentity.inboxAddress, readOnly: true });
       }
     });
   }
@@ -724,11 +727,11 @@ export function initIdentity(deps: IdentityDeps) {
       if (!S.currentFmailIdentity) return;
       try {
         await navigator.clipboard.writeText(S.currentFmailIdentity.contactCard);
-        if (fmailStatusMsg) fmailStatusMsg.textContent = "✓ Contact card token copied!";
+        if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Contact card token copied!");
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
-        showToast("✓ Copied contact card token!", "info");
+        showToast(t("✓ Copied contact card token!"), "info");
       } catch {
-        void promptDialog("Copy contact token:", { defaultValue: S.currentFmailIdentity.contactCard, readOnly: true });
+        void promptDialog(t("Copy contact token:"), { defaultValue: S.currentFmailIdentity.contactCard, readOnly: true });
       }
     });
   }
@@ -738,11 +741,11 @@ export function initIdentity(deps: IdentityDeps) {
       if (!S.currentFmailIdentity) return;
       try {
         await navigator.clipboard.writeText(S.currentFmailIdentity.contactCard);
-        if (fmailStatusMsg) fmailStatusMsg.textContent = "✓ Contact card token copied!";
+        if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Contact card token copied!");
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
-        showToast("✓ Copied contact card token!", "info");
+        showToast(t("✓ Copied contact card token!"), "info");
       } catch {
-        void promptDialog("Copy contact token:", { defaultValue: S.currentFmailIdentity.contactCard, readOnly: true });
+        void promptDialog(t("Copy contact token:"), { defaultValue: S.currentFmailIdentity.contactCard, readOnly: true });
       }
     });
   }
@@ -753,10 +756,10 @@ export function initIdentity(deps: IdentityDeps) {
       const full = `${S.currentFmailIdentity.alias}@${S.currentFmailIdentity.inboxAddress}`;
       try {
         await navigator.clipboard.writeText(full);
-        if (fmailStatusMsg) fmailStatusMsg.textContent = `✓ Mail address copied: ${full}`;
+        if (fmailStatusMsg) fmailStatusMsg.textContent = t("✓ Mail address copied: {address}", { address: full });
         setTimeout(() => { if (fmailStatusMsg) fmailStatusMsg.textContent = ""; }, 4000);
       } catch {
-        void promptDialog("Copy mail address:", { defaultValue: full, readOnly: true });
+        void promptDialog(t("Copy mail address:"), { defaultValue: full, readOnly: true });
       }
     });
   }
@@ -771,13 +774,13 @@ export function initIdentity(deps: IdentityDeps) {
 
   visoSigninBtn.addEventListener("click", async () => {
     try {
-      visoStatusMsg.textContent = "Opening Viso...";
+      visoStatusMsg.textContent = t("Opening Viso...");
       const targetUrl = visoUrlInput.value.trim() || officialViso();
       const connectUrl = await startSignIn(targetUrl);
       goTo(connectUrl);
     } catch (err) {
       console.error("Viso sign-in start failed:", err);
-      visoStatusMsg.textContent = (err as Error).message || "Failed to start Viso sign-in.";
+      visoStatusMsg.textContent = t((err as Error).message) || t("Failed to start Viso sign-in.");
     }
   });
 
@@ -785,15 +788,15 @@ export function initIdentity(deps: IdentityDeps) {
     try {
       if (
         S.currentIdentity?.type === "local" &&
-        !(await confirmDialog("Generate a new identity keypair? Make sure your current key is backed up first.", { danger: true }))
+        !(await confirmDialog(t("Generate a new identity keypair? Make sure your current key is backed up first."), { danger: true }))
       ) {
         return;
       }
-      localCreateMsg.textContent = "Generating...";
+      localCreateMsg.textContent = t("Generating...");
       await createLocalIdentity();
       restart();
     } catch (err) {
-      localCreateMsg.textContent = (err as Error).message || "Error generating identity.";
+      localCreateMsg.textContent = t((err as Error).message) || t("Error generating identity.");
     }
   });
 
@@ -801,22 +804,22 @@ export function initIdentity(deps: IdentityDeps) {
     try {
       const rawKey = importKeyInput.value.trim();
       if (!rawKey) {
-        localImportMsg.textContent = "Enter a 64-character hex key or a Nostr nsec1… key.";
+        localImportMsg.textContent = t("Enter a 64-character hex key or a Nostr nsec1… key.");
         return;
       }
       const { seedHex, source } = resolveLocalSeedInput(rawKey);
       if (
         S.currentIdentity?.type === "local" &&
-        !(await confirmDialog("Replace your current local identity with this imported key? Make sure your current key is backed up first.", { danger: true }))
+        !(await confirmDialog(t("Replace your current local identity with this imported key? Make sure your current key is backed up first."), { danger: true }))
       ) {
         return;
       }
       importKeyInput.value = "";
-      localImportMsg.textContent = source === "nostr" ? "Deriving isolated Radica key from Nostr nsec..." : "Importing...";
+      localImportMsg.textContent = source === "nostr" ? t("Deriving isolated Radica key from Nostr nsec...") : t("Importing...");
       await createLocalIdentity(seedHex);
       restart();
     } catch (err) {
-      localImportMsg.textContent = (err as Error).message || "Invalid key format.";
+      localImportMsg.textContent = t((err as Error).message) || t("Invalid key format.");
     }
   });
 
@@ -824,7 +827,7 @@ export function initIdentity(deps: IdentityDeps) {
   identityPubkeyVal.addEventListener("click", () => {
     if (S.currentIdentity) {
       navigator.clipboard.writeText(S.currentIdentity.pubkey);
-      showToast("Public key copied to clipboard!", "info");
+      showToast(t("Public key copied to clipboard!"), "info");
     }
   });
 }

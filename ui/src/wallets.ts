@@ -1,6 +1,8 @@
 // Wallet addresses on a profile (the `wallets/<pubkey>` log): Lightning address, Monero, Bitcoin, EVM. Read from the
 // network, so every address is checked by format before it is shown or put in a link.
 
+import { t } from "./i18n.ts";
+
 export type WalletKind = "ln" | "xmr" | "btc" | "evm";
 export type Wallets = Partial<Record<WalletKind, string>>;
 
@@ -38,16 +40,16 @@ export function validateWalletForSave(kind: WalletKind, raw: string): string | n
   if (!trimmed) return null;
   if (kind === "xmr") {
     if (isMoneroPrimaryAddress(trimmed)) {
-      return "For privacy, use a Monero subaddress (starts with 8…) instead of your primary address (4…).";
+      return t("For privacy, use a Monero subaddress (starts with 8…) instead of your primary address (4…).");
     }
     if (!MONERO_SUBADDRESS_RE.test(trimmed)) {
-      return "That is not a valid Monero subaddress (must start with 8 and be 95 characters).";
+      return t("That is not a valid Monero subaddress (must start with 8 and be 95 characters).");
     }
     return null;
   }
   if (!normalizeWallet(kind, trimmed)) {
     const label = WALLET_KINDS.find((w) => w.kind === kind)!.label;
-    return `That is not a valid ${label} address.`;
+    return t("That is not a valid {wallet} address.", { wallet: label });
   }
   return null;
 }

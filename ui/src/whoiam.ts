@@ -137,6 +137,7 @@ export const appPath = (): string => {
 };
 
 import { safeStorage, takeHandedKey } from "./storage.ts";
+import { t } from "./i18n.ts";
 
 let appKey: Promise<Uint8Array> | undefined;
 
@@ -183,9 +184,7 @@ export async function startSignIn(visoUrl: string): Promise<string> {
     u.host === "localhost:7509";
 
   if (!isAllowedHost || !/^\/v[12]\/contract\/web\/[^/]+\/?$/.test(u.pathname)) {
-    throw new Error(
-      "Please enter the address of your Viso site on this node (e.g. http://127.0.0.1:7509/v1/contract/web/GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac/)."
-    );
+    throw new Error(t("Please enter the address of your Viso site on this node (e.g. http://127.0.0.1:7509/v1/contract/web/GzHy3jnEtj26EoGqMsBpoawcY378hK9kp91rTcNYiAac/)."));
   }
   const appKeyHex = await getAppKeyPubkey();
   let nonce = hex(crypto.getRandomValues(new Uint8Array(16)));
@@ -220,7 +219,7 @@ export async function startSignIn(visoUrl: string): Promise<string> {
 /** Check Viso's answer and keep the session. `replayed`: the URL was the callback of a sign-in already done (a reload). */
 export async function finishSignIn(q: URLSearchParams): Promise<{ persona: string; replayed: boolean }> {
   if (q.get("viso") === "denied" || q.get("whoiam") === "denied") {
-    throw new Error("You chose not to share a persona in Viso.");
+    throw new Error(t("You chose not to share a persona in Viso."));
   }
   let pending = safeStorage.getItem("radica_signin_pending") || safeStorage.getItem("spruce_signin_pending");
   safeStorage.removeItem("radica_signin_pending");
@@ -260,19 +259,19 @@ export async function finishSignIn(q: URLSearchParams): Promise<{ persona: strin
   }
 
   if (!Number.isFinite(cert.ts) || Math.abs(Date.now() - cert.ts) > LINK_MAX_AGE_MS) {
-    throw new Error("The sign-in request expired or system clock is out of sync. Please try again.");
+    throw new Error(t("The sign-in request expired or system clock is out of sync. Please try again."));
   }
   const nonceOf = (c: string) => c.split(".").pop();
   // Unconditionally require a single-use matching pending challenge (prevents login CSRF even in sandboxed browsers).
   if (!pending || !/^wd1\.[0-9a-f]{64}\.[0-9a-f]+$/i.test(cert.challenge) || nonceOf(cert.challenge) !== nonceOf(pending)) {
-    throw new Error("This sign-in is unknown or was already used. Please start again from the Identity panel.");
+    throw new Error(t("This sign-in is unknown or was already used. Please start again from the Identity panel."));
   }
   const delegated = cert.challenge.split(".")[1];
   if (sharedKey) {
-    if (hex(await ed.getPublicKeyAsync(unhex(sharedKey))) !== delegated) throw new Error("The key Viso handed over does not match its signature. Please start the sign-in again.");
+    if (hex(await ed.getPublicKeyAsync(unhex(sharedKey))) !== delegated) throw new Error(t("The key Viso handed over does not match its signature. Please start the sign-in again."));
   } else if (delegated !== (await getAppKeyPubkey())) {
     safeStorage.setItem("radica_viso_nokey", "1"); // asked for Viso's key and got none (a Viso without key=v1, or the key was lost on the way): the old way next time
-    throw new Error("Viso did not hand over the app key, or this device's key changed. Please start the sign-in again.");
+    throw new Error(t("Viso did not hand over the app key, or this device's key changed. Please start the sign-in again."));
   }
   let valid = await verifyProof({ ...cert, pk: persona });
   if (!valid) {
@@ -281,7 +280,7 @@ export async function finishSignIn(q: URLSearchParams): Promise<{ persona: strin
     valid = await verifyProof({ ...cert, pk: persona });
   }
   if (!valid) {
-    throw new Error("Viso persona cryptographic signature failed to verify.");
+    throw new Error(t("Viso persona cryptographic signature failed to verify."));
   }
 
   if (sharedKey) await useAppKey(sharedKey);

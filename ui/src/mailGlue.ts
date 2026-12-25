@@ -12,6 +12,7 @@ import { renderIcon } from "./icons";
 import { safeStorage } from "./storage";
 import type { UserIdentity } from "./types.ts";
 import { playPopSound } from "./sound.ts";
+import { msg, onUiLang, t, tn, uiLocale } from "./i18n.ts";
 
 /** main.ts state the block reads: live getters, the variables stay in main.ts. */
 export interface MailGlueState {
@@ -192,6 +193,17 @@ function formatMailContent(content: string): string {
   return result.join("<br/>");
 }
 
+const NO_MESSAGES: Record<MailFolder, string> = {
+  inbox: msg("No messages in inbox."),
+  sent: msg("No messages in sent."),
+  drafts: msg("No messages in drafts."),
+  contacts: msg("No messages in contacts."),
+};
+
+const NO_SUBJECT = msg("(No subject)");
+/** The subject to show: "(No subject)" is also what a draft without one stores. */
+const shownSubject = (m: MailMessage): string => (!m.subject || m.subject === NO_SUBJECT ? t(NO_SUBJECT) : m.subject);
+
 export function renderMailList() {
   if (!S.currentIdentity || !mailList) return;
   const fmail = getOrDeriveFmailIdentity();
@@ -201,7 +213,7 @@ export function renderMailList() {
 
   if (mailUserAddressDisplay && fmail) {
     mailUserAddressDisplay.textContent = `${fmail.alias}@${fmail.inboxAddress.substring(0, 6)}…`;
-    mailUserAddressChip?.setAttribute("title", `Freenet Mail: ${fmail.alias}@${fmail.inboxAddress}\nClick to view Tokens & Keys`);
+    mailUserAddressChip?.setAttribute("title", t("Freenet Mail: {address}\nClick to view Tokens & Keys", { address: `${fmail.alias}@${fmail.inboxAddress}` }));
   }
   if (mailCompanionLink) {
     mailCompanionLink.href = `${nodeOrigin()}/v1/contract/web/${FREENET_MAIL_CONTAINER_KEY}/#/`;
@@ -218,7 +230,7 @@ export function renderMailList() {
   if (filtered.length === 0) {
     mailList.innerHTML = `
       <div style="padding: 28px 16px; text-align: center; color: var(--text-muted); font-size: 0.88rem;">
-        No messages in ${activeMailFolder}.
+        ${t(NO_MESSAGES[activeMailFolder])}
       </div>
     `;
     return;
@@ -232,7 +244,7 @@ export function renderMailList() {
       let peer = "";
       if (m.folder === "sent") {
         const toClean = contactNameFor(m.to, contacts) || (m.to.includes("<") ? m.to.split("<")[0].trim() : m.to);
-        peer = `To: ${escapeHtml(toClean)}`;
+        peer = t("To: {name}", { name: escapeHtml(toClean) });
       } else {
         const fromClean = contactNameFor(m.fromAddress || m.from, contacts) || (m.from.includes("<") ? m.from.split("<")[0].trim() : (m.from || m.fromAddress));
         peer = escapeHtml(fromClean);
@@ -249,7 +261,7 @@ export function renderMailList() {
             </span>
             <span class="mail-item-time">${timeStr}</span>
           </div>
-          <div class="mail-item-subject">${escapeHtml(m.subject || "(No subject)")}</div>
+          <div class="mail-item-subject">${escapeHtml(shownSubject(m))}</div>
           <div class="mail-item-snippet">${snippet}</div>
         </div>
       `;
@@ -277,6 +289,33 @@ export function renderMailList() {
   });
 }
 
+/** What the open mail shows in the interface language. */
+function paintReadLabels(m: MailMessage): void {
+  if (mailReadSubject) mailReadSubject.textContent = shownSubject(m);
+  if (mailReadTime) mailReadTime.textContent = new Date(m.timestamp).toLocaleString(uiLocale());
+  if (mailToggleReadLabel) mailToggleReadLabel.textContent = m.read ? t("Mark Unread") : t("Mark Read");
+}
+
+const paintComposeTitle = (): void => {
+  if (mailComposeTitle) mailComposeTitle.textContent = activeReplyToId ? t("Reply") : activeDraftId ? t("Edit Draft") : t("New Message");
+};
+
+function paintContactModalTitle(): void {
+  const title = document.getElementById("mail-contact-modal-title");
+  if (title) title.textContent = editingContactAddr ? t("Edit Contact") : t("Add / Import Freenet Mail Contact");
+}
+
+/** The language changed: draw again what is open, leaving what was typed. */
+function redrawMail(): void {
+  paintComposeTitle();
+  paintContactModalTitle();
+  if (!S.currentIdentity || mailModal.style.display === "none") return;
+  if (activeMailFolder === "contacts") renderMailContacts();
+  else renderMailList();
+  const open = activeMailId && loadMailStore(S.currentIdentity.pubkey).messages.find((m) => m.id === activeMailId);
+  if (open) paintReadLabels(open);
+}
+
 export function selectMail(m: MailMessage) {
   if (!S.currentIdentity) return;
   activeMailId = m.id;
@@ -299,7 +338,7 @@ export function selectMail(m: MailMessage) {
     pushBackStep("page");
   }
 
-  if (mailReadSubject) mailReadSubject.textContent = m.subject || "(No subject)";
+  paintReadLabels(m);
   const contacts = loadMailContacts(S.currentIdentity!.pubkey);
   const withName = (raw: string) => {
     const name = contactNameFor(raw, contacts);
@@ -307,14 +346,9 @@ export function selectMail(m: MailMessage) {
   };
   if (mailReadFrom) mailReadFrom.textContent = withName(m.fromAddress || m.from);
   if (mailReadTo) mailReadTo.textContent = withName(m.to);
-  if (mailReadTime) mailReadTime.textContent = new Date(m.timestamp).toLocaleString();
   if (mailReadBody) {
     mailReadBody.innerHTML = formatMailContent(m.content);
   }
-  if (mailToggleReadLabel) {
-    mailToggleReadLabel.textContent = m.read ? "Mark Unread" : "Mark Read";
-  }
-
   // Handle "Save to Contacts"
   if (mailAddContactBtn && S.currentIdentity) {
     const rawAddr = normalizeMailAddress(m.fromAddress || m.from);
@@ -339,7 +373,7 @@ export function selectMail(m: MailMessage) {
       safeStorage.flush();
       void durable.flush();
       mailAddContactBtn.style.display = "none";
-      showToast(`✓ Saved "${saved.name}" to Mail Contacts!`, "info");
+      showToast(t('✓ Saved "{name}" to Mail Contacts!', { name: saved.name }), "info");
     };
   }
 
@@ -366,9 +400,7 @@ function openMailComposer(opts: { to?: string; subject?: string; content?: strin
     pushBackStep("page");
   }
 
-  if (mailComposeTitle) {
-    mailComposeTitle.textContent = opts.replyToId ? "Reply" : (opts.draftId ? "Edit Draft" : "New Message");
-  }
+  paintComposeTitle();
   if (mailToInput) mailToInput.value = opts.to || "";
   if (mailSubjectInput) mailSubjectInput.value = opts.subject || "";
   if (mailContentInput) mailContentInput.value = opts.content || "";
@@ -405,8 +437,8 @@ function renderMailToSuggestions(filter = "") {
             </span>
             <span class="mail-suggestion-addr">${escapeHtml(s.address)}</span>
           </div>
-          <span class="mail-suggestion-tag">${s.source === "self" ? "You" : s.source === "contact" ? "Contact" : "Radica Peer"}</span>
-          ${s.source === "contact" ? `<button type="button" class="mail-suggestion-del-btn" data-del-addr="${escapeHtml(s.address)}" title="Remove contact">✕</button>` : ""}
+          <span class="mail-suggestion-tag">${s.source === "self" ? t("You") : s.source === "contact" ? t("Contact") : t("Radica Peer")}</span>
+          ${s.source === "contact" ? `<button type="button" class="mail-suggestion-del-btn" data-del-addr="${escapeHtml(s.address)}" title="${t("Remove contact")}">✕</button>` : ""}
         </div>
       `
     )
@@ -415,8 +447,8 @@ function renderMailToSuggestions(filter = "") {
   const addOptionHtml = `
     <div class="mail-suggestion-item mail-suggestion-add-contact" style="border-top: 1px dashed var(--border); color: var(--primary); font-weight: 500; cursor: pointer;">
       <div class="mail-suggestion-info">
-        <span class="mail-suggestion-name">➕ Add "${escapeHtml(filterTrimmed || "new contact")}"</span>
-        <span class="mail-suggestion-addr">Import via token or address</span>
+        <span class="mail-suggestion-name">${t('➕ Add "{name}"', { name: escapeHtml(filterTrimmed || t("new contact")) })}</span>
+        <span class="mail-suggestion-addr">${t("Import via token or address")}</span>
       </div>
     </div>
   `;
@@ -448,7 +480,7 @@ function renderMailToSuggestions(filter = "") {
       updateMailBadges();
       renderMailToSuggestions(mailToInput?.value || "");
       if (activeMailFolder === "contacts") renderMailContacts();
-      showToast("Contact removed.", "info");
+      showToast(t("Contact removed."), "info");
     });
   });
 
@@ -463,7 +495,7 @@ function renderMailToSuggestions(filter = "") {
 }
 
 export function openMailModal() {
-  if (!requireIdentity("use Freenet Mail") || !S.currentIdentity) return;
+  if (!requireIdentity(t("use Freenet Mail")) || !S.currentIdentity) return;
   mailModal.style.display = "flex";
   renderMailList();
   // fetch new mail, and publish this persona's inbox if the network has none (others cannot add or mail it before)
@@ -495,12 +527,12 @@ function renderMailContacts() {
   const blockedIds = blockedMailSenders(S.currentIdentity.pubkey);
   const blockedHtml = blockedIds.length
     ? `<div class="mail-blocked-section" style="padding: 12px 16px; border-top: 1px solid var(--border);">
-        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px;">🚫 Blocked senders (${blockedIds.length})</div>
+        <div style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px;">${t("🚫 Blocked senders ({count})", { count: blockedIds.length })}</div>
         ${blockedIds
           .map(
             (id) => `<div class="mail-contact-card">
           <div class="mail-contact-left"><div class="mail-contact-info"><span class="mail-contact-addr" title="${escapeHtml(id)}">${escapeHtml(id)}</span></div></div>
-          <div class="mail-contact-actions"><button type="button" class="btn-secondary btn-sm mail-unblock-btn" data-id="${escapeHtml(id)}">Unblock</button></div>
+          <div class="mail-contact-actions"><button type="button" class="btn-secondary btn-sm mail-unblock-btn" data-id="${escapeHtml(id)}">${t("Unblock")}</button></div>
         </div>`,
           )
           .join("")}
@@ -515,7 +547,7 @@ function renderMailContacts() {
         if (fmail) await syncFreenetMailInbox(S.currentIdentity.pubkey, fmail, freenet).catch(() => {}); // their mail is still in the inbox contract
         updateMailBadges();
         void updateNotificationsBadge();
-        showToast("Sender unblocked.", "info");
+        showToast(t("Sender unblocked."), "info");
         renderMailContacts();
       });
     });
@@ -523,7 +555,7 @@ function renderMailContacts() {
   if (filtered.length === 0) {
     mailContactsList.innerHTML = `
       <div style="padding: 32px 16px; text-align: center; color: var(--text-muted); font-size: 0.88rem;">
-        ${query ? "No contacts match your search." : "No saved contacts yet. Click ➕ Add Contact to import a Freenet Mail address or token."}
+        ${query ? t("No contacts match your search.") : t("No saved contacts yet. Click ➕ Add Contact to import a Freenet Mail address or token.")}
       </div>
     ${blockedHtml}`;
     bindUnblock();
@@ -543,10 +575,10 @@ function renderMailContacts() {
             </div>
           </div>
           <div class="mail-contact-actions">
-            <button type="button" class="btn-secondary btn-sm mail-contact-send-btn" data-name="${escapeHtml(c.name)}" data-addr="${escapeHtml(c.address)}" title="Send Mail" aria-label="Send Mail"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon-xs" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></button>
-            <button type="button" class="btn-secondary btn-sm mail-contact-edit-btn" data-name="${escapeHtml(c.name)}" data-addr="${escapeHtml(c.address)}" title="Edit Contact" aria-label="Edit Contact">${renderIcon("edit", { className: "icon-xs" })}</button>
-            <button type="button" class="btn-secondary btn-sm mail-contact-copy-btn" data-addr="${escapeHtml(c.address)}" title="Copy Address" aria-label="Copy Address">${renderIcon("copy", { className: "icon-xs" })}</button>
-            <button type="button" class="btn-secondary btn-sm mail-contact-del-btn" data-addr="${escapeHtml(c.address)}" title="Delete Contact" aria-label="Delete Contact">${renderIcon("trash2", { className: "icon-xs" })}</button>
+            <button type="button" class="btn-secondary btn-sm mail-contact-send-btn" data-name="${escapeHtml(c.name)}" data-addr="${escapeHtml(c.address)}" title="${t("Send Mail")}" aria-label="${t("Send Mail")}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="icon-xs" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></button>
+            <button type="button" class="btn-secondary btn-sm mail-contact-edit-btn" data-name="${escapeHtml(c.name)}" data-addr="${escapeHtml(c.address)}" title="${t("Edit Contact")}" aria-label="${t("Edit Contact")}">${renderIcon("edit", { className: "icon-xs" })}</button>
+            <button type="button" class="btn-secondary btn-sm mail-contact-copy-btn" data-addr="${escapeHtml(c.address)}" title="${t("Copy Address")}" aria-label="${t("Copy Address")}">${renderIcon("copy", { className: "icon-xs" })}</button>
+            <button type="button" class="btn-secondary btn-sm mail-contact-del-btn" data-addr="${escapeHtml(c.address)}" title="${t("Delete Contact")}" aria-label="${t("Delete Contact")}">${renderIcon("trash2", { className: "icon-xs" })}</button>
           </div>
         </div>
       `;
@@ -573,9 +605,9 @@ function renderMailContacts() {
       if (!addr) return;
       try {
         await navigator.clipboard.writeText(addr);
-        showToast("✓ Contact address copied!", "info");
+        showToast(t("✓ Contact address copied!"), "info");
       } catch {
-        showToast("Could not copy address.", "error");
+        showToast(t("Could not copy address."), "error");
       }
     });
   });
@@ -586,7 +618,7 @@ function renderMailContacts() {
       if (!addr || !S.currentIdentity) return;
       deleteContactAndSync(S.currentIdentity.pubkey, addr);
       renderMailContacts();
-      showToast("Contact removed.", "info");
+      showToast(t("Contact removed."), "info");
     });
   });
 }
@@ -595,8 +627,7 @@ function renderMailContacts() {
 function openMailContactModal(prefill = "", editName?: string) {
   if (!mailContactModal) return;
   editingContactAddr = editName !== undefined ? prefill : "";
-  const title = document.getElementById("mail-contact-modal-title");
-  if (title) title.textContent = editingContactAddr ? "Edit Contact" : "Add / Import Freenet Mail Contact";
+  paintContactModalTitle();
   if (mailContactAddrInput) mailContactAddrInput.readOnly = !!editingContactAddr;
   if (mailContactNameInput) mailContactNameInput.value = "";
   if (mailContactAddrInput) mailContactAddrInput.value = prefill;
@@ -699,6 +730,8 @@ export function initMailGlue(deps: MailGlueDeps) {
   mailContactNameInput = document.getElementById("mail-contact-name-input") as HTMLInputElement | null;
   mailContactAddrInput = document.getElementById("mail-contact-addr-input") as HTMLInputElement | null;
 
+  onUiLang(redrawMail);
+
   if (openMailBtn) {
     openMailBtn.addEventListener("click", openMailModal);
   }
@@ -722,16 +755,16 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (S.currentIdentity) {
         const fmail = getOrDeriveFmailIdentity();
         if (fmail) {
-          showToast("Checking Freenet network for mail...", "info");
+          showToast(t("Checking Freenet network for mail..."), "info");
           const syncRes = await syncFreenetMailInbox(S.currentIdentity.pubkey, fmail, freenet);
           if (syncRes.newCount > 0) {
-            showToast(`✓ Received ${syncRes.newCount} new email(s) from network!`, "info");
+            showToast(tn(syncRes.newCount, "✓ Received {n} new email(s) from network!", "✓ Received {n} new email(s) from network!"), "info");
             updateMailBadges();
             void updateNotificationsBadge();
           } else if (syncRes.error) {
             showToast(syncRes.error, "warning");
           } else {
-            showToast("✓ Mailbox refreshed", "info");
+            showToast(t("✓ Mailbox refreshed"), "info");
           }
           if (syncRes.foldersChanged) updateMailBadges();
         }
@@ -848,7 +881,7 @@ export function initMailGlue(deps: MailGlueDeps) {
       setMailReadStatus(S.currentIdentity.pubkey, current.id, newStatus);
       current.read = newStatus;
       if (mailToggleReadLabel) {
-        mailToggleReadLabel.textContent = newStatus ? "Mark Unread" : "Mark Read";
+        mailToggleReadLabel.textContent = newStatus ? t("Mark Unread") : t("Mark Read");
       }
       if (newStatus) {
         freenet.markNotificationsReadWhere(S.currentIdentity, (n) => n.linkMailId === current.id);
@@ -878,9 +911,9 @@ export function initMailGlue(deps: MailGlueDeps) {
       const msgs = loadMailStore(S.currentIdentity.pubkey, fmail).messages;
       const msg = msgs.find((m) => m.id === activeMailId);
       const key = msg ? mailSenderKey(msg.fromAddress) : "";
-      if (!msg || !key) return void showToast("This sender cannot be blocked: no Freenet Mail address.", "warning");
-      if (key === fmail?.inboxAddress) return void showToast("That is your own address.", "warning");
-      if (!(await confirmDialog(`Block ${msg.fromAddress}? Their mail is hidden and no longer stored on this device. You can undo it in Contacts → Blocked senders.`, { danger: true }))) return;
+      if (!msg || !key) return void showToast(t("This sender cannot be blocked: no Freenet Mail address."), "warning");
+      if (key === fmail?.inboxAddress) return void showToast(t("That is your own address."), "warning");
+      if (!(await confirmDialog(t("Block {address}? Their mail is hidden and no longer stored on this device. You can undo it in Contacts → Blocked senders.", { address: msg.fromAddress }), { danger: true }))) return;
       for (const m of msgs) {
         if (m.folder === "inbox" && mailSenderKey(m.fromAddress) === key) freenet.dismissNotification(S.currentIdentity, `notif_mail_${m.id}`);
       }
@@ -891,14 +924,14 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (mailReadView) mailReadView.style.display = "none";
       if (mailEmptyView) mailEmptyView.style.display = "flex";
       mailBodyContainer?.classList.remove("in-detail");
-      showToast(`Sender blocked${removed ? ` (${removed} message${removed === 1 ? "" : "s"} hidden)` : ""}.`, "info");
+      showToast(removed ? tn(removed, "Sender blocked ({n} message hidden).", "Sender blocked ({n} messages hidden).") : t("Sender blocked."), "info");
     });
   }
 
   if (mailDeleteBtn) {
     mailDeleteBtn.addEventListener("click", async () => {
       if (!S.currentIdentity || !activeMailId) return;
-      if (await confirmDialog("Delete this message?", { danger: true })) {
+      if (await confirmDialog(t("Delete this message?"), { danger: true })) {
         freenet.dismissNotification(S.currentIdentity, `notif_mail_${activeMailId}`);
         deleteMailAndSync(S.currentIdentity.pubkey, activeMailId);
         activeMailId = null;
@@ -907,7 +940,7 @@ export function initMailGlue(deps: MailGlueDeps) {
         if (mailReadView) mailReadView.style.display = "none";
         if (mailEmptyView) mailEmptyView.style.display = "flex";
         mailBodyContainer?.classList.remove("in-detail");
-        showToast("Message deleted.", "info");
+        showToast(t("Message deleted."), "info");
       }
     });
   }
@@ -917,14 +950,14 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (!S.currentIdentity) return;
       const fmail = getOrDeriveFmailIdentity();
       if (!fmail) {
-        showToast("Identity not ready.", "error");
+        showToast(t("Identity not ready."), "error");
         return;
       }
       const to = mailToInput?.value || "";
       const subject = mailSubjectInput?.value || "";
       const content = mailContentInput?.value || "";
 
-      if (mailComposeStatus) mailComposeStatus.textContent = "Encrypting & delivering...";
+      if (mailComposeStatus) mailComposeStatus.textContent = t("Encrypting & delivering...");
       mailSendBtn.disabled = true;
 
       try {
@@ -939,8 +972,8 @@ export function initMailGlue(deps: MailGlueDeps) {
           freenet
         );
         if (!res.success) {
-          if (mailComposeStatus) mailComposeStatus.textContent = `❌ ${res.error || "Failed to send"}`;
-          showToast(res.error || "Could not send mail", "error");
+          if (mailComposeStatus) mailComposeStatus.textContent = `❌ ${res.error || t("Failed to send")}`;
+          showToast(res.error || t("Could not send mail"), "error");
           return;
         }
 
@@ -950,13 +983,13 @@ export function initMailGlue(deps: MailGlueDeps) {
         }
 
         if (res.networkDelivered) {
-          showToast("✓ Mail sent & delivered to Freenet network!", "info");
+          showToast(t("✓ Mail sent & delivered to Freenet network!"), "info");
         } else if (res.networkDetails?.startsWith("Network dispatch note:")) {
-          showToast(`⚠ Saved locally, network delivery failed: ${res.networkDetails.replace("Network dispatch note: ", "")}`, "warning");
+          showToast(t("⚠ Saved locally, network delivery failed: {error}", { error: res.networkDetails.replace("Network dispatch note: ", "") }), "warning");
         } else if (res.networkDetails) {
-          showToast(`✓ Mail sent (${res.networkDetails})`, "info");
+          showToast(t("✓ Mail sent ({details})", { details: res.networkDetails }), "info");
         } else {
-          showToast("✓ Mail sent!", "info");
+          showToast(t("✓ Mail sent!"), "info");
         }
         activeMailFolder = "sent";
         renderMailList();
@@ -982,7 +1015,7 @@ export function initMailGlue(deps: MailGlueDeps) {
 
       const draft = saveDraftMessage(S.currentIdentity.pubkey, fmail, to, subject, content, activeDraftId || undefined);
       syncMailItem("drafts", draft);
-      showToast("✓ Draft saved", "info");
+      showToast(t("✓ Draft saved"), "info");
       activeMailFolder = "drafts";
       renderMailList();
     });
@@ -1043,18 +1076,18 @@ export function initMailGlue(deps: MailGlueDeps) {
   if (mailContactModalSaveBtn && mailContactModal) {
     mailContactModalSaveBtn.addEventListener("click", () => {
       if (!S.currentIdentity) {
-        showToast("Please sign in first.", "info");
+        showToast(t("Please sign in first."), "info");
         return;
       }
       const rawName = mailContactNameInput?.value.trim() || "";
       const rawAddr = mailContactAddrInput?.value.trim() || "";
       if (!rawAddr) {
-        showToast("Please enter a Freenet Mail token or address.", "error");
+        showToast(t("Please enter a Freenet Mail token or address."), "error");
         return;
       }
       const parsed = parseFmailContactInput(rawAddr, rawName);
       if (!parsed) {
-        showToast("Invalid Freenet Mail address or contact token format.", "error");
+        showToast(t("Invalid Freenet Mail address or contact token format."), "error");
         return;
       }
       const saved = saveMailContact(S.currentIdentity.pubkey, {
@@ -1065,7 +1098,7 @@ export function initMailGlue(deps: MailGlueDeps) {
       safeStorage.flush();
       void durable.flush();
       mailContactModal.style.display = "none";
-      showToast(`✓ Contact "${saved.name}" saved!`, "info");
+      showToast(t('✓ Contact "{name}" saved!', { name: saved.name }), "info");
       if (editingContactAddr) {
         editingContactAddr = "";
         renderMailContacts();
@@ -1125,9 +1158,9 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (!fmail) return;
       try {
         await navigator.clipboard.writeText(fmail.inboxAddress);
-        showToast("✓ Copied native Freenet Mail inbox address!", "info");
+        showToast(t("✓ Copied native Freenet Mail inbox address!"), "info");
       } catch {
-        void promptDialog("Copy inbox address:", { defaultValue: fmail.inboxAddress, readOnly: true });
+        void promptDialog(t("Copy inbox address:"), { defaultValue: fmail.inboxAddress, readOnly: true });
       }
     });
   }
@@ -1138,9 +1171,9 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (!fmail) return;
       try {
         await navigator.clipboard.writeText(fmail.contactCard);
-        showToast("✓ Copied contact card token!", "info");
+        showToast(t("✓ Copied contact card token!"), "info");
       } catch {
-        void promptDialog("Copy contact token:", { defaultValue: fmail.contactCard, readOnly: true });
+        void promptDialog(t("Copy contact token:"), { defaultValue: fmail.contactCard, readOnly: true });
       }
     });
   }
@@ -1151,9 +1184,9 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (!fmail) return;
       try {
         await navigator.clipboard.writeText(fmail.fingerprintFull);
-        showToast("✓ Copied verification words!", "info");
+        showToast(t("✓ Copied verification words!"), "info");
       } catch {
-        void promptDialog("Copy verification words:", { defaultValue: fmail.fingerprintFull, readOnly: true });
+        void promptDialog(t("Copy verification words:"), { defaultValue: fmail.fingerprintFull, readOnly: true });
       }
     });
   }
@@ -1164,9 +1197,9 @@ export function initMailGlue(deps: MailGlueDeps) {
       if (!fmail) return;
       try {
         await navigator.clipboard.writeText(fmail.recoveryKey);
-        showToast("✓ Copied recovery key! Paste in Freenet Mail -> Restore identity.", "info");
+        showToast(t("✓ Copied recovery key! Paste in Freenet Mail -> Restore identity."), "info");
       } catch {
-        void promptDialog("Copy recovery key:", { defaultValue: fmail.recoveryKey, readOnly: true });
+        void promptDialog(t("Copy recovery key:"), { defaultValue: fmail.recoveryKey, readOnly: true });
       }
     });
   }
@@ -1176,7 +1209,7 @@ export function initMailGlue(deps: MailGlueDeps) {
       const fmail = getOrDeriveFmailIdentity();
       if (!fmail) return;
       downloadIdentityBackup(fmail.alias, fmail.seeds);
-      showToast("✓ Downloaded identity backup JSON", "info");
+      showToast(t("✓ Downloaded identity backup JSON"), "info");
     });
   }
 }
