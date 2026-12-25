@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { Post } from "./types.ts";
 import type { IconName } from "./icons.ts";
 
@@ -120,15 +121,15 @@ export function flairInfoForPost(
   isPoll = false,
 ): { key: RedditFlairFilter; label: string; cssClass: string; icon: IconName } {
   if (isPoll) {
-    return { key: "poll", label: "Poll", cssClass: "reddit-flair-poll", icon: "barChart2" };
+    return { key: "poll", label: t("Poll"), cssClass: "reddit-flair-poll", icon: "barChart2" };
   }
   if (post.category === "moment") {
-    return { key: "moment", label: "Media", cssClass: "reddit-flair-moment", icon: "image" };
+    return { key: "moment", label: t("Media"), cssClass: "reddit-flair-moment", icon: "image" };
   }
   if (post.category === "event") {
-    return { key: "event", label: "Event", cssClass: "reddit-flair-event", icon: "calendar" };
+    return { key: "event", label: t("Event"), cssClass: "reddit-flair-event", icon: "calendar" };
   }
-  return { key: "thought", label: "Discussion", cssClass: "reddit-flair-thought", icon: "messageSquare" };
+  return { key: "thought", label: t("Discussion"), cssClass: "reddit-flair-thought", icon: "messageSquare" };
 }
 
 /** Combine a Reddit thread title and optional body into a signed post caption. */

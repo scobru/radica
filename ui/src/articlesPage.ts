@@ -1,5 +1,6 @@
 // Dedicated Long-Form Articles & Decentralized Newsletters rail page (#articles-modal) — TASK-004.
 import { escapeHtml as esc } from "./html.ts";
+import { msg, onUiLang, t, tn, uiLocale } from "./i18n.ts";
 import { confirmDialog } from "./dialogs.ts";
 import {
   articleMissingNote,
@@ -126,6 +127,17 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     permalink: string;
   } | null = null;
 
+  let readerTarget: { postId: string; author: string; hash?: string } | null = null;
+  let draftStatus = ""; // English: painted again when the interface language changes
+  function setDraftStatus(en: string) {
+    draftStatus = en;
+    if (composeDraftStatusEl) composeDraftStatusEl.textContent = t(draftStatus);
+  }
+
+  function paintPublishBtn() {
+    if (composePublishBtn) composePublishBtn.textContent = editingPublished ? t("Save Changes") : t("Publish Article");
+  }
+
   function showView(view: ArticlesView) {
     activeView = view;
     if (listView) listView.style.display = view === "list" ? "" : "none";
@@ -162,7 +174,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
 
     const allArticles = collectArticlePosts();
     if (countPill) {
-      countPill.textContent = `${allArticles.length} ${allArticles.length === 1 ? "article" : "articles"}`;
+      countPill.textContent = tn(allArticles.length, "{n} article", "{n} articles");
     }
 
     if (activeFilter === "drafts") {
@@ -176,25 +188,25 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         : drafts;
 
       if (!filtered.length) {
-        gridEl.innerHTML = `<div class="articles-empty">No saved drafts yet. Click <strong>New Article</strong> to start writing.</div>`;
+        gridEl.innerHTML = `<div class="articles-empty">${t("No saved drafts yet. Click <strong>New Article</strong> to start writing.")}</div>`;
         return;
       }
 
       gridEl.innerHTML = filtered
         .map((d) => {
           const mins = estimateReadingMinutes(d.body);
-          const dateStr = new Date(d.updatedAt).toLocaleString();
+          const dateStr = new Date(d.updatedAt).toLocaleString(uiLocale());
           return (
             `<article class="article-list-card article-draft-card">` +
               `<div class="article-list-card-meta">` +
-                `<span class="article-badge article-badge-draft">Draft</span>` +
-                `<span class="article-read-time">${mins} min read · Updated ${esc(dateStr)}</span>` +
+                `<span class="article-badge article-badge-draft">${t("Draft")}</span>` +
+                `<span class="article-read-time">${t("{n} min read · Updated {date}", { n: mins, date: esc(dateStr) })}</span>` +
               `</div>` +
-              `<h4 class="article-list-card-title">${esc(d.title || "Untitled Draft")}</h4>` +
+              `<h4 class="article-list-card-title">${esc(d.title || t("Untitled Draft"))}</h4>` +
               (d.subtitle ? `<p class="article-list-card-sub">${esc(d.subtitle)}</p>` : "") +
               `<div class="article-list-card-actions">` +
-                `<button type="button" class="btn-primary btn-sm article-edit-draft-btn" data-draft-id="${esc(d.id)}">Continue Editing</button>` +
-                `<button type="button" class="btn-secondary btn-sm article-delete-draft-btn" data-draft-id="${esc(d.id)}">Delete</button>` +
+                `<button type="button" class="btn-primary btn-sm article-edit-draft-btn" data-draft-id="${esc(d.id)}">${t("Continue Editing")}</button>` +
+                `<button type="button" class="btn-secondary btn-sm article-delete-draft-btn" data-draft-id="${esc(d.id)}">${t("Delete")}</button>` +
               `</div>` +
             `</article>`
           );
@@ -231,7 +243,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     });
 
     if (!filtered.length) {
-      gridEl.innerHTML = `<div class="articles-empty">No articles match this filter yet.</div>`;
+      gridEl.innerHTML = `<div class="articles-empty">${t("No articles match this filter yet.")}</div>`;
       return;
     }
 
@@ -239,7 +251,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       .map(({ post, ref, editedAt }) => {
         const authorName = deps.getAuthorName(post.author);
         const avatar = deps.getAuthorAvatar(post.author);
-        const dateStr = new Date(post.timestamp).toLocaleDateString();
+        const dateStr = new Date(post.timestamp).toLocaleDateString(uiLocale());
         const likeCount = Object.values(post.likes || {}).filter((l) => l.liked).length;
         const commentCount = Object.keys(post.comments || {}).length;
         const cachedPayload = getCachedArticlePayload(ref.hash);
@@ -258,21 +270,21 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
                 `<button type="button" class="article-author-link" data-author="${esc(post.author)}">${esc(authorName)}</button>` +
                 `<span class="article-dot">·</span>` +
                 `<span class="article-date">${esc(dateStr)}</span>` +
-                (effectiveEditedAt ? `<span class="article-edited-pill" title="Edited ${esc(new Date(effectiveEditedAt).toLocaleString())}">Edited</span>` : "") +
-                `<span class="article-read-time">${ref.readingMinutes} min read</span>` +
+                (effectiveEditedAt ? `<span class="article-edited-pill" title="${t("Edited {date}", { date: esc(new Date(effectiveEditedAt).toLocaleString(uiLocale())) })}">${t("Edited")}</span>` : "") +
+                `<span class="article-read-time">${t("{n} min read", { n: ref.readingMinutes })}</span>` +
               `</div>` +
               `<h4 class="article-list-card-title">${esc(ref.title)}</h4>` +
               (ref.subtitle ? `<p class="article-list-card-sub">${esc(ref.subtitle)}</p>` : "") +
               tagsHtml +
               `<div class="article-list-card-actions">` +
-                `<button type="button" class="btn-primary btn-sm article-open-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" data-hash="${esc(ref.hash)}">Read Article →</button>` +
+                `<button type="button" class="btn-primary btn-sm article-open-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" data-hash="${esc(ref.hash)}">${t("Read Article")} →</button>` +
                 `<div class="article-list-card-actions-right">` +
                   `<span class="article-stat-pill">♥ ${likeCount} · 💬 ${commentCount}</span>` +
                   (isMine && deps.editArticlePost
-                    ? `<button type="button" class="btn-secondary btn-sm article-edit-post-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" title="Edit article">Edit</button>`
+                    ? `<button type="button" class="btn-secondary btn-sm article-edit-post-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" title="${t("Edit article")}">${t("Edit")}</button>`
                     : "") +
                   (isMine && deps.deleteArticlePost
-                    ? `<button type="button" class="btn-secondary btn-sm article-delete-post-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" title="Delete article">Delete</button>`
+                    ? `<button type="button" class="btn-secondary btn-sm article-delete-post-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" title="${t("Delete article")}">${t("Delete")}</button>`
                     : "") +
                 `</div>` +
               `</div>` +
@@ -287,7 +299,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       const uri = el.dataset.coverUri;
       if (!uri) return;
       void deps.getMediaUrl(uri).then((src) => {
-        if (src) el.innerHTML = `<img src="${esc(src)}" alt="Article cover" loading="lazy" />`;
+        if (src) el.innerHTML = `<img src="${esc(src)}" alt="${t("Article cover")}" loading="lazy" />`;
         else el.remove();
       });
     });
@@ -342,8 +354,9 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
   async function openReader(target: { postId: string; author: string; hash?: string }) {
     if (!modal || !readerView) return;
     modal.style.display = "flex";
+    readerTarget = target;
     showView("reader");
-    readerView.innerHTML = `<div class="articles-reader-loading">Loading article from Freenet…</div>`;
+    readerView.innerHTML = `<div class="articles-reader-loading">${t("Loading article from Freenet…")}</div>`;
 
     const post = (await resolveArticlePost(deps.getAllPosts(), target.author, target.postId, deps.getPostById)) ?? undefined;
     const { caption: effectiveCaption, editedAt: captionEditedAt } = post ? effectiveCaptionOf(post) : { caption: "", editedAt: undefined };
@@ -355,7 +368,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     const avatar = deps.getAuthorAvatar(target.author);
 
     const payload = hash ? await resolvePayload(hash) : null;
-    const title = payload?.title || ref?.title || (post ? "Untitled Article" : "Article not found");
+    const title = payload?.title || ref?.title || (post ? t("Untitled Article") : t("Article not found"));
     const subtitle = payload?.subtitle || ref?.subtitle || "";
     const readingMinutes = payload?.readingMinutes || ref?.readingMinutes || 1;
     const tags = payload?.tags?.length ? payload.tags : ref?.tags || [];
@@ -376,17 +389,17 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     readerView.innerHTML =
       `<div class="article-reader-shell">` +
         `<div class="article-reader-topbar">` +
-          `<button type="button" class="btn-secondary btn-sm" id="article-reader-back-btn">← All Articles</button>` +
+          `<button type="button" class="btn-secondary btn-sm" id="article-reader-back-btn">← ${t("All Articles")}</button>` +
           `<div class="article-reader-top-actions">` +
-            `<button type="button" class="btn-secondary btn-sm" id="article-reader-copy-link-btn">Copy Permalink</button>` +
+            `<button type="button" class="btn-secondary btn-sm" id="article-reader-copy-link-btn">${t("Copy Permalink")}</button>` +
             (isMine && post && payload && deps.editArticlePost
-              ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-edit-btn">Edit Article</button>`
+              ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-edit-btn">${t("Edit Article")}</button>`
               : "") +
             (isMine && deps.deleteArticlePost
-              ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-delete-btn">Delete</button>`
+              ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-delete-btn">${t("Delete")}</button>`
               : "") +
             (isMine && payload
-              ? `<button type="button" class="btn-primary btn-sm" id="article-reader-newsletter-btn">✉ Send as Newsletter</button>`
+              ? `<button type="button" class="btn-primary btn-sm" id="article-reader-newsletter-btn">✉ ${t("Send as Newsletter")}</button>`
               : "") +
           `</div>` +
         `</div>` +
@@ -398,23 +411,23 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
             `<img class="article-author-avatar" src="${esc(avatar)}" alt="" />` +
             `<button type="button" class="article-author-link" id="article-reader-author-btn">${esc(authorName)}</button>` +
             `<span class="article-dot">·</span>` +
-            `<span>${esc(new Date(publishedAt).toLocaleDateString())}</span>` +
+            `<span>${esc(new Date(publishedAt).toLocaleDateString(uiLocale()))}</span>` +
             (editedAt
-              ? `<span class="article-dot">·</span><span class="article-edited-pill" title="Edited ${esc(new Date(editedAt).toLocaleString())}">Edited ${esc(new Date(editedAt).toLocaleDateString())}</span>`
+              ? `<span class="article-dot">·</span><span class="article-edited-pill" title="${t("Edited {date}", { date: esc(new Date(editedAt).toLocaleString(uiLocale())) })}">${t("Edited {date}", { date: esc(new Date(editedAt).toLocaleDateString(uiLocale())) })}</span>`
               : "") +
             `<span class="article-dot">·</span>` +
-            `<span class="article-read-time">${readingMinutes} min read</span>` +
+            `<span class="article-read-time">${t("{n} min read", { n: readingMinutes })}</span>` +
           `</div>` +
           (tags.length ? `<div class="article-card-tags">${tags.map((t) => `<span class="article-tag-pill">#${esc(t)}</span>`).join("")}</div>` : "") +
         `</header>` +
         `<article class="article-reader-body">${bodyHtml}</article>` +
         `<footer class="article-reader-footer">` +
           `<button type="button" class="btn-secondary btn-sm ${likedByMe ? "is-liked" : ""}" id="article-reader-like-btn">♥ ${likeCount}</button>` +
-          `<button type="button" class="btn-secondary btn-sm" id="article-reader-comments-btn">💬 Comments (${commentCount})</button>` +
-          (deps.saveToBoard && post ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-board-btn">📌 Board</button>` : "") +
+          `<button type="button" class="btn-secondary btn-sm" id="article-reader-comments-btn">💬 ${t("Comments ({n})", { n: commentCount })}</button>` +
+          (deps.saveToBoard && post ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-board-btn">📌 ${t("Board")}</button>` : "") +
           (target.author !== me
-            ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-report-btn" style="margin-left:auto;">🚩 Report</button>` +
-              `<button type="button" class="btn-secondary btn-sm" id="article-reader-hide-btn">🚫 Hide Author</button>`
+            ? `<button type="button" class="btn-secondary btn-sm" id="article-reader-report-btn" style="margin-left:auto;">🚩 ${t("Report")}</button>` +
+              `<button type="button" class="btn-secondary btn-sm" id="article-reader-hide-btn">🚫 ${t("Hide Author")}</button>`
             : "") +
         `</footer>` +
       `</div>`;
@@ -428,7 +441,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     });
     document.getElementById("article-reader-copy-link-btn")?.addEventListener("click", () => {
       void navigator.clipboard?.writeText(permalink);
-      deps.showToast("Article permalink copied!");
+      deps.showToast(t("Article permalink copied!"));
     });
     document.getElementById("article-reader-edit-btn")?.addEventListener("click", () => {
       if (post && payload) openComposerForEdit(post, payload, true);
@@ -489,7 +502,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     const body = composeBodyInput?.value || "";
     const words = countWords(body);
     const mins = estimateReadingMinutes(body);
-    if (composeStatsEl) composeStatsEl.textContent = `${words} words · ${mins} min read`;
+    if (composeStatsEl) composeStatsEl.textContent = tn(words, "{n} words · {mins} min read", "{n} words · {mins} min read", { mins });
   }
 
   function persistDraftNow() {
@@ -511,12 +524,12 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       tags,
       updatedAt: Date.now(),
     });
-    if (composeDraftStatusEl) composeDraftStatusEl.textContent = "Draft saved locally";
+    setDraftStatus(msg("Draft saved locally"));
   }
 
   function scheduleDraftSave() {
     if (editingPublished) return;
-    if (composeDraftStatusEl) composeDraftStatusEl.textContent = "Saving…";
+    setDraftStatus(msg("Saving…"));
     clearTimeout(draftTimer);
     draftTimer = setTimeout(persistDraftNow, 700);
   }
@@ -531,8 +544,8 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     }
     composeCoverPreview.style.display = "flex";
     composeCoverPreview.innerHTML =
-      `<img alt="Cover preview" style="display: none;" />` +
-      `<button type="button" class="btn-secondary btn-sm" id="article-compose-cover-clear">Remove cover</button>`;
+      `<img alt="${t("Cover preview")}" style="display: none;" />` +
+      `<button type="button" class="btn-secondary btn-sm" id="article-compose-cover-clear">${t("Remove cover")}</button>`;
     const imgEl = composeCoverPreview.querySelector("img");
     void deps.getMediaUrl(targetUri).then((src) => {
       if (composeCoverUri !== targetUri || !imgEl) return;
@@ -561,8 +574,8 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
   }
 
   function openComposer(draft?: ArticleDraft) {
-    if (deps.requireIdentity ? !deps.requireIdentity("write an article") : !deps.getIdentity()) {
-      if (!deps.requireIdentity) deps.showToast("Sign in first to write an article.", true);
+    if (deps.requireIdentity ? !deps.requireIdentity(t("write an article")) : !deps.getIdentity()) {
+      if (!deps.requireIdentity) deps.showToast(t("Sign in first to write an article."), true);
       return;
     }
     editingPublished = null;
@@ -577,9 +590,9 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     if (composeBodyInput) composeBodyInput.value = draft?.body || "";
     if (composeCoverInput) composeCoverInput.value = "";
     if (composeNewsletterCheck) composeNewsletterCheck.checked = false;
-    if (composeDraftStatusEl) composeDraftStatusEl.textContent = draft ? "Draft loaded" : "";
+    setDraftStatus(draft ? msg("Draft loaded") : "");
     if (composeSaveDraftBtn) composeSaveDraftBtn.style.display = "";
-    if (composePublishBtn) composePublishBtn.textContent = "Publish Article";
+    paintPublishBtn();
     resetComposeTabs();
     renderCoverPreview();
     updateComposeStats();
@@ -589,11 +602,11 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
   function openComposerForEdit(post: Post, payload: ArticlePayload, fromReader: boolean) {
     const me = deps.getIdentity()?.pubkey;
     if (!me || post.author !== me) {
-      deps.showToast("Only the article author can edit this article.", true);
+      deps.showToast(t("Only the article author can edit this article."), true);
       return;
     }
     if (!deps.editArticlePost) {
-      deps.showToast("Article editing is unavailable right now.", true);
+      deps.showToast(t("Article editing is unavailable right now."), true);
       return;
     }
     clearTimeout(draftTimer);
@@ -614,9 +627,9 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     if (composeBodyInput) composeBodyInput.value = payload.body;
     if (composeCoverInput) composeCoverInput.value = "";
     if (composeNewsletterCheck) composeNewsletterCheck.checked = false;
-    if (composeDraftStatusEl) composeDraftStatusEl.textContent = "Editing published article";
+    setDraftStatus(msg("Editing published article"));
     if (composeSaveDraftBtn) composeSaveDraftBtn.style.display = "none";
-    if (composePublishBtn) composePublishBtn.textContent = "Save Changes";
+    paintPublishBtn();
     resetComposeTabs();
     renderCoverPreview();
     updateComposeStats();
@@ -628,23 +641,23 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     modal.style.display = "flex";
     const me = deps.getIdentity()?.pubkey;
     if (!me || author !== me) {
-      deps.showToast("Only the article author can edit this article.", true);
+      deps.showToast(t("Only the article author can edit this article."), true);
       return;
     }
     const post = deps.getAllPosts().find((p) => p.id === postId && p.author === author);
     if (!post) {
-      deps.showToast("Article not found.", true);
+      deps.showToast(t("Article not found."), true);
       return;
     }
     const { caption } = effectiveCaptionOf(post);
     const ref = parseArticleCaption(caption);
     if (!ref) {
-      deps.showToast("This post is not a Radica article.", true);
+      deps.showToast(t("This post is not a Radica article."), true);
       return;
     }
     const payload = await resolvePayload(ref.hash);
     if (!payload) {
-      deps.showToast("Article body is still loading from Freenet. Please try again in a moment.", true);
+      deps.showToast(t("Article body is still loading from Freenet. Please try again in a moment."), true);
       return;
     }
     openComposerForEdit(post, payload, fromReader);
@@ -653,14 +666,14 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
   async function handleDeleteArticle(postId: string, author: string) {
     const me = deps.getIdentity()?.pubkey;
     if (!me || author !== me || !deps.deleteArticlePost) return;
-    if (!(await confirmDialog("Delete this article from your Freenet feed?", { okLabel: "Delete", danger: true }))) return;
+    if (!(await confirmDialog(t("Delete this article from your Freenet feed?"), { okLabel: t("Delete"), danger: true }))) return;
     try {
       await deps.deleteArticlePost(postId);
-      deps.showToast("Article deleted from Freenet.");
+      deps.showToast(t("Article deleted from Freenet."));
       showView("list");
       renderList();
     } catch (e) {
-      deps.showToast(`Delete failed: ${(e as Error).message}`, true);
+      deps.showToast(t("Delete failed: {error}", { error: (e as Error).message }), true);
     }
   }
 
@@ -684,7 +697,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     if (newsletterExtraInput) newsletterExtraInput.value = "";
 
     if (!contacts.length) {
-      newsletterRecipientsEl.innerHTML = `<div class="articles-empty-sm">No Radica Mail contacts yet. Enter recipient addresses below.</div>`;
+      newsletterRecipientsEl.innerHTML = `<div class="articles-empty-sm">${t("No Radica Mail contacts yet. Enter recipient addresses below.")}</div>`;
     } else {
       newsletterRecipientsEl.innerHTML = contacts
         .map(
@@ -709,7 +722,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       editingPublished = null;
       returnToReaderPost = null;
       if (composeSaveDraftBtn) composeSaveDraftBtn.style.display = "";
-      if (composePublishBtn) composePublishBtn.textContent = "Publish Article";
+      paintPublishBtn();
       if (targetReader) {
         void openReader(targetReader);
       } else {
@@ -739,7 +752,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
 
     composeSaveDraftBtn?.addEventListener("click", () => {
       persistDraftNow();
-      deps.showToast("Draft saved locally.");
+      deps.showToast(t("Draft saved locally."));
     });
 
     composeWriteTab?.addEventListener("click", () => {
@@ -753,7 +766,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       if (composeBodyInput) composeBodyInput.style.display = "none";
       if (composePreviewEl) {
         composePreviewEl.style.display = "";
-        composePreviewEl.innerHTML = renderArticleMarkdown(composeBodyInput?.value || "*Nothing to preview yet.*");
+        composePreviewEl.innerHTML = renderArticleMarkdown(composeBodyInput?.value || t("*Nothing to preview yet.*"));
       }
       composePreviewTab.classList.add("active");
       composeWriteTab?.classList.remove("active");
@@ -786,24 +799,24 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         renderCoverPreview();
         scheduleDraftSave();
       } catch (e) {
-        deps.showToast(`Cover image failed: ${(e as Error).message}`, true);
+        deps.showToast(t("Cover image failed: {error}", { error: (e as Error).message }), true);
       }
     });
 
     composePublishBtn?.addEventListener("click", async () => {
       const identity = deps.getIdentity();
-      if (!identity) return deps.showToast("Sign in first to publish.", true);
+      if (!identity) return deps.showToast(t("Sign in first to publish."), true);
       const title = composeTitleInput?.value.trim() || "";
       const subtitle = composeSubInput?.value.trim() || "";
       const body = composeBodyInput?.value.trim() || "";
       const tags = extractArticleTags(composeTagsInput?.value || "");
 
-      if (!title) return deps.showToast("Please add an article title.", true);
-      if (!body) return deps.showToast("Please write the article body.", true);
+      if (!title) return deps.showToast(t("Please add an article title."), true);
+      if (!body) return deps.showToast(t("Please write the article body."), true);
 
       const textMod = analyzeTextContent(`${title}\n${subtitle}\n${body}`);
       if (textMod.containsPII || textMod.isToxic) {
-        const proceed = await confirmDialog(`Local moderation warning: ${textMod.warnings.join(", ") || "flagged content"}. Publish anyway?`, { okLabel: "Publish anyway" });
+        const proceed = await confirmDialog(t("Local moderation warning: {warnings}. Publish anyway?", { warnings: textMod.warnings.map((w) => t(w)).join(", ") || t("flagged content") }), { okLabel: t("Publish anyway") });
         if (!proceed) return;
       }
 
@@ -827,7 +840,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       };
 
       composePublishBtn.disabled = true;
-      composePublishBtn.textContent = isEditing ? "Saving…" : "Publishing…";
+      composePublishBtn.textContent = isEditing ? t("Saving…") : t("Publishing…");
       try {
         const bytes = serializeArticlePayload(payload);
         const hash = await deps.putArticleBytes(bytes);
@@ -837,7 +850,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         let targetPostId: string;
         let targetAuthor: string;
         if (isEditing) {
-          if (!deps.editArticlePost) throw new Error("Article editing is unavailable.");
+          if (!deps.editArticlePost) throw new Error(t("Article editing is unavailable."));
           await deps.editArticlePost(isEditing.postId, caption);
           targetPostId = isEditing.postId;
           targetAuthor = isEditing.author;
@@ -855,7 +868,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         }
 
         const sendNl = Boolean(composeNewsletterCheck?.checked);
-        deps.showToast(isEditing ? "Article updated on Freenet!" : "Article published to Freenet!");
+        deps.showToast(isEditing ? t("Article updated on Freenet!") : t("Article published to Freenet!"));
         deps.onPublished?.();
 
         await openReader({ postId: targetPostId, author: targetAuthor, hash });
@@ -864,10 +877,10 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
           openNewsletterPanel({ title, subtitle, body, readingMinutes, permalink });
         }
       } catch (e) {
-        deps.showToast(`${isEditing ? "Save" : "Publish"} failed: ${(e as Error).message}`, true);
+        deps.showToast(isEditing ? t("Save failed: {error}", { error: (e as Error).message }) : t("Publish failed: {error}", { error: (e as Error).message }), true);
       } finally {
         composePublishBtn.disabled = false;
-        composePublishBtn.textContent = editingPublished ? "Save Changes" : "Publish Article";
+        paintPublishBtn();
       }
     });
 
@@ -891,7 +904,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         .map((s) => s.trim())
         .filter((s) => s && isValidMailAddress(s));
       const recipients = [...new Set([...selected, ...extras])];
-      if (!recipients.length) return deps.showToast("Select or enter at least one recipient.", true);
+      if (!recipients.length) return deps.showToast(t("Select or enter at least one recipient."), true);
 
       const email = buildNewsletterEmail({
         ...activeNewsletterData,
@@ -899,10 +912,10 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       });
       const mailId = deps.getMailIdentity();
       if (!mailId) {
-        return deps.showToast("Radica Mail identity is not ready yet. Open Mail once or wait a moment.", true);
+        return deps.showToast(t("Radica Mail identity is not ready yet. Open Mail once or wait a moment."), true);
       }
       newsletterSendBtn.disabled = true;
-      newsletterSendBtn.textContent = `Sending (0/${recipients.length})…`;
+      newsletterSendBtn.textContent = t("Sending ({done}/{total})…", { done: 0, total: recipients.length });
 
       let sent = 0;
       let failed = 0;
@@ -914,22 +927,35 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         } catch {
           failed++;
         }
-        newsletterSendBtn.textContent = `Sending (${sent + failed}/${recipients.length})…`;
+        newsletterSendBtn.textContent = t("Sending ({done}/{total})…", { done: sent + failed, total: recipients.length });
       }
 
       newsletterSendBtn.disabled = false;
-      newsletterSendBtn.textContent = "Send Newsletter";
+      newsletterSendBtn.textContent = t("Send Newsletter");
       if (newsletterPanel) newsletterPanel.style.display = "none";
       deps.showToast(
         failed === 0
-          ? `Newsletter sent to ${sent} ${sent === 1 ? "recipient" : "recipients"}!`
-          : `Newsletter sent to ${sent}, ${failed} saved locally (offline/timeout).`,
+          ? tn(sent, "Newsletter sent to {n} recipient!", "Newsletter sent to {n} recipients!")
+          : t("Newsletter sent to {sent}, {failed} saved locally (offline/timeout).", { sent, failed }),
         failed > 0 && sent === 0
       );
     });
   }
 
   wireEvents();
+
+  onUiLang(() => {
+    if (!modal || modal.style.display === "none") return; // drawn again when it opens
+    if (activeView === "list") renderList();
+    else if (activeView === "reader") {
+      if (readerTarget) void openReader(readerTarget);
+    } else {
+      if (!composePublishBtn?.disabled) paintPublishBtn(); // not over "Publishing…"
+      setDraftStatus(draftStatus);
+      updateComposeStats();
+      renderCoverPreview();
+    }
+  });
 
   return {
     openList: () => {

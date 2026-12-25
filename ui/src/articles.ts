@@ -1,5 +1,6 @@
 // Long-form Markdown articles & decentralized newsletter helpers (TASK-004).
 // Pure logic (zero DOM dependencies) so it can be unit-tested in Node.
+import { t } from "./i18n.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { maskProfanity } from "./moderation.ts";
 import { safeStorage } from "./storage.ts";
@@ -419,14 +420,14 @@ export function renderArticleFeedCardHtml(
   return (
     `<div class="article-feed-card" data-article-post-id="${esc(post.id)}" data-article-author="${esc(post.author)}" data-article-hash="${esc(ref.hash)}">` +
       `<div class="article-feed-card-top">` +
-        `<span class="article-badge">Article</span>` +
-        `<span class="article-read-time">${ref.readingMinutes} min read</span>` +
+        `<span class="article-badge">${t("Article")}</span>` +
+        `<span class="article-read-time">${t("{n} min read", { n: ref.readingMinutes })}</span>` +
       `</div>` +
       `<h4 class="article-feed-card-title">${esc(ref.title)}</h4>` +
       (ref.subtitle ? `<p class="article-feed-card-sub">${esc(ref.subtitle)}</p>` : "") +
       tagsHtml +
       `<div class="article-feed-card-footer">` +
-        `<button type="button" class="btn-primary btn-sm open-article-reader-btn" data-article-post-id="${esc(post.id)}" data-article-author="${esc(post.author)}" data-article-hash="${esc(ref.hash)}">Read Article →</button>` +
+        `<button type="button" class="btn-primary btn-sm open-article-reader-btn" data-article-post-id="${esc(post.id)}" data-article-author="${esc(post.author)}" data-article-hash="${esc(ref.hash)}">${t("Read Article")} →</button>` +
       `</div>` +
     `</div>`
   );
@@ -450,6 +451,6 @@ export async function resolveArticlePost(
  *  post but no body (a hash), the body is still on its way. */
 export function articleMissingNote(hash: string): string {
   return hash
-    ? `<p class="article-missing-note">Full article body is still propagating on Freenet (<code>${esc(hash.slice(0, 12))}…</code>). Try refreshing in a moment.</p>`
-    : `<p class="article-missing-note">This article could not be found yet: its author's posts have not reached your node. Try again in a moment.</p>`;
+    ? `<p class="article-missing-note">${t("Full article body is still propagating on Freenet (<code>{hash}…</code>). Try refreshing in a moment.", { hash: esc(hash.slice(0, 12)) })}</p>`
+    : `<p class="article-missing-note">${t("This article could not be found yet: its author's posts have not reached your node. Try again in a moment.")}</p>`;
 }

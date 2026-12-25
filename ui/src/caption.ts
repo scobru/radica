@@ -1,4 +1,5 @@
 // A post caption as HTML: text is escaped, links become anchors, #tags clickable filters, and inline Markdown is styled.
+import { t } from "./i18n.ts";
 import { mediaRef } from "./media.ts";
 import { escapeHtml as escape } from "./html.ts";
 import { heavyUrl } from "./heavyAssets.ts";
@@ -28,7 +29,7 @@ export const plainMentions = (t: string, nameOf: NameOf = keyName): string =>
    .replace(/(?<![@!])\[([^\]\r\n]{1,256})\][ \t\r\n]*\([^)\s]+\)/g, "$1");
 
 const mention = (pk: string, nameOf: NameOf) =>
-  `<span class="mention author-clickable" data-author="${pk}" title="Persona: ${pk}">@${escape(nameOf(pk))}</span>`;
+  `<span class="mention author-clickable" data-author="${pk}" title="${t("Persona: {key}", { key: pk })}">@${escape(nameOf(pk))}</span>`;
 
 const CODE_BLOCK_RE = /(```(?:[a-zA-Z0-9_#-]+)?\r?\n?[\s\S]*?```)/g;
 const QUOTE_BLOCK_RE = /(?:^|\n)((?:(?:&#62;|>)[ \t]*[^\n]+(?:\r?\n|$))+)/g;
@@ -71,17 +72,17 @@ let maskBadWords = true;
 export const setMaskBadWords = (on: boolean): void => void (maskBadWords = on);
 export const maskText = (t: string): string => (maskBadWords ? maskProfanity(t) : t);
 const escMd = (t: string) => md(escape(maskText(t)));
-const withTags = (nameOf: NameOf) => (t: string) => {
+const withTags = (nameOf: NameOf) => (s: string) => {
   let out = "";
   let last = 0;
-  for (const m of t.matchAll(TOKEN_RE)) {
-    out += escMd(t.slice(last, m.index!));
+  for (const m of s.matchAll(TOKEN_RE)) {
+    out += escMd(s.slice(last, m.index!));
     out += m[1] !== undefined
-      ? `<span class="hashtag clickable-hashtag" data-tag="${m[1]}" title="Filter by #${m[1]}">#${m[1]}</span>`
+      ? `<span class="hashtag clickable-hashtag" data-tag="${m[1]}" title="${t("Filter by #{tag}", { tag: m[1] })}">#${m[1]}</span>`
       : mention(m[2], nameOf);
     last = m.index! + m[0].length;
   }
-  return out + escMd(t.slice(last));
+  return out + escMd(s.slice(last));
 };
 
 export { nodeOrigin };
@@ -120,7 +121,7 @@ const FREETUNES_RE = /^#\/r\/[1-9A-HJ-NP-Za-km-z]+\.[0-9a-f]{96,}(?:\/(\d+))?$/;
 /** A contract link's path, short: app routes carry long keys nobody reads. */
 const pathLabel = (path: string) => {
   const ft = FREETUNES_RE.exec(path);
-  if (ft) return ft[1] ? `\u266A track ${Number(ft[1]) + 1}` : "\u266A release";
+  if (ft) return ft[1] ? `\u266A ${t("track {n}", { n: Number(ft[1]) + 1 })}` : `\u266A ${t("release")}`;
   return path.length > 24 ? path.slice(0, 20) + "\u2026" : path;
 };
 
@@ -156,11 +157,11 @@ function resolve(
     const m = CONTRACT_RE.exec(url);
     const href = m ? `${nodeOrigin()}/v1/contract/web/${m[1]}/${m[2]}` : (url.startsWith("/") ? `${nodeOrigin()}${url}` : url);
     const defaultLabel = isChannel
-      ? (roomName ? `\u{1F4E2} ${roomName}` : "\u{1F4E2} Broadcast Channel")
-      : (roomName ? `\u{1F4AC} ${roomName}` : "\u{1F4AC} Chat Room");
+      ? (roomName ? `\u{1F4E2} ${roomName}` : `\u{1F4E2} ${t("Broadcast Channel")}`)
+      : (roomName ? `\u{1F4AC} ${roomName}` : `\u{1F4AC} ${t("Chat Room")}`);
     const defaultTitle = isChannel
-      ? (roomName ? `Join "${roomName}" broadcast channel on Radica` : "Join broadcast channel on Radica")
-      : (roomName ? `Join "${roomName}" chat room on Radica` : "Join chat room on Radica");
+      ? (roomName ? t(`Join "{name}" broadcast channel on Radica`, { name: roomName }) : t("Join broadcast channel on Radica"))
+      : (roomName ? t(`Join "{name}" chat room on Radica`, { name: roomName }) : t("Join chat room on Radica"));
     return {
       href,
       label: customLabel ?? defaultLabel,
@@ -204,25 +205,25 @@ function resolve(
     }
     const plainUserRef = /#(?:user|wall)=([0-9a-f]{64})/.exec(url);
     if (plainUserRef && !customLabel) {
-      return { href, label: `\u21AA ${nameOf(plainUserRef[1])}'s Wall` };
+      return { href, label: `\u21AA ${t("{name}'s Wall", { name: nameOf(plainUserRef[1]) })}` };
     }
     const plainGhRef = /#(?:greenhouse(?:&seed=([^&\s]+))?|seed=([^&\s]+))/.exec(url);
     if (plainGhRef && !customLabel) {
-      return { href, label: plainGhRef[1] || plainGhRef[2] ? `\u21AA Greenhouse proposal` : `\u21AA Greenhouse` };
+      return { href, label: plainGhRef[1] || plainGhRef[2] ? `\u21AA ${t("Greenhouse proposal")}` : `\u21AA Greenhouse` };
     }
     return { href, label: customLabel ?? webLabel(url) };
   }
   const [, id, path] = m;
   // a Radica permalink: who wrote the post says more than a contract id
   const ref = /#post=[^&\s]+(?:&author=([0-9a-f]{64}))?/.exec(path);
-  if (ref && !customLabel) return { href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`, label: ref[1] ? `\u21AA post by ${nameOf(ref[1])}` : "\u21AA Radica post" };
+  if (ref && !customLabel) return { href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`, label: ref[1] ? `\u21AA ${t("post by {name}", { name: nameOf(ref[1]) })}` : `\u21AA ${t("Radica post")}` };
   const userRef = /#(?:user|wall)=([0-9a-f]{64})/.exec(path);
   if (userRef && !customLabel) {
-    return { href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`, label: `\u21AA ${nameOf(userRef[1])}'s Wall` };
+    return { href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`, label: `\u21AA ${t("{name}'s Wall", { name: nameOf(userRef[1]) })}` };
   }
   const ghRef = /#(?:greenhouse(?:&seed=([^&\s]+))?|seed=([^&\s]+))/.exec(path);
   if (ghRef && !customLabel) {
-    return { href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`, label: ghRef[1] || ghRef[2] ? `\u21AA Greenhouse proposal` : `\u21AA Greenhouse` };
+    return { href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`, label: ghRef[1] || ghRef[2] ? `\u21AA ${t("Greenhouse proposal")}` : `\u21AA Greenhouse` };
   }
   return {
     href: `${nodeOrigin()}/v1/contract/web/${id}/${path}`,
@@ -291,7 +292,7 @@ export function extractCommentMedia(text: string): { cleanText: string; media: {
   if (media.length === 0) {
     STANDALONE_MEDIA_RE.lastIndex = 0;
     clean = clean.replace(STANDALONE_MEDIA_RE, (match, url) => {
-      media.push({ alt: "Media", url: String(url || "").trim() });
+      media.push({ alt: t("Media"), url: String(url || "").trim() });
       return match.startsWith(" ") ? " " : "";
     });
   }
@@ -309,7 +310,7 @@ export function renderComment(text: string, nameOf: NameOf = keyName): string {
       const h = mediaRef(item.url);
       const attr = h ? `data-media="${h}"` : `src="${safeUrl(item.url)}"`;
       if (!attr || attr === 'src=""') return "";
-      return `<div class="comment-media"><img ${attr} alt="${escape(item.alt || "Comment media")}" loading="lazy" class="comment-img" /></div>`;
+      return `<div class="comment-media"><img ${attr} alt="${escape(item.alt || t("Comment media"))}" loading="lazy" class="comment-img" /></div>`;
     })
     .join("");
 
@@ -365,7 +366,7 @@ export function linkCard(caption: string): string {
       continue;
     }
     const video = /(^|\.)(youtube\.com|youtu\.be)$/.test(host);
-    return `<a class="link-card" href="${escape(url)}" target="_blank" rel="noopener noreferrer nofollow"><span class="link-card-icon" aria-hidden="true">${video ? "\u25B6" : "\u2197"}</span><span class="link-card-text"><span class="link-card-host">${escape(host)}</span><span class="link-card-title">${video ? "Watch on YouTube" : "Open link"}</span></span></a>`;
+    return `<a class="link-card" href="${escape(url)}" target="_blank" rel="noopener noreferrer nofollow"><span class="link-card-icon" aria-hidden="true">${video ? "\u25B6" : "\u2197"}</span><span class="link-card-text"><span class="link-card-host">${escape(host)}</span><span class="link-card-title">${video ? t("Watch on YouTube") : t("Open link")}</span></span></a>`;
   }
   return "";
 }

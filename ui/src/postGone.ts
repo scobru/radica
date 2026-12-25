@@ -1,3 +1,4 @@
+import { t } from "./i18n.ts";
 import type { FeedState } from "./types.ts";
 
 export type WhyGone = "deleted" | "undelivered" | "waiting";
@@ -9,8 +10,15 @@ export function whyGone(feed: Pick<FeedState, "posts" | "deleted"> | null, postI
   return "undelivered";
 }
 
+// getters: read when shown, in the interface language of that moment
 export const GONE_MESSAGE: Record<WhyGone, string> = {
-  deleted: "The author deleted this post.",
-  undelivered: "This post is not here yet: the author's feed arrived without it, so the network may still be delivering it. Try again in a moment.",
-  waiting: "Still waiting for the author's feed from the network. Try again in a moment.",
+  get deleted() {
+    return t("The author deleted this post.");
+  },
+  get undelivered() {
+    return t("This post is not here yet: the author's feed arrived without it, so the network may still be delivering it. Try again in a moment.");
+  },
+  get waiting() {
+    return t("Still waiting for the author's feed from the network. Try again in a moment.");
+  },
 };

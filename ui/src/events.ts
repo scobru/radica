@@ -1,5 +1,6 @@
 // Events (TASK-009), DOM-free. Start is the post's signed `event_date` (UTC instant, or a bare date = all-day legacy);
 // end, host timezone and capacity ride in one "event line" at the end of the caption: `radica-event:end=…&tz=…&cap=…`.
+import { t, uiLocale } from "./i18n.ts";
 import type { NotificationItem, Post } from "./types.ts";
 import type { RsvpStatus } from "./logfold.ts";
 
@@ -116,7 +117,7 @@ export function eventWindow(post: Pick<Post, "event_date">, caption: string): Ev
 const sameDayIn = (a: Date, b: Date, tz?: string) => dayKey(a, tz) === dayKey(b, tz);
 
 /** "Sat, Dec 5, 18:00 – 20:00 GMT+1", in the host's zone, plus the reader's local time when the zones differ. */
-export function formatEventWhen(w: EventWindow, tz?: string, readerTz?: string, locale?: string): string {
+export function formatEventWhen(w: EventWindow, tz?: string, readerTz?: string, locale: string = uiLocale()): string {
   const date: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" };
   const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
   if (w.allDay) return new Intl.DateTimeFormat(locale, { ...date, timeZone: readerTz }).format(w.start);
@@ -130,7 +131,7 @@ export function formatEventWhen(w: EventWindow, tz?: string, readerTz?: string, 
   };
   const reader = readerTz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (!host || offsetAt(w.start.getTime(), host) === offsetAt(w.start.getTime(), reader)) return range(host, !!tz);
-  return `${range(host, true)} (${range(reader, false)} your time)`;
+  return t("{host} ({reader} your time)", { host: range(host, true), reader: range(reader, false) });
 }
 
 function zoneName(d: Date, tz: string | undefined, locale?: string): string {
