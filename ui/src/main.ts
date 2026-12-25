@@ -140,7 +140,7 @@ import { getNativeAppMode, hasNativeBridge, openExternalUrl } from "./platformBr
 import { safeStorage } from "./storage";
 import { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, formatBytes, oldestToFree } from "./feedsize";
 import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile } from "./avatar";
-import { initUiLang, msg, onUiLang, t, tn, translateDom, uiLocale } from "./i18n.ts";
+import { initUiLang, loadGuide, msg, onUiLang, t, tn, translateDom, uiLocale } from "./i18n.ts";
 import { notifLabel } from "./notifText.ts";
 
 // Before anything is drawn: the interface language, then the page's own markup while it holds no user content.
@@ -1207,7 +1207,11 @@ document.getElementById("greenhouse-list")?.addEventListener("click", (e) => {
   if (pk) openUserProfile(pk);
 });
 const guideModal = document.getElementById("guide-modal") as HTMLElement;
-document.getElementById("guide-open-btn")!.addEventListener("click", () => (guideModal.style.display = "flex"));
+// every way in clicks this button: Settings, `#page=guide`, the phone's More menu
+document.getElementById("guide-open-btn")!.addEventListener("click", () => {
+  guideModal.style.display = "flex";
+  void loadGuide().then(paintTitle); // the tab title is the page's aria-label
+});
 document.getElementById("guide-close-btn")!.addEventListener("click", () => (guideModal.style.display = "none"));
 
 const mediaModal = document.getElementById("media-modal") as HTMLElement;

@@ -206,6 +206,6 @@ messages is not translated. "Automatic" gives Italian to existing users with an 
 - [ ] [test] **test-2**: merge the six; AST coverage strict for all files; unit tests for `notifLabel` and the refused-media `code`; `calls` messages unchanged without `lang`; `cargo test` for `call.rs`; full `npm test`, build, Playwright; look at the main pages in Italian for cut-off labels, desktop and phone width (after: ui-3, core-3…7).
 
 **Phase 3: Guide, docs, release notes**
-- [ ] [ui] **ui-4**: `#guide-modal` section on Interface Language; `updates.ts` entry (after: test-2).
-- [ ] [ui] **ui-5**: `locales/it/guide.ts` (about 267 units) and `loadGuide()` on every way the Guide opens, button and `page:guide` route (after: ui-4).
+- [x] [ui] **ui-4**: `#guide-modal` section on Interface Language; `updates.ts` entry (after: test-2).
+- [x] [ui] **ui-5**: `locales/it/guide.ts` (about 267 units) and `loadGuide()` on every way the Guide opens, button and `page:guide` route (after: ui-4).
 - [ ] [test] **test-3**: Guide coverage and links in `e2e/i18n.spec.ts`; `CHANGELOG.md`, `README.md`; `npm test`, build, Playwright, `npm run ci:e2e`; close the spec (after: ui-5).
