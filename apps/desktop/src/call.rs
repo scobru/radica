@@ -354,6 +354,12 @@ fn strip_host_fields(msg: &mut Value) {
     }
 }
 
+/// A page's interface language: two lowercase letters, else `None`.
+fn language(v: &Value) -> Option<&str> {
+    v.as_str()
+        .filter(|l| l.len() == 2 && l.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
 /// One chosen device of a page's or window's device choice, rebuilt: `label` 1 to 128 characters after trimming (else
 /// the kind is dropped), `web` 1 to 256 printable ASCII, `native` 16 lowercase hex digits (else the field is dropped).
 fn device_ref(v: &Value) -> Option<Value> {
@@ -564,10 +570,14 @@ impl Relay {
             .get("devices")
             .and_then(devices_of)
             .unwrap_or_else(|| json!({}));
-        let open = json!({
+        let mut open = json!({
             "v": 1, "op": "setup", "call": SETUP, "devices": devices, "native": null,
             "web": { "audio": web_audio, "video": web_video },
         });
+        // the interface language (TASK-143): absent in English, so the window's message is as before
+        if let Some(lang) = msg.get("lang").and_then(language) {
+            open["lang"] = lang.into();
+        }
         self.setup = Some(Setup {
             open: Some(open),
             ready: false,
@@ -3391,6 +3401,34 @@ mod tests {
         assert!(
             matches!(&reply[..], [Action::ToPage(m)] if m["code"] == "unsupported" && m["call"] == "setup")
         );
+    }
+
+    #[test]
+    fn the_window_hears_the_page_s_language() {
+        let setup = |lang: Value| {
+            let mut relay = Relay::default();
+            let msg = json!({ "v": 1, "op": "setup", "lang": lang }).to_string();
+            relay.from_page(&msg, &["webview"]);
+            match &ready(&mut relay)[..] {
+                [Action::ToWindow(m)] => m.get("lang").cloned(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(setup("it".into()), Some("it".into()));
+        for bad in [
+            json!("IT"),
+            json!("ita"),
+            json!("<b"),
+            json!(""),
+            json!(7),
+            Value::Null,
+        ] {
+            assert_eq!(setup(bad.clone()), None, "{bad}");
+        }
+        // a call's `open` is forwarded with it
+        let mut relay = Relay::default();
+        relay.from_page(&OPEN.replace(r#""op""#, r#""lang":"it","op""#), ALL);
+        assert!(matches!(&ready(&mut relay)[..], [Action::ToWindow(m)] if m["lang"] == "it"));
     }
 
     #[test]

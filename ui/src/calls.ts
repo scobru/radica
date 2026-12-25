@@ -2,6 +2,7 @@
 // settings, and the call's state machine. Media and call UI live in the native call window (`call.html`); this side only
 // signals. No DOM and no node: `ui/tests` drives it with plain objects.
 import { isDefaultDevices, parseCallDevices, type CallDevices, type NativeDeviceList } from "./callDevices.ts";
+import { msg, t as tr, uiLang, type UiLang } from "./i18n.ts";
 import type { LogEntry } from "./logfold.ts";
 import { getNativeBridge } from "./platformBridge.ts";
 import { rtcHost, type RtcHostMessage } from "./rtcHost.ts";
@@ -61,6 +62,8 @@ type OpenFields = {
   /** The device choice (TASK-106), sent by the page only to a host with `devices: true` (an object, `{}` = defaults,
    *  so the window shows its Devices menu); the host rebuilds it from known fields, never a host field. */
   devices?: CallDevices;
+  /** The interface language (TASK-143), absent when English: the window loads its texts before it shows anything. */
+  lang?: UiLang;
 } & Pick<CallDescription, "p2p">;
 
 /** Page -> native host. The TASK-095 additions (`also`, `enable`, `drop`, `peer_setup`, `answer.transport`) go only to a
@@ -84,7 +87,7 @@ export type HostMessage = { v: 1 } & (
   | { op: "reset" }
   /** TASK-106, `devices` hosts only: open the call window in **device setup** mode (no call) with the current choice.
    *  Refused during a call (`ev: "error"`, `call: "setup"`, `code: "busy"`). */
-  | { op: "setup"; devices: CallDevices }
+  | { op: "setup"; devices: CallDevices; lang?: UiLang }
 );
 
 /** The reserved call id of the device setup window (TASK-106): never a call, a page `open` with it is refused. */
@@ -104,7 +107,7 @@ export type WindowMessage =
   | WindowOpen
   /** Device setup (TASK-106): the window with no call. `native`: the host's devices (null: none it carries); `web.audio`:
    *  this host uses webview audio (list webview microphones); `web.video`: any video path (list cameras, preview). */
-  | { v: 1; op: "setup"; call: typeof SETUP_CALL; devices: CallDevices; native: NativeDeviceList | null; web: { audio: boolean; video: boolean } }
+  | { v: 1; op: "setup"; call: typeof SETUP_CALL; devices: CallDevices; lang?: UiLang; native: NativeDeviceList | null; web: { audio: boolean; video: boolean } }
   /** The host's native devices, after the window's `ev: "list"`. */
   | { v: 1; op: "native_devices"; call: string; list: NativeDeviceList }
   /** What the native engine opened (labels), after each open and switch; `fallback`: chosen kinds it could not open
@@ -526,8 +529,11 @@ export function hasMessageFrom(messages: readonly { sender?: string }[], who: st
 /** TASK-113: why a call to `name` cannot ring (they never wrote in the DM, so their side drops the invite). The caller's
  *  warning before calling and its ring-timeout notice say the same. */
 export function unheardCallText(name: string): string {
-  return `${name} hasn't written to you yet, so the call can't ring. Ask them to reply first.`;
+  return tr("{name} hasn't written to you yet, so the call can't ring. Ask them to reply first.", { name });
 }
+
+/** `lang` of `open` and `setup`: nothing in English, so those messages stay as they were before TASK-143. */
+export const langField = (): { lang?: UiLang } => (uiLang() === "en" ? {} : { lang: uiLang() });
 
 export interface CallControllerDeps {
   me: string;
@@ -611,12 +617,12 @@ export function createCallController(deps: CallControllerDeps): CallController {
   const text = (reason: CallReason, peer: string, role: Current["role"]): string => {
     const name = deps.peerName(peer);
     return {
-      busy: `${name} is on another call`,
-      declined: `${name} declined the call`,
-      unsupported: `${name} cannot take this call with their call settings`,
-      timeout: role === "caller" ? `No answer from ${name}` : `Missed call from ${name}`,
-      ended: "Call ended",
-      failed: "The call failed",
+      busy: tr("{name} is on another call", { name }),
+      declined: tr("{name} declined the call", { name }),
+      unsupported: tr("{name} cannot take this call with their call settings", { name }),
+      timeout: role === "caller" ? tr("No answer from {name}", { name }) : tr("Missed call from {name}", { name }),
+      ended: tr("Call ended"),
+      failed: tr("The call failed"),
     }[reason];
   };
 
@@ -627,7 +633,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
   /** Settles when the signal is written, or after a failure has been told and its call closed. */
   const send = (peer: string, signal: CallSignal): Promise<unknown> => {
     const failed = () => {
-      deps.notify("Could not send the call signal");
+      deps.notify(tr("Could not send the call signal"));
       if (cur?.call === signal.call) close();
     };
     try {
@@ -677,7 +683,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function fail(message?: string) {
     const c = cur;
     if (!c) return;
-    deps.notify(message || text("failed", c.peer, c.role));
+    deps.notify(message ? tr(message) : text("failed", c.peer, c.role)); // the window's own messages come in English
     end("failed");
   }
 
@@ -704,6 +710,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
       ...(offer?.p2p ? { p2p: offer.p2p } : {}),
       ...extra,
       ...devicesField(),
+      ...langField(),
     });
     showDebug(c);
   }
@@ -786,7 +793,7 @@ export function createCallController(deps: CallControllerDeps): CallController {
   function enabled(c: Current, t: CallTransport) {
     c.setup = true;
     setCallTransportEnabled(t, true);
-    const late = () => fail(t === "libp2p" ? "libp2p did not start in time" : undefined);
+    const late = () => fail(t === "libp2p" ? msg("libp2p did not start in time") : undefined);
     if (t !== "libp2p") return arm(c, RING_TIMEOUT_MS, late);
     arm(c, SETUP_TIMEOUT_MS, late);
     void signal(c, "setup");
@@ -795,13 +802,13 @@ export function createCallController(deps: CallControllerDeps): CallController {
   return {
     start(peer, media) {
       if (cur) {
-        deps.notify("You are already in a call");
+        deps.notify(tr("You are already in a call"));
         return false;
       }
       if (!getCallsEnabled()) return false;
       const plan = outgoingLegs(getCallSettings(), callCaps(), callAudioOnly(), hasDualHost(), media);
       if (!plan) {
-        deps.notify("This app cannot make calls with the selected backend");
+        deps.notify(tr("This app cannot make calls with the selected backend"));
         return false;
       }
       const call = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -955,11 +962,11 @@ export function createCallController(deps: CallControllerDeps): CallController {
       case "error":
         if (leg) return void (!c.chosen && legFailed(c, leg, m.message));
         if (m.code === "busy") {
-          deps.notify("A call window is already open");
+          deps.notify(tr("A call window is already open"));
           return end("busy");
         }
         // "Enable libp2p and answer", and the node would not start
-        if (c.setup && c.enable === "libp2p") return fail(`libp2p is not available: ${m.message || "rtc-node did not start"}`);
+        if (c.setup && c.enable === "libp2p") return fail(tr("libp2p is not available: {error}", { error: m.message || tr("rtc-node did not start") }));
         return fail(m.message);
     }
   }

@@ -3,7 +3,9 @@
 // exact constraints, `setSinkId`), the host the native part (cpal device by opaque id). A choice joins two **device
 // spaces** by its label: `web` is the call window's `deviceId` (hashed per origin and profile), `native` the host's
 // opaque id (16 hex of a hash of the cpal name). A chosen device that is gone falls back to the default with a notice and
-// stays chosen. Pure apart from the `MediaDevices` handed in: imports only types, so `ui/tests` drives it with fakes.
+// stays chosen. Pure apart from the `MediaDevices` handed in, so `ui/tests` drives it with fakes.
+
+import { msg, t } from "./i18n.ts";
 
 export type DeviceKind = "audioIn" | "videoIn" | "audioOut";
 /** One chosen device (or one option of a list). `label` joins the spaces; `web`: the call window's deviceId;
@@ -18,8 +20,8 @@ export type DeviceOptions = Record<DeviceKind, DeviceRef[]>;
 export type DeviceSpace = "web" | "native";
 
 export const DEVICE_KINDS: readonly DeviceKind[] = ["videoIn", "audioIn", "audioOut"];
-/** The kinds' names as Settings and the call window show them. */
-export const DEVICE_KIND_NAMES: Readonly<Record<DeviceKind, string>> = { videoIn: "Camera", audioIn: "Microphone", audioOut: "Speaker" };
+/** The kinds' names in English: shown with `t()`. */
+export const DEVICE_KIND_NAMES: Readonly<Record<DeviceKind, string>> = { videoIn: msg("Camera"), audioIn: msg("Microphone"), audioOut: msg("Speaker") };
 
 const LABEL_MAX = 128;
 const WEB_MAX = 256;
@@ -115,7 +117,7 @@ export const sameDevice = (a: DeviceRef | undefined, b: DeviceRef | undefined): 
 /** One line for Settings: "Camera: Default · Microphone: Mock audio device 2 · Speaker: Default" (the `kinds` asked,
  *  in that order). */
 export function deviceSummary(devices: CallDevices, kinds: readonly DeviceKind[] = DEVICE_KINDS): string {
-  return kinds.map((k) => `${DEVICE_KIND_NAMES[k]}: ${devices[k]?.label || "Default"}`).join(" · ");
+  return kinds.map((k) => `${t(DEVICE_KIND_NAMES[k])}: ${devices[k]?.label || t("Default")}`).join(" · ");
 }
 
 /** What `openCapture` and `listWebDevices` need of `navigator.mediaDevices` (a fake in tests). */

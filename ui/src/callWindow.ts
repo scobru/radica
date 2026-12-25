@@ -37,6 +37,7 @@ import { CALL_PRIVACY, ENABLE_AND_ANSWER, TRANSPORT_NAME, callingWithText, peerS
 import type { CallDebug, CallDescription, CallMediaKind, CallTransport, WindowMessage, WindowOpen } from "./calls.ts";
 import { createWindowVideo, windowVideoLeg, type WindowVideo, type WindowVideoUnavailable } from "./callWindowVideo.ts";
 import { promptDialog } from "./dialogs.ts";
+import { initUiLang, msg, t as tr, translateDom } from "./i18n.ts";
 
 declare global {
   interface Window {
@@ -67,13 +68,13 @@ type CallDevicesInfo = {
 const FRAME_EVERY_MS = 3000;
 /** With no verdict from the page for this long, the remote video is blurred again. */
 const VERDICT_MAX_AGE_MS = 15_000;
-const UNCHECKED = "Blurred until checked on this device";
+const UNCHECKED = msg("Blurred until checked on this device");
 /** A local rtc-node asks the user to admit Radica on its own page, opened in the system browser. */
-const APPROVAL = "Approve Radica in your browser…";
+const APPROVAL = msg("Approve Radica in your browser…");
 /** Window video (TASK-096): our camera failed, theirs still shows. */
-const CAMERA_UNAVAILABLE = "Camera unavailable: you still see them";
+const CAMERA_UNAVAILABLE = msg("Camera unavailable: you still see them");
 /** Window video stopped mid-call (its rtc-node session went away); the call goes on. */
-const VIDEO_UNAVAILABLE = "Video unavailable";
+const VIDEO_UNAVAILABLE = msg("Video unavailable");
 
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.getElementById(`call-${id}`) as T;
 const statusEl = $<HTMLElement>("status");
@@ -91,8 +92,12 @@ const DEVICE_UI: Readonly<Record<DeviceKind, { row: HTMLElement; select: HTMLSel
   audioIn: { row: $<HTMLElement>("device-row-mic"), select: $<HTMLSelectElement>("device-mic") },
   audioOut: { row: $<HTMLElement>("device-row-speaker"), select: $<HTMLSelectElement>("device-speaker") },
 };
-/** The notice's word per kind: "Your chosen camera is not available: using the default camera." */
-const KIND_WORD: Readonly<Record<DeviceKind, string>> = { videoIn: "camera", audioIn: "microphone", audioOut: "speaker" };
+/** The notice per kind whose chosen device is gone. */
+const FALLBACK_NOTE: Readonly<Record<DeviceKind, string>> = {
+  videoIn: msg("Your chosen camera is not available: using the default camera."),
+  audioIn: msg("Your chosen microphone is not available: using the default microphone."),
+  audioOut: msg("Your chosen speaker is not available: using the default speaker."),
+};
 /** The webview can route the remote audio to a chosen speaker (WebView2); WebKitGTK and WKWebView cannot. */
 const SINK =
   typeof HTMLMediaElement !== "undefined" && typeof (HTMLMediaElement.prototype as { setSinkId?: unknown }).setSinkId === "function";
@@ -163,11 +168,11 @@ const mediaDeps: CallMediaDeps = {
   onState(state) {
     if (ended) return;
     if (state === "connected") {
-      statusEl.textContent = "Connected";
+      statusEl.textContent = tr("Connected");
       post({ ev: "connected" });
-    } else if (state === "disconnected") statusEl.textContent = "Reconnecting…";
+    } else if (state === "disconnected") statusEl.textContent = tr("Reconnecting…");
     else if (state === "failed") {
-      finish("The call failed");
+      finish(tr("The call failed"));
       post({ ev: "hangup", reason: "failed" });
     }
   },
@@ -181,7 +186,7 @@ const mediaDeps: CallMediaDeps = {
 /** A local rtc-node may ask the user to approve Radica in the browser; the window keeps (or forgets) its grant. */
 const nodeHooks: CallLibp2pHooks = {
   onApproval: (ui) => {
-    if (!ended) statusEl.textContent = APPROVAL;
+    if (!ended) statusEl.textContent = tr(APPROVAL);
     post({ ev: "node_approve", ui });
   },
   onToken: (token) => post({ ev: "node_token", token }),
@@ -198,7 +203,7 @@ function videoUnavailable(reason: WindowVideoUnavailable): void {
   camera.hidden = true;
   renderDevices();
   if (reason === "video") remote.srcObject = null; // window video has no sound: nothing left to play
-  showVideoNote(reason === "camera" ? CAMERA_UNAVAILABLE : VIDEO_UNAVAILABLE);
+  showVideoNote(reason === "camera" ? tr(CAMERA_UNAVAILABLE) : tr(VIDEO_UNAVAILABLE));
 }
 
 /** `#call-video-note`, read by screen readers (`role="status"`). Text only. */
@@ -245,17 +250,17 @@ function finish(text: string): void {
 }
 
 const ERRORS: Record<string, string> = {
-  NotAllowedError: "Radica cannot use the microphone or camera. Check your system privacy settings.",
-  NotFoundError: "No microphone or camera was found.",
-  NotReadableError: "The microphone or camera is in use by another app.",
+  NotAllowedError: msg("Radica cannot use the microphone or camera. Check your system privacy settings."),
+  NotFoundError: msg("No microphone or camera was found."),
+  NotReadableError: msg("The microphone or camera is in use by another app."),
 };
 
 function fail(e: unknown): void {
   if (ended) return;
   const err = e as Error;
   const message = ERRORS[err.name] ?? err.message;
-  finish(message);
-  post({ ev: "error", code: err.name, message });
+  finish(tr(message));
+  post({ ev: "error", code: err.name, message }); // English: the page shows it in its language
 }
 
 function showControls(): void {
@@ -299,7 +304,7 @@ function openDual(m: WindowOpen): void {
   // every leg carried by the host (Linux: rust + native libp2p): voice only either way
   dualHostOnly = !!((m.hostMedia || m.backend === "rust") && m.also?.hostMedia);
   if (dualHostOnly && !wv) voiceOnly();
-  statusEl.textContent = "Calling…";
+  statusEl.textContent = tr("Calling…");
   showControls();
   legs.start();
 }
@@ -307,11 +312,11 @@ function openDual(m: WindowOpen): void {
 /** A call over a transport that is off here (`open.enable`): ask first; nothing starts before the click. */
 function openEnable(m: WindowOpen): void {
   enabler = createEnableCallee(m, legDeps);
-  const t = enabler.transport;
+  const { transport } = enabler;
   if ((m.hostMedia || m.backend === "rust") && !wv) voiceOnly();
-  statusEl.textContent = callingWithText(peerName || "Someone", t);
-  enableNote.textContent = `${CALL_PRIVACY[t]} ${TRANSPORT_NAME[t]} calls then stay on; you can turn them off in Settings.`;
-  enableBtn.textContent = ENABLE_AND_ANSWER[t];
+  statusEl.textContent = callingWithText(peerName || tr("Someone"), transport);
+  enableNote.textContent = `${tr(CALL_PRIVACY[transport])} ${tr("{transport} calls then stay on; you can turn them off in Settings.", { transport: TRANSPORT_NAME[transport] })}`;
+  enableBtn.textContent = tr(ENABLE_AND_ANSWER[transport]);
   enableNote.hidden = enableBtn.hidden = decline.hidden = false;
 }
 
@@ -325,7 +330,7 @@ function showDebug(info: CallDebug | null): void {
     $<HTMLElement>(`debug-${id}`).textContent = value ?? "";
   };
   const t = info.transport === "webrtc" || info.transport === "libp2p" ? info.transport : null;
-  $<HTMLElement>("debug-transport").textContent = t ? TRANSPORT_NAME[t] : "not chosen yet";
+  $<HTMLElement>("debug-transport").textContent = t ? TRANSPORT_NAME[t] : tr("not chosen yet");
   set("me", typeof info.me === "string" ? info.me : null);
   set("peer", typeof info.peer === "string" ? info.peer : null);
   $<HTMLElement>("debug-confirmed").hidden = info.confirmed !== true;
@@ -338,7 +343,7 @@ function showVideoStats(): void {
   const s = window.radicaCallStats?.() ?? null;
   const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0);
   $<HTMLElement>("debug-video-row").hidden = !s;
-  $<HTMLElement>("debug-video").textContent = s ? `${n(s.sent)} sent, ${n(s.decoded)} received` : "";
+  $<HTMLElement>("debug-video").textContent = s ? tr("{sent} sent, {received} received", { sent: n(s.sent), received: n(s.decoded) }) : "";
 }
 
 // ---- Devices (TASK-106): the menu during a call, and device setup ----
@@ -357,7 +362,7 @@ const fallbackKinds = (): DeviceKind[] => DEVICE_KINDS.filter((k) => webFallback
  *  Rewritten only when it changes, so a screen reader hears each notice once. Text only. */
 function showDeviceNote(): void {
   const text = fallbackKinds()
-    .map((k) => `Your chosen ${KIND_WORD[k]} is not available: using the default ${KIND_WORD[k]}.`)
+    .map((k) => tr(FALLBACK_NOTE[k]))
     .join(" ");
   if (deviceNote.textContent !== text) deviceNote.textContent = text;
 }
@@ -413,7 +418,7 @@ function renderDevices(): void {
     shownOptions[k] = opts;
     const same =
       select.options.length === opts.length + 1 && opts.every((o, i) => select.options[i + 1]?.textContent === o.label);
-    if (!same) select.replaceChildren(optionEl("", "Default"), ...opts.map((o, i) => optionEl(String(i), o.label)));
+    if (!same) select.replaceChildren(optionEl("", tr("Default")), ...opts.map((o, i) => optionEl(String(i), o.label)));
     select.value = at < 0 ? "" : String(at);
   }
 }
@@ -553,7 +558,7 @@ async function startPreview(): Promise<void> {
   } catch (e) {
     if (seq !== previewSeq || setupDone) return;
     const name = (e as { name?: unknown } | null)?.name;
-    statusEl.textContent = (typeof name === "string" && ERRORS[name]) || "The camera preview could not start.";
+    statusEl.textContent = typeof name === "string" && ERRORS[name] ? tr(ERRORS[name]) : tr("The camera preview could not start.");
   }
 }
 
@@ -564,7 +569,7 @@ function openSetup(m: Extract<WindowMessage, { op: "setup" }>): void {
   setupMode = true;
   call = "setup";
   document.body.classList.add("call-setup");
-  document.title = "Camera and microphone";
+  document.title = tr("Camera and microphone");
   devices = parseCallDevices(m.devices);
   setupWeb = { audio: m.web?.audio === true, video: m.web?.video === true };
   nativeList = m.native ? sanitizeList(m.native) : null;
@@ -572,13 +577,13 @@ function openSetup(m: Extract<WindowMessage, { op: "setup" }>): void {
   window.addEventListener("pagehide", stopPreview); // the preview camera never outlives the window
   devicesPanel.hidden = false;
   if (setupWeb.video) $<HTMLElement>("stage").dataset.media = "video";
-  statusEl.textContent = setupWeb.audio || setupWeb.video ? "Looking for your devices…" : "";
+  statusEl.textContent = setupWeb.audio || setupWeb.video ? tr("Looking for your devices…") : "";
   renderDevices();
   DEVICE_KINDS.map((k) => DEVICE_UI[k]).find((u) => !u.row.hidden)?.select.focus();
   void refreshWebDevices().then(() => {
     if (setupDone) return;
     const missing = (setupWeb.video && !webList.videoIn?.length) || (setupWeb.audio && !nativeList && !webList.audioIn?.length);
-    statusEl.textContent = missing ? "Some devices were not found, or Radica is not allowed to use them. Check your system privacy settings." : "";
+    statusEl.textContent = missing ? tr("Some devices were not found, or Radica is not allowed to use them. Check your system privacy settings.") : "";
     // a chosen microphone or speaker that is not connected now: calls would use the default (the camera's preview says it)
     for (const k of ["audioIn", "audioOut"] as const) if (unlisted.has(k) && rowApplies(k)) webFallback.add(k);
     showDeviceNote();
@@ -594,7 +599,7 @@ function closeSetup(save: boolean): void {
   stopPreview();
   for (const k of DEVICE_KINDS) DEVICE_UI[k].select.disabled = true;
   $("setup-save").disabled = $("setup-cancel").disabled = true;
-  statusEl.textContent = save ? "Saved" : "Closing…";
+  statusEl.textContent = save ? tr("Saved") : tr("Closing…");
   post({ ev: "done" });
 }
 
@@ -612,12 +617,28 @@ function blur(label: string): void {
  *  after our own Hang up): release if not done yet, then `ev: "released"` once. Setup windows never get it. */
 function hostEnded(id: string): void {
   if (setupMode || !call || id !== call || releaseAnswered) return;
-  if (!ended) finish("Call ended");
+  if (!ended) finish(tr("Call ended"));
   releaseAnswered = true;
   void (released ?? Promise.resolve()).then(() => post({ ev: "released", call: id }));
 }
 
+/** Host messages held, in order, while the window's language loads (TASK-143). */
+let held: WindowMessage[] | null = null;
+
 window.radicaCall = (m) => {
+  if (held) return void held.push(m);
+  // the window is English until its first message names a language; the wait ends after 3 s at most (`initUiLang`)
+  if ((m.op !== "open" && m.op !== "setup") || !m.lang || call) return receive(m);
+  held = [m];
+  void initUiLang(m.lang).then(() => {
+    translateDom(document.body); // before `receive` writes a name into it
+    const msgs = held!;
+    held = null;
+    for (const x of msgs) queueMicrotask(() => receive(x)); // each on its own: one that throws does not lose the rest
+  });
+};
+
+function receive(m: WindowMessage): void {
   // before the `ended` guard: after a local Hang up the window has ended, and the host still waits for `released`
   if (m.op === "end") return hostEnded(m.call);
   if (ended) return;
@@ -641,7 +662,7 @@ window.radicaCall = (m) => {
     p2p = m.p2p;
     role = m.role;
     peerName = m.peer?.name || "";
-    $<HTMLElement>("name").textContent = m.peer?.name || "Radica call";
+    $<HTMLElement>("name").textContent = m.peer?.name || tr("Radica call");
     $<HTMLElement>("stage").dataset.media = media;
     // TASK-106: a host with `devices` sends the choice (an object, `{}` = defaults); without it no menu, as before
     devices = m.devices && typeof m.devices === "object" && !Array.isArray(m.devices) ? parseCallDevices(m.devices) : null;
@@ -659,10 +680,10 @@ window.radicaCall = (m) => {
     else rtc = createCallMedia(mediaDeps, deviceOpts());
     report.hidden = hide.hidden = false;
     if (m.role === "callee") {
-      statusEl.textContent = `Incoming ${media === "video" ? "video" : "voice"} call`;
+      statusEl.textContent = media === "video" ? tr("Incoming video call") : tr("Incoming voice call");
       accept.hidden = decline.hidden = false;
     } else {
-      statusEl.textContent = "Calling…";
+      statusEl.textContent = tr("Calling…");
       showControls();
       rtc?.offer(media).then((d) => {
         showLocal();
@@ -671,7 +692,7 @@ window.radicaCall = (m) => {
     }
   } else if (m.op === "answer") {
     answered = true;
-    statusEl.textContent = "Connecting…";
+    statusEl.textContent = tr("Connecting…");
     // the callee's side carries voice only: no camera on ours either
     if (m.media === "audio") voiceOnly();
     // a single call with window video is a libp2p one; a dual caller's answer names its leg (or its description does)
@@ -695,18 +716,18 @@ window.radicaCall = (m) => {
     wv?.node(m);
   } else if (m.op === "peer_setup") {
     // the callee pressed "Enable libp2p and answer": its first start may download rtc-node
-    if (role === "caller" && !answered) statusEl.textContent = peerSetupText(peerName || "the other person");
+    if (role === "caller" && !answered) statusEl.textContent = peerSetupText(peerName || tr("the other person"));
   } else if (m.op === "progress") {
     if (enabler && !enabling) return; // nothing starts before the click
     const done = m.total ? `${Math.floor((100 * m.received) / m.total)}%` : `${Math.round(m.received / 1e6)} MB`;
     // a dual caller rings on its other leg meanwhile
-    statusEl.textContent = legs && !answered ? `Calling… (downloading rtc-node, ${done})` : `Downloading rtc-node… ${done}`;
+    statusEl.textContent = legs && !answered ? tr("Calling… (downloading rtc-node, {done})", { done }) : tr("Downloading rtc-node… {done}", { done });
   } else if (m.op === "state") {
     // the host tells the page itself: nothing to post back
-    if (m.state === "failed") finish(m.message || "The call failed");
+    if (m.state === "failed") finish(m.message ? tr(m.message) : tr("The call failed"));
     else if (m.state === "approval") {
-      if (!enabler || enabling) statusEl.textContent = APPROVAL;
-    } else statusEl.textContent = m.state === "connected" ? "Connected" : "Reconnecting…";
+      if (!enabler || enabling) statusEl.textContent = tr(APPROVAL);
+    } else statusEl.textContent = m.state === "connected" ? tr("Connected") : tr("Reconnecting…");
   } else if (m.op === "debug") {
     showDebug(m.info);
   } else if (m.op === "native_devices") {
@@ -726,17 +747,17 @@ window.radicaCall = (m) => {
     showDeviceNote();
   } else if (m.op === "verdict") {
     clearTimeout(verdictTimer);
-    if (m.blocked) return blur(m.label || "Blurred: sensitive content");
+    if (m.blocked) return blur(m.label ? tr(m.label) : tr("Blurred: sensitive content"));
     remote.classList.remove("call-blurred");
     checkEl.textContent = "";
-    verdictTimer = setTimeout(() => blur(UNCHECKED), VERDICT_MAX_AGE_MS);
+    verdictTimer = setTimeout(() => blur(tr(UNCHECKED)), VERDICT_MAX_AGE_MS);
   }
-};
+}
 
 // the devices turn on only here
 accept.addEventListener("click", () => {
   accept.hidden = decline.hidden = true;
-  statusEl.textContent = "Connecting…";
+  statusEl.textContent = tr("Connecting…");
   showControls();
   if (!rtc) {
     post({ ev: "accept" });
@@ -757,19 +778,19 @@ enableBtn.addEventListener("click", () => {
   statusEl.textContent = startingText(enabler.transport);
   showControls();
   enabler.enable().then((leg) => {
-    if (!ended && leg !== "host" && statusEl.textContent !== "Connected") statusEl.textContent = "Connecting…";
+    if (!ended && leg !== "host" && statusEl.textContent !== tr("Connected")) statusEl.textContent = tr("Connecting…");
     if (leg === "host") wv?.enable(); // window video: its node access follows in `op: "node"`
     chosen(leg, enabler!.transport);
   }, fail);
 });
 
 decline.addEventListener("click", () => {
-  finish("Call declined");
+  finish(tr("Call declined"));
   post({ ev: "decline" });
 });
 
 hangup.addEventListener("click", () => {
-  finish("Call ended");
+  finish(tr("Call ended"));
   post({ ev: "hangup" });
 });
 
@@ -819,17 +840,17 @@ navigator.mediaDevices?.addEventListener?.("devicechange", () => {
 
 report.addEventListener("click", async () => {
   const reason = await promptDialog(
-    "Report this call?\n\nWhy (spam, abuse, illegal content…)? It goes on your blocklist. No audio or video is recorded or attached.",
-    { okLabel: "Report" },
+    tr("Report this call?\n\nWhy (spam, abuse, illegal content…)? It goes on your blocklist. No audio or video is recorded or attached."),
+    { okLabel: tr("Report") },
   );
   if (reason === null) return;
   post({ ev: "report", reason });
-  report.textContent = "Reported";
+  report.textContent = tr("Reported");
 });
 
 hide.addEventListener("click", () => {
   post({ ev: "hide" });
-  finish("Hidden. Call ended");
+  finish(tr("Hidden. Call ended"));
 });
 
 setInterval(async () => {

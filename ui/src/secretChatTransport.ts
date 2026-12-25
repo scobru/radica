@@ -6,6 +6,7 @@ import type { ChatMessage, UserIdentity } from "./types.ts";
 import { cancelMessageBurn, clearSecretChatSession, decryptSecretMessage, getActiveSecretChatTTL, getSecretChatSession, getSecretRoomId } from "./secretChat.ts";
 import { drDecrypt, drEncrypt, drSessions, peekDrHeaderBase, PREFIX_V2, retireAllDrSessions, retireDrSessions } from "./secretRatchet.ts";
 import { burnAtOf } from "./conversationState.ts";
+import { msg as uiText } from "./i18n.ts";
 import { bytesToHex, formatChatMessageSignatureMessage, hexToBytes } from "./crypto.ts";
 import { ed25519 as curveEd25519 } from "@noble/curves/ed25519.js";
 
@@ -31,9 +32,9 @@ export const MAX_SECRET_KEYS = 4;
 
 /** The scratchpad keeps the newest messages of a Secret Chat only. */
 const MAX_STORED = 25;
-export const UNREADABLE = "[Secret message - unable to decrypt or forward secrecy key expired]";
+export const UNREADABLE = uiText("[Secret message - unable to decrypt or forward secrecy key expired]");
 /** Sealed for another of my devices only (its key, not this one): it opens there, never here. */
-export const OTHER_DEVICE = "[Secret message - sealed for another of your devices: it opens only there]";
+export const OTHER_DEVICE = uiText("[Secret message - sealed for another of your devices: it opens only there]");
 
 const peersKey = (me: string) => `radica_secret_peers_${me}`;
 const removedKey = (me: string, peer: string) => `radica_secret_removed_${me}_${peer}`;

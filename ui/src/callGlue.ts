@@ -6,6 +6,7 @@ import {
   createCallController,
   getCallsEnabled,
   inboxPollMs,
+  langField,
   readCallEvent,
   callCaps,
   defaultCallTransport,
@@ -25,6 +26,7 @@ import { ENABLE_SETTING, enableConfirmText } from "./callPrivacy.ts";
 import { getDebugMode, onDebugModeChange, type DebugCall } from "./debugInfo.ts";
 import { confirmDialog, showToast } from "./dialogs.ts";
 import { freenet } from "./freenet";
+import { msg, t as tr } from "./i18n.ts";
 import { isFrameBlocked } from "./mediaStream.ts";
 import { analyzeImageFile, NSFW_SENSITIVE } from "./moderation.ts";
 import type { UserIdentity } from "./types.ts";
@@ -79,7 +81,7 @@ function calls(): CallController | null {
 /** The privacy warning for `t` (by default the one a call button turns on: WebRTC if this device has it, else libp2p);
  *  true when that transport is now on. It sticks, like the Settings switch, which follows. */
 export async function enableCalls(t: CallTransport = defaultCallTransport(callCaps())): Promise<boolean> {
-  const ok = await confirmDialog(enableConfirmText(t), { okLabel: ENABLE_SETTING[t] });
+  const ok = await confirmDialog(enableConfirmText(t), { okLabel: tr(ENABLE_SETTING[t]) });
   if (!ok) return false;
   setCallTransportEnabled(t, true);
   const toggle = document.getElementById(`calls-${t}-toggle`) as HTMLInputElement | null;
@@ -92,7 +94,7 @@ export async function enableCalls(t: CallTransport = defaultCallTransport(callCa
  *  (after the warning, so a Cancel there never turns a setting on). */
 export async function startCall(peer: string, media: CallMediaKind): Promise<void> {
   if (deps.identity() && !freenet.hasHeardFrom(peer)) {
-    const ok = await confirmDialog(unheardCallText(deps.peerName(peer)), { okLabel: "Call anyway", cancelLabel: "Cancel" });
+    const ok = await confirmDialog(unheardCallText(deps.peerName(peer)), { okLabel: tr("Call anyway"), cancelLabel: tr("Cancel") });
     if (!ok) return;
   }
   if (!getCallsEnabled() && !(await enableCalls())) return;
@@ -101,17 +103,17 @@ export async function startCall(peer: string, media: CallMediaKind): Promise<voi
 
 export { onCallDevicesChange } from "./calls.ts";
 
-const BUSY_SETUP = "Hang up first: during a call, choose devices in the call window's Devices menu.";
+const BUSY_SETUP = msg("Hang up first: during a call, choose devices in the call window's Devices menu.");
 
 /** Settings' **Choose…** (TASK-106): opens the call window in device setup mode with the current choice. False, and
  *  nothing sent, without the host's `devices` capability or while a call is on (a toast says why). */
 export function openDeviceSetup(): boolean {
   if (!hasCallDevices()) return false;
   if (current) {
-    showToast(BUSY_SETUP, "info");
+    showToast(tr(BUSY_SETUP), "info");
     return false;
   }
-  callHost({ v: 1, op: "setup", devices: getCallDevices() });
+  callHost({ v: 1, op: "setup", devices: getCallDevices(), ...langField() });
   return true;
 }
 
@@ -135,12 +137,13 @@ async function checkFrame(call: string, jpeg: string): Promise<void> {
   if (scanning) return;
   scanning = true;
   let blocked = true;
-  let label = "Blurred: the on-device filter could not check this video";
+  // English on the wire: the window shows it in its language
+  let label = msg("Blurred: the on-device filter could not check this video") as string;
   try {
     const bytes = Uint8Array.from(atob(jpeg), (c) => c.charCodeAt(0));
     const res = await analyzeImageFile(new Blob([bytes], { type: "image/jpeg" }));
     blocked = isFrameBlocked(res, NSFW_SENSITIVE);
-    if (!res.unverified) label = "Blurred: sensitive content";
+    if (!res.unverified) label = msg("Blurred: sensitive content");
   } catch (e) {
     console.warn("[Calls] frame check:", e);
   } finally {
@@ -165,7 +168,7 @@ export function initCalls(d: CallGlueDeps): void {
     }
     // the device setup window is not a call: its refusal and its close never reach the controller
     if (m.call === SETUP_CALL) {
-      if (m.ev === "error" && m.code === "busy") showToast(BUSY_SETUP, "info");
+      if (m.ev === "error" && m.code === "busy") showToast(tr(BUSY_SETUP), "info");
       return;
     }
     if (m.ev !== "frame" && m.ev !== "report" && m.ev !== "hide") {
@@ -180,8 +183,8 @@ export function initCalls(d: CallGlueDeps): void {
     } else if (m.ev === "report") {
       // my own blocklist only, like a private chat
       freenet.reportPost(peer, `call:${m.call}`, String(m.reason ?? "")).then(
-        () => showToast("Call reported.", "info"),
-        (err) => showToast(`Could not report: ${err?.message || err}`, "error"),
+        () => showToast(tr("Call reported."), "info"),
+        (err) => showToast(tr("Could not report: {error}", { error: err?.message || err }), "error"),
       );
     } else {
       calls()?.end();
