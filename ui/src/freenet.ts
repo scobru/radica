@@ -66,7 +66,7 @@ import { shouldFetch, ownInboxPollDue, LIVE_RECHECK_MS, REFRESH_EVERY_MS, type C
 import { lightFeedAsync } from "./feedlight.ts";
 import { parseSite, resolveSiteCode, siteKey, type DeltaSite } from "./delta.ts";
 import { computeLogJoins } from "./messengerLogic.ts";
-import { ortoVaultKey, parseOrtoVaultPosts, parseOrtoUri, type OrtoBlog, type OrtoPost, ORTO_SITE } from "./orto.ts";
+import { ortoBlogKey, parseOrtoUri, readOrtoBlog, type OrtoBlog } from "./orto.ts";
 import {
   asocialPersonOf,
   asocialOwnStoreKey,
@@ -1365,13 +1365,13 @@ export class FreenetClient {
     return this.writeOwnProfileExtra("orto", { type: "blog", url });
   }
 
-  /** The Orto blog url/setting pubkey named, or null. */
+  /** The Orto blog address pubkey named (a link or a bare blog key), or null. As typed: never use it as an href. */
   public ortoBlogOf(pubkey: string): string | null {
     const mine = latestOwnLogEntry(this.logEntries(`orto/${pubkey}`), pubkey);
     try {
       const url = mine && JSON.parse(mine.body).url;
       // ponytail: allow only http(s), freenet:, or #fblog= to block javascript:/data: injection
-      return typeof url === "string" && /^(?:https?:\/\/|freenet:|#fblog=)/i.test(url.trim()) ? url.trim() : null;
+      return typeof url === "string" && (/^(?:https?:\/\/|freenet:|#fblog=)/i.test(url.trim()) || ortoBlogKey(url)) ? url.trim() : null;
     } catch {
       return null;
     }
@@ -1379,49 +1379,29 @@ export class FreenetClient {
 
   private ortoBlogs = new Map<string, Promise<OrtoBlog | null>>();
 
-  /** A user's Orto blog, fetched from their Orto vault on Freenet or their configured URL. */
-  public ortoBlog(pubkey: string): Promise<OrtoBlog | null> {
-    let p = this.ortoBlogs.get(pubkey);
-    if (!p) {
-      p = (async () => {
-        const customUrl = this.ortoBlogOf(pubkey);
-        if (customUrl) {
-          const parsed = parseOrtoUri(customUrl);
-          if (parsed?.post) {
-            return {
-              title: parsed.post.title,
-              author: parsed.post.author || "Author",
-              posts: [parsed.post],
-              url: customUrl,
-            };
-          }
-        }
-        if (/^[0-9a-f]{64}$/i.test(pubkey)) {
-          try {
-            const key = await ortoVaultKey(pubkey);
-            const raw = await this.net.getRaw(key);
-            if (raw) {
-              const posts = parseOrtoVaultPosts(raw);
-              if (posts.length) {
-                const author = posts[0]?.author || "Author";
-                return {
-                  title: `${author}'s Blog`,
-                  author,
-                  posts,
-                  url: customUrl || `http://127.0.0.1:7509/v1/contract/web/${ORTO_SITE}/`,
-                };
-              }
-            }
-          } catch (e) {
-            console.warn("[Orto] Could not fetch vault", pubkey, e);
-          }
-        }
-        return null;
-      })();
-      this.ortoBlogs.set(pubkey, p);
-      void p.then((b) => b || this.ortoBlogs.delete(pubkey));
+  /** The Orto blog of a blog key (32-byte hex), read once per session. Null when it cannot be had right now (tried again next time). */
+  public ortoBlogAt(hex: string): Promise<OrtoBlog | null> {
+    let blog = this.ortoBlogs.get(hex);
+    if (!blog) {
+      blog = readOrtoBlog(hex, (k) =>
+        this.net.getRaw(k).catch((e) => {
+          console.warn("[Orto] Could not fetch blog", hex, e);
+          return null;
+        })
+      );
+      this.ortoBlogs.set(hex, blog);
+      void blog.then((b) => b || this.ortoBlogs.delete(hex));
     }
-    return p;
+    return blog;
+  }
+
+  /** A user's Orto blog: the one at the address they set, else the one of their own persona key. */
+  public async ortoBlog(pubkey: string): Promise<OrtoBlog | null> {
+    const address = this.ortoBlogOf(pubkey) ?? "";
+    const post = parseOrtoUri(address)?.post;
+    if (post) return { title: post.title, posts: [post] };
+    const at = ortoBlogKey(address) ?? ortoBlogKey(pubkey);
+    return at && this.ortoBlogAt(at.hex);
   }
 
   /** FreeNames' registry, read once per session (tried again after a failed read). */

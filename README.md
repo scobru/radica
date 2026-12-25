@@ -413,7 +413,7 @@ nix develop .#e2e -c npm run e2e:matrix  # the Matrix bridge e2e alone (-- --fre
   - [Clover Reader](https://github.com/free-network/clover-reader) (`74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us`) (Feed reader for Freenet sites and feeds, Radica included, by clover; in the Apps Launcher)
   - [FreePolls](https://github.com/scobru/freepolls) (Anonymous polls in posts & chat)
   - [FreeNames](https://github.com/scobru/freenames) (Decentralized names and resolver)
-  - [Orto](https://github.com/scobru/orto) (Encrypted organizer & blog vault)
+  - [Orto](https://github.com/scobru/orto) (Encrypted organizer & public blog: your Orto blog shows on your Radica profile, by itself with the same Viso identity or by the blog key you set in Edit Profile, and a `#blog=` link in a post shows a card with the post's title and excerpt)
   - [fedlink](https://github.com/free-network/fedlink) (Freenet ↔ fediverse bridge: claim your persona's `@name@radica.<bridge>` account, follow Mastodon accounts, see their posts as cards and like/reply back from Radica; default bridge `freenet-fedlink.com`, configurable in Settings; following through a public bridge makes your handle and follows public on the fediverse)
     - Orto mini-apps: Notes, Calendar, Tasks, Contacts, Files (with Photos) and Secrets open on their own (`?app=`) as separate cards in the Apps launcher, same sign-in and data as Orto
   - [Fisherman's Horizon](https://github.com/scobru/FH) (Curated Freenet bookmark lists)
