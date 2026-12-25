@@ -1,6 +1,6 @@
 # TASK-142: Translate offers Portuguese, Brazilian included
 
-**Status:** 🟡 IN_PROGRESS
+**Status:** 🟢 DONE (2026-12-25)
 
 ## Context & Goal
 Under the maintainer's post asking which language to add next to Translate, a reader asked for Brazilian Portuguese (pt-BR).
@@ -52,5 +52,5 @@ Still true, nothing shipped yet; no product decision open.
 - [x] [test] test-2: `CHANGELOG.md`; `README.md` (Post translation: languages `it es fr de pt`, mixed forms); `docs/STACK.md` (published languages, and the outdated `langFingerprints` line); `npm test`, `npm run build`. Leave the spec 🟡 while the maintainer step is open. after: core-1, ui-1
 
 ## Maintainer step (not an agent task)
-Run `npm run freenet:lang -- pt --publish` with the signing key, put the printed contract key in `ui/freenet-assets.json`
+Done 2026-12-25. Run `node ui/scripts/fetch-translation-models.mjs pt --publish` (in PowerShell `npm run freenet:lang -- pt --publish` loses the flag) with the signing key, put the printed contract key in `ui/freenet-assets.json`
 under `langs.pt`, and check the script leaves the `pt` fingerprint unchanged. Then the PR can leave draft and the spec can close.
