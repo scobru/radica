@@ -319,6 +319,13 @@ function pauseOtherFtAudio(except: HTMLAudioElement): void {
   });
 }
 
+/** The card last started, and the post it was started in: put back when a redraw of that post drops it. */
+let live: { card: HTMLElement; post?: string } | null = null;
+const postOf = (card: HTMLElement): string | undefined => {
+  const el = card.closest<HTMLElement>("[data-post-id], [data-msg-id]");
+  return el?.dataset.postId ?? el?.dataset.msgId;
+};
+
 /** Fill the FreeTunes placeholders under `root` that are not filled yet: cover, titles, tracklist, and inline player. */
 export function fillFreetunes(
   root: ParentNode,
@@ -327,6 +334,16 @@ export function fillFreetunes(
   getArtist?: (artistHex: string) => Promise<FtArtistData | null>
 ): void {
   root.querySelectorAll<HTMLElement>(".ft-card:not([data-state])").forEach((card) => {
+    if (
+      live &&
+      !live.card.isConnected &&
+      live.post === postOf(card) &&
+      live.card.dataset.release === card.dataset.release &&
+      live.card.dataset.track === card.dataset.track
+    ) {
+      card.replaceWith(live.card); // in the redraw's own task: a media element put back later is paused
+      return;
+    }
     card.dataset.state = "loading";
     const id = card.dataset.release!;
     const params = card.dataset.params || "";
@@ -389,6 +406,8 @@ export function fillFreetunes(
       let playGen = 0;
 
       audio.onplay = () => {
+        if (!card.isConnected) return audio.pause(); // loaded after its post left the page: no button could stop it
+        live = { card, post: postOf(card) };
         pauseOtherFtAudio(audio);
         btn.textContent = "❚❚";
       };
@@ -403,6 +422,7 @@ export function fillFreetunes(
       const startTrack = (idx: number) => {
         const tr = rel.tracks[idx];
         if (!tr) return;
+        live = { card, post: postOf(card) };
         currentIdx = idx;
         loadedIdx = idx;
         const gen = ++playGen;

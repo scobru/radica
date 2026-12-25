@@ -4545,13 +4545,15 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
     time: formatTimeAgo(post.timestamp),
     // a repost of a repost names the inner one and goes no deeper
     textHtml: renderCaption(inner ? repostText(caption) : caption, getAuthorDisplayName) + (inner ? `<span class="repost-note repost-inner">\u21AA shares a post by ${escapeHtml(getAuthorDisplayName(inner.author))}</span>` : ""),
-    mediaHtml: !post.media_uri
-      ? ""
-      : post.is_nsfw
-        ? `<span class="repost-note">Sensitive media: open the post to see it.</span>`
-        : picture
-          ? `<img ${mediaAttr(picture)} alt="Post media" loading="lazy" decoding="async" onerror="this.style.display='none'" />`
-          : `<span class="repost-note">\u25B6 Video: open the post to play it.</span>`,
+    mediaHtml:
+      freetunesCard(caption) +
+      (!post.media_uri
+        ? ""
+        : post.is_nsfw
+          ? `<span class="repost-note">Sensitive media: open the post to see it.</span>`
+          : picture
+            ? `<img ${mediaAttr(picture)} alt="Post media" loading="lazy" decoding="async" onerror="this.style.display='none'" />`
+            : `<span class="repost-note">\u25B6 Video: open the post to play it.</span>`),
   };
 }
 
@@ -4561,12 +4563,16 @@ const repostSeen = new Map<string, string>();
 function fillReposts(root: ParentNode) {
   root.querySelectorAll<HTMLElement>(".repost-card:not([data-state])").forEach((card) => {
     card.dataset.state = "loading";
+    const fill = () => {
+      showMedia(card);
+      fillFreetunes(card, (id) => freenet.appContract(id), nodeOrigin(), (pk) => freenet.freetunesArtist(pk));
+    };
     const ref = { id: card.dataset.repostId!, author: card.dataset.repostAuthor! };
     const key = `${ref.author}:${ref.id}`;
     let shown = repostSeen.get(key);
     if (shown) {
       card.innerHTML = shown;
-      showMedia(card);
+      fill();
     }
     void sharedPost(ref).then((v) => {
       const html = repostBody(v);
@@ -4574,7 +4580,7 @@ function fillReposts(root: ParentNode) {
       card.dataset.state = typeof v === "string" ? "gone" : "ready";
       if (html === shown) return;
       card.innerHTML = shown = html;
-      showMedia(card);
+      fill();
     });
   });
 }
@@ -4981,9 +4987,9 @@ function bindPostCardListeners(container: HTMLElement) {
       if (pid) {
         removeStagedCommentMedia(pid);
       }
-    } else if ((el = hit(".repost-card")) && !t.closest("a")) {
+    } else if ((el = hit(".repost-card")) && !t.closest("a, .ft-card")) {
       closeSinglePostModal();
-      openRepost(el); // the shared post opens; a link inside it keeps its own click
+      openRepost(el); // the shared post opens; a link or a music player inside it keeps its own click
     }
   });
   container.addEventListener("keydown", (e) => {
@@ -7227,6 +7233,7 @@ const openProfilePost = (e: Event) => {
   if (t.closest("a.post-link")) return openPostLink.call(t.closest("a.post-link") as HTMLAnchorElement, e);
   if (t.closest(".mention")) return void openUserProfile(t.closest<HTMLElement>(".mention")!.dataset.author!);
   if (t.closest(".uview-post-thumb img")) return; // the picture opens full size
+  if (t.closest(".ft-card, .ft-artist-card a")) return; // the music player keeps its own click
   userProfileModal.style.display = "none";
   const shared = t.closest<HTMLElement>(".repost-card");
   if (shared) return openRepost(shared); // the post that was reposted, not the repost

@@ -71,7 +71,7 @@ export interface RepostView {
   avatar: string; // an image URL, already safe to put in src
   time: string;
   textHtml: string; // the caption, already rendered
-  mediaHtml: string; // the first picture, already rendered ("" for none)
+  mediaHtml: string; // the music card and the first picture, already rendered ("" for none)
 }
 
 /** What a repost card shows: the shared post, or a line saying why it is not shown. */

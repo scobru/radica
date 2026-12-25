@@ -4,6 +4,7 @@ import { escapeHtml as escape } from "./html.ts";
 import { heavyUrl } from "./heavyAssets.ts";
 import { nodeOrigin } from "./nodeAddress.ts";
 import { maskProfanity } from "./moderation.ts";
+import { FREETUNES_SITE } from "./freetunes.ts";
 import { parseFreenameUri, getResolvedFreename, nameHref } from "./freenames.ts";
 import { parseEventLine } from "./events.ts";
 import { parseCommentReply } from "./commentThread.ts";
@@ -92,8 +93,8 @@ const short = (id: string) => (id.length > 12 ? `${id.slice(0, 6)}\u2026${id.sli
 // Markdown links: [label](url), with optional spaces/newlines between ] and (
 // Excludes @[Name](rv:...) (River mentions) and ![alt](url) (images) via negative lookbehind
 const MD_LINK_RE = /(?<![@!])\[([^\]\r\n]{1,256})\][ \t\r\n]*\(([^)\s]+)\)/;
-// Raw URLs: web links, freenet: links (contract IDs or FreeNames), fn: links, bare room/River invite fragments, or relative node contract paths
-const RAW_URL_RE = /(?:https?:\/\/|freenet:[1-9A-HJ-NP-Za-km-z]{8,}|freenet:(?:\/\/)?[a-z0-9-]+\/[a-z0-9-@]+|freenet:(?:\/\/)?[0-9a-f]{64}\/[a-z0-9-@]+|fn:[a-z0-9-@]+|spore:(?:radio:)?[a-zA-Z0-9_-]{3,64}|\/v[12]\/contract\/(?:web\/)?[1-9A-HJ-NP-Za-km-z]{8,}|#[a-zA-Z0-9_=&%+-]*(?:join_room|river_invite)=)[^\s<>"']*/;
+// Raw URLs: web links, freenet: links (contract IDs or FreeNames), fn: links, bare room/River invite fragments, bare FreeTunes release routes, or relative node contract paths
+const RAW_URL_RE = /(?:https?:\/\/|freenet:[1-9A-HJ-NP-Za-km-z]{8,}|freenet:(?:\/\/)?[a-z0-9-]+\/[a-z0-9-@]+|freenet:(?:\/\/)?[0-9a-f]{64}\/[a-z0-9-@]+|fn:[a-z0-9-@]+|spore:(?:radio:)?[a-zA-Z0-9_-]{3,64}|\/v[12]\/contract\/(?:web\/)?[1-9A-HJ-NP-Za-km-z]{8,}|#[a-zA-Z0-9_=&%+-]*(?:join_room|river_invite)=|#\/r\/[1-9A-HJ-NP-Za-km-z]+\.[0-9a-f]{96,})[^\s<>"']*/;
 const LINK_RE = new RegExp(`(${MD_LINK_RE.source})|(${RAW_URL_RE.source})`, "g");
 const TRAILING_PUNCT = /[.,;:!?)\]]+$/;
 
@@ -194,6 +195,9 @@ function resolve(
 
   const m = CONTRACT_RE.exec(url);
   if (!m) {
+    if (url.startsWith("#/r/")) {
+      return { href: `${nodeOrigin()}/v1/contract/web/${FREETUNES_SITE}/${url}`, label: customLabel ?? pathLabel(url) };
+    }
     let href = url;
     if (url.startsWith("/")) {
       href = `${nodeOrigin()}${url}`;

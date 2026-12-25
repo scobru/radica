@@ -94,6 +94,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
 | `TASK-139` | Translation: a language pack that did not load is tried again | 🟢 DONE (2026-12-25) | High | [`tasks/139-translation-pack-retry.md`](tasks/139-translation-pack-retry.md) |
 | `TASK-138` | Reply to any Mastodon post from Radica (by address, or from Mastodon's Reply button) | 🟢 DONE (2026-12-25) | Medium | [`tasks/138-fediverse-reply-any-post.md`](tasks/138-fediverse-reply-any-post.md) |
+| `TASK-140` | Play a shared FreeTunes track from the feed | 🟢 DONE (2026-12-25) | High | [`tasks/140-freetunes-play-in-feed.md`](tasks/140-freetunes-play-in-feed.md) |
 | `TASK-137` | Seasonal holiday effects (Christmas, New Year, Easter, Halloween) | 🟢 DONE (2026-12-25) | Low | [`tasks/137-seasonal-effects.md`](tasks/137-seasonal-effects.md) |
 | `TASK-136` | Publish Radica to Freenet from GitHub Actions | 🟡 IN_PROGRESS | Medium | [`tasks/136-freenet-publish-ci.md`](tasks/136-freenet-publish-ci.md) |
 | `TASK-135` | Moments window marks media sensitive without telling the author | 🟢 DONE (2026-12-24) | Medium | [`tasks/135-moments-sensitive-choice.md`](tasks/135-moments-sensitive-choice.md) |
