@@ -18,7 +18,7 @@ const STOP: [string, Set<string>][] = Object.entries({
   es: "el los las por pero más muy está también hay porque del yo es eso esto nada tengo ya hola gracias soy estoy eres tiene bueno aquí alguien hoy",
   de: "der die und das ist nicht ich ein eine mit auch auf sie zu wir aber haben sind noch nur dass hallo jetzt schon sonst mal doch gibt bin bist ihr euch uns mein dein kein keine gut danke heute",
   fr: "les et est des une pas pour dans sur avec je ce vous du au mais nous très aussi rien bonjour merci suis ici oui salut ça êtes sommes avez",
-  pt: "não os em é você está muito uma isso mas foi também eu ele ela agora ainda olá obrigado sou estou aqui alguém hoje tem bom",
+  pt: "não os em é você está muito uma isso mas foi também eu ele ela agora ainda olá obrigado sou estou aqui alguém hoje tem bom vocês já tá tô pra quem obrigada valeu parabéns meu minha só até então estão tudo faço demais gostei pessoal boa quero",
 }).map(([k, v]) => [k, new Set(v.split(" "))]);
 
 /** The post's language among LANGS, or null when it is too short or unclear to tell. */

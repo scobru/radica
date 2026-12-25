@@ -311,7 +311,7 @@ npm run freenet:litert:publish   # prints the radica-litert contract key
 
 Put the keys in `ui/freenet-assets.json` (`"key"` for radica-assets, `"filterKey"`, `"litertKey"`), commit it, then publish Radica as usual. `freenet:update` refuses to publish when a container's files changed (e.g. after upgrading the moderator package) and names the `npm run freenet:<name>:update` to run first, and when a key is missing. The fingerprint covers the exact bytes, and the build gives the same ones on Windows, Linux and macOS.
 
-**Post translation** runs on the reader's device with [Bergamot](https://browser.mt/) (Mozilla's Firefox Translations engine): its engine is in `radica-assets`, and each language's models (to and from English, ~44 MB) are a web container of their own, `radica-lang-<code>`, published once. Languages: `it es fr de` (English is the pivot).
+**Post translation** runs on the reader's device with [Bergamot](https://browser.mt/) (Mozilla's Firefox Translations engine): its engine is in `radica-assets`, and each language's models (to and from English, ~44 MB) are a web container of their own, `radica-lang-<code>`, published once. Languages: `it es fr de pt` (English is the pivot). There is one Portuguese model for both countries: Brazilian posts are recognised, and translations into Portuguese may mix Brazilian and European forms.
 
 ```bash
 npm run freenet:lang -- it --publish   # download, verify and publish radica-lang-it; prints its contract key

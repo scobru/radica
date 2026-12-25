@@ -22,6 +22,22 @@ test("detectLang tells the supported languages apart and declines short or uncle
   assert.equal(detectLang("#freenet 🚀"), null);
 });
 
+// TASK-142
+test("detectLang reads everyday Brazilian Portuguese, and does not take its neighbours for it", () => {
+  const cases: [string, string][] = [
+    ["Como faço pra mudar a foto do perfil?", "pt"],
+    ["Quem quer testar comigo?", "pt"],
+    ["Parabéns pelo trabalho!", "pt"],
+    ["Obrigada pela ajuda", "pt"],
+    ["Valeu demais, irmão", "pt"],
+    ["Mon fils est né", "fr"],
+    ["Me gusta el pelo corto", "es"],
+    ["Salvo per un pelo", "it"],
+    ["We visited São Paulo", "en"],
+  ];
+  for (const [text, lang] of cases) assert.equal(detectLang(text), lang, text);
+});
+
 // TASK-124 test-2: at a custom domain each language is a container fetched over the node's WebSocket on Translate.
 // This build: it is published and pinned, es and de published only, fr pinned only, pt neither.
 test("custom domain: a language is offered only with both its key and its pin, and while it and the engine load", async () => {
@@ -131,6 +147,16 @@ test("dev server: a language not downloaded names the script to run, and works o
     await assert.rejects(t.translateText("ciao", "it", "en"), /^Error: no Italiano models here: run node ui\/scripts\/fetch-translation-models\.mjs it$/);
     delete down.it;
     assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+  }));
+
+test("a browser set to pt-BR reads in Portuguese", () =>
+  langPage("http://localhost:5173/", async (t) => {
+    Object.defineProperty(globalThis.navigator, "language", { value: "pt-BR", configurable: true });
+    try {
+      assert.equal(t.readerLang(), "pt");
+    } finally {
+      delete (globalThis.navigator as { language?: string }).language;
+    }
   }));
 
 test("custom domain: a language is translated from the blob: files of its container", async () => {

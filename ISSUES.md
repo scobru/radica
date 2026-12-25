@@ -92,6 +92,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-108` | Testnet personas claim their @handles | 🟢 DONE (2026-12-14) | Low | [`tasks/108-testnet-handles.md`](tasks/108-testnet-handles.md) |
 | `TASK-111` | Move a Mastodon account's followers to the fedlink handle (aliases) | 🟢 DONE (2026-12-14) | Medium | [`tasks/111-fedlink-aliases.md`](tasks/111-fedlink-aliases.md) |
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
+| `TASK-142` | Translate offers Portuguese, Brazilian included | 🟡 IN_PROGRESS | Medium | [`tasks/142-translate-portuguese.md`](tasks/142-translate-portuguese.md) |
 | `TASK-141` | Read Orto blogs from their public blog contract | 🟢 DONE (2026-12-25) | High | [`tasks/141-orto-public-blog.md`](tasks/141-orto-public-blog.md) |
 | `TASK-139` | Translation: a language pack that did not load is tried again | 🟢 DONE (2026-12-25) | High | [`tasks/139-translation-pack-retry.md`](tasks/139-translation-pack-retry.md) |
 | `TASK-138` | Reply to any Mastodon post from Radica (by address, or from Mastodon's Reply button) | 🟢 DONE (2026-12-25) | Medium | [`tasks/138-fediverse-reply-any-post.md`](tasks/138-fediverse-reply-any-post.md) |
