@@ -102,6 +102,7 @@ import { namesOf, registryKey, resolveName, sitesOf, zoneKey } from "./freenames
 import type { ContractKey } from "@freenetorg/freenet-stdlib";
 import { MEDIA_PREFIX, dataUrlBytes, keepMedia, mediaHashOf, mediaUris } from "./media.ts";
 import { revokeChatMediaInText, summarizeChatMediaText } from "./chatMedia.ts";
+import { t } from "./i18n.ts";
 import { mentionsIn, plainMentions } from "./caption.ts";
 import { repostRef } from "./repost.ts";
 import {
@@ -563,7 +564,7 @@ export class FreenetClient {
           ? "sent you a secret chat message"
           : msg.text.startsWith("e2e:")
             ? "sent you an encrypted direct message"
-            : (() => { const s = summarizeChatMediaText(msg.text); return `sent you a message: "${s.length > 30 ? s.substring(0, 30) + '...' : s}"`; })();
+            : (() => { const s = summarizeChatMediaText(msg.text, undefined, true); return `sent you a message: "${s.length > 30 ? s.substring(0, 30) + '...' : s}"`; })();
         if (msg.recipient === this.me) // local tabs only: notifications to others travel through their inbox
           this.storeNotification(msg.recipient, {
             id: `n_${msg.id}`,
@@ -683,7 +684,7 @@ export class FreenetClient {
 
   public async announceMigrationNotice(opts: { text: string; migrateAt?: number; expiresAt: number; id?: string }): Promise<void> {
     const text = opts.text.trim();
-    if (!text || !(opts.expiresAt > Date.now())) throw new Error("A notice needs a text and a future expiry");
+    if (!text || !(opts.expiresAt > Date.now())) throw new Error(t("A notice needs a text and a future expiry"));
     await this.writeNotice({ active: true, id: opts.id || Date.now().toString(36), text, migrateAt: opts.migrateAt, expiresAt: opts.expiresAt });
   }
 
@@ -692,20 +693,20 @@ export class FreenetClient {
   }
 
   private async writeNotice(body: object): Promise<void> {
-    if (this.me !== RADICA_MAINTAINER) throw new Error("Only the Radica maintainer can post migration notices");
+    if (this.me !== RADICA_MAINTAINER) throw new Error(t("Only the Radica maintainer can post migration notices"));
     await this.logAppend(`notices/${RADICA_MAINTAINER}`, { type: "migration_notice", ...body }, { flush: true });
     this.notifyListeners();
   }
 
   public exportBackup(): StateBackupV1 {
-    if (!this.me) throw new Error("Sign in to back up");
+    if (!this.me) throw new Error(t("Sign in to back up"));
     return exportStateBackup(localStorage, this.me);
   }
 
   /** Merge a backup file into this device, then send my feed and the imported logs to the current contracts. */
   public async importBackup(rawJson: string): Promise<StateBackupResult> {
     const me = this.me;
-    if (!me) throw new Error("Sign in to restore a backup");
+    if (!me) throw new Error(t("Sign in to restore a backup"));
     await this.secretReady; // what the node kept comes back first, so the merge sees it
     const res = await importStateBackup(rawJson, { store: localStorage, pubkey: me });
     this.logs.clearCache();
@@ -1026,11 +1027,11 @@ export class FreenetClient {
     if (!norm) {
       return {
         success: false,
-        error: "Invalid handle format. Must be 3-20 lowercase alphanumeric characters or underscores (a-z, 0-9, _).",
+        error: t("Invalid handle format. Must be 3-20 lowercase alphanumeric characters or underscores (a-z, 0-9, _)."),
       };
     }
     if (RESERVED_HANDLES.has(norm)) {
-      return { success: false, error: `Handle @${norm} is reserved.` };
+      return { success: false, error: t("Handle @{handle} is reserved.", { handle: norm }) };
     }
 
     if (this.isConnected) {
@@ -1040,7 +1041,7 @@ export class FreenetClient {
     const { byHandle } = this.getHandlesFold();
     const existing = byHandle.get(norm);
     if (existing && existing.toLowerCase() !== identity.pubkey.toLowerCase()) {
-      return { success: false, error: `@${norm} is already claimed by another user.` };
+      return { success: false, error: t("@{handle} is already claimed by another user.", { handle: norm }) };
     }
 
     await this.logAppend("handles", { type: "handle_claim", handle: norm }, { flush: true });
@@ -1087,12 +1088,12 @@ export class FreenetClient {
 
   /** Append sealed `mail_item`s to my Mail sync log, stored and sent as one update; offline they are kept and retried. */
   public appendMailbox(bodies: { type: "mail_item"; slot: string; data: string }[]): Promise<void> {
-    if (!this.me) return Promise.reject(new Error("No identity to sign with"));
+    if (!this.me) return Promise.reject(new Error(t("No identity to sign with")));
     return this.logs.appendMany(`mailbox/${this.me}`, bodies);
   }
 
   private async writeOwnProfileExtra(kind: ProfileExtraKind, body: object): Promise<void> {
-    if (!this.me) throw new Error("No identity to sign with");
+    if (!this.me) throw new Error(t("No identity to sign with"));
     const logName = `${kind}/${this.me}`;
     await this.logAppend(logName, body, { flush: true });
     this.logs.markLoaded(logName);
@@ -1769,8 +1770,8 @@ export class FreenetClient {
   public async postTrackComment(releaseId: string, params: string, track: string, at: number | null | undefined, text: string): Promise<void> {
     const name = trackCommentsLog(releaseId, params);
     const clean = text.trim();
-    if (!name) throw new Error("Not a release");
-    if (!track || track.length > 100 || !clean || clean.length > 500) throw new Error("Comment must be 1 to 500 characters");
+    if (!name) throw new Error(t("Not a release"));
+    if (!track || track.length > 100 || !clean || clean.length > 500) throw new Error(t("Comment must be 1 to 500 characters"));
     const timed = Number.isInteger(at) && at! >= 0 && at! <= TRACK_COMMENT_MAX_AT;
     await this.logAppend(name, { type: "ft_comment", track, ...(timed ? { at } : {}), text: clean }, { flush: true });
     this.notifyListeners();
@@ -1779,7 +1780,7 @@ export class FreenetClient {
   /** Remove a comment (`target` = `<author>:<id>`): honoured when I wrote it or I am the release owner. */
   public async removeTrackComment(releaseId: string, params: string, target: string): Promise<void> {
     const name = trackCommentsLog(releaseId, params);
-    if (!name) throw new Error("Not a release");
+    if (!name) throw new Error(t("Not a release"));
     await this.logAppend(name, { type: "ft_comment_remove", target }, { flush: true });
     this.notifyListeners();
   }
@@ -2107,10 +2108,10 @@ export class FreenetClient {
    *  reads what was already sealed to it. Not this device's own key, and not the key my profile names. */
   public async revokeDevice(key: string): Promise<void> {
     const me = this.identity;
-    if (!me) throw new Error("Sign in first");
+    if (!me) throw new Error(t("Sign in first"));
     await this.secretReady;
-    if (key === me.encPub || key === secretDeviceKey(localStorage, me.pubkey).pub) throw new Error("That is this device");
-    if (!(await this.ownDevices()).some((d) => d.key === key)) throw new Error("Not one of your announced devices");
+    if (key === me.encPub || key === secretDeviceKey(localStorage, me.pubkey).pub) throw new Error(t("That is this device"));
+    if (!(await this.ownDevices()).some((d) => d.key === key)) throw new Error(t("Not one of your announced devices"));
     await this.logAppend(`devices/${me.pubkey}`, { type: "device_revoke", enc_pub: key });
   }
 
@@ -3289,7 +3290,7 @@ export class FreenetClient {
 
   /** Archived River rooms are read-only: nothing to delete, edit or react to there. */
   private refuseRiverArchive(roomId: string): void {
-    if (this.storedPrivateRooms().some((r) => r.id === roomId && r.river)) throw new Error("River rooms are retired: this one is a read-only archive.");
+    if (this.storedPrivateRooms().some((r) => r.id === roomId && r.river)) throw new Error(t("River rooms are retired: this one is a read-only archive."));
   }
 
   public async deleteChatMessage(roomId: string, messageId: string): Promise<void> {
@@ -3309,7 +3310,7 @@ export class FreenetClient {
   }
 
   public async editChatMessage(roomId: string, messageId: string, newText: string): Promise<void> {
-    if (!this.identity) throw new Error("Not signed in");
+    if (!this.identity) throw new Error(t("Not signed in"));
     const identity = this.identity;
     // a Secret Chat edit is sealed like a message; sent as plain text it would sit in a public inbox log
     if (isSecretRoomId(roomId)) {
@@ -3341,7 +3342,7 @@ export class FreenetClient {
       }
     }
     // every chat goes out sealed or not at all
-    if (encryptedText === newText) throw new Error("This message cannot be edited here");
+    if (encryptedText === newText) throw new Error(t("This message cannot be edited here"));
 
     const roomKey = `freenet_chat_${roomId}`;
     const raw = localStorage.getItem(roomKey);
@@ -3677,8 +3678,8 @@ export class FreenetClient {
   ): Promise<Community> {
     const slug = rawSlug.trim().toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40);
     const id = `c_${slug}`;
-    if (!slug) throw new Error("Choose a name made of letters, digits or _.");
-    if (await this.getCommunity(id)) throw new Error(`r/${slug} already exists.`);
+    if (!slug) throw new Error(t("Choose a name made of letters, digits or _."));
+    if (await this.getCommunity(id)) throw new Error(t("r/{slug} already exists.", { slug }));
     assertCommunityDesc(description.trim());
     await this.logAppend(
       "communities",
@@ -3706,9 +3707,9 @@ export class FreenetClient {
     requireTrustedToPost?: boolean
   ): Promise<Community> {
     const comm = await this.getCommunity(communityId);
-    if (!comm) throw new Error("Community not found");
+    if (!comm) throw new Error(t("Community not found"));
     if (!canEditCommunity(comm, identity.pubkey)) {
-      throw new Error("Only the community's founder or moderators can edit it.");
+      throw new Error(t("Only the community's founder or moderators can edit it."));
     }
     assertCommunityDesc(description.trim());
     await this.logAppend(
@@ -3750,13 +3751,13 @@ export class FreenetClient {
     modPubkey: string
   ): Promise<{ success: boolean; msg: string }> {
     const comm = await this.getCommunity(communityId);
-    if (!comm) return { success: false, msg: "Community not found" };
+    if (!comm) return { success: false, msg: t("Community not found") };
     if (identity.pubkey !== comm.creator && !comm.moderators.includes(identity.pubkey)) {
-      return { success: false, msg: "Only moderators or owner can promote users." };
+      return { success: false, msg: t("Only moderators or owner can promote users.") };
     }
-    if (comm.moderators.includes(modPubkey)) return { success: false, msg: "User is already a moderator." };
+    if (comm.moderators.includes(modPubkey)) return { success: false, msg: t("User is already a moderator.") };
     await this.communityEvent("community_mod_add", comm.id, { target: modPubkey });
-    return { success: true, msg: "User promoted to moderator." };
+    return { success: true, msg: t("User promoted to moderator.") };
   }
 
   public async removeCommunityModerator(
@@ -3765,17 +3766,17 @@ export class FreenetClient {
     modPubkey: string
   ): Promise<{ success: boolean; msg: string }> {
     const comm = await this.getCommunity(communityId);
-    if (!comm) return { success: false, msg: "Community not found" };
+    if (!comm) return { success: false, msg: t("Community not found") };
     if (modPubkey === comm.creator) {
-      return { success: false, msg: "The community creator/owner cannot be demoted!" };
+      return { success: false, msg: t("The community creator/owner cannot be demoted!") };
     }
     const isMod = identity.pubkey === comm.creator || comm.moderators.includes(identity.pubkey);
     const canRemoveTarget = identity.pubkey === comm.creator || identity.pubkey === modPubkey || (isMod && (AI_REPORTERS.includes(modPubkey) || comm.creator === "system"));
     if (!canRemoveTarget) {
-      return { success: false, msg: "Only the community creator (or a moderator for bots/genesis rooms) can remove this moderator." };
+      return { success: false, msg: t("Only the community creator (or a moderator for bots/genesis rooms) can remove this moderator.") };
     }
     await this.communityEvent("community_mod_remove", comm.id, { target: modPubkey });
-    return { success: true, msg: AI_REPORTERS.includes(modPubkey) ? "The Gardener removed." : "Moderator removed." };
+    return { success: true, msg: AI_REPORTERS.includes(modPubkey) ? t("The Gardener removed.") : t("Moderator removed.") };
   }
 
   public async banMemberFromCommunity(
@@ -3784,15 +3785,15 @@ export class FreenetClient {
     targetPubkey: string
   ): Promise<{ success: boolean; msg: string; community?: Community }> {
     const comm = await this.getCommunity(communityId);
-    if (!comm) return { success: false, msg: "Community not found" };
+    if (!comm) return { success: false, msg: t("Community not found") };
     if (identity.pubkey !== comm.creator && !comm.moderators.includes(identity.pubkey)) {
-      return { success: false, msg: "Only moderators or owner can ban members." };
+      return { success: false, msg: t("Only moderators or owner can ban members.") };
     }
     if (targetPubkey === comm.creator || comm.moderators.includes(targetPubkey) || this.globalModerators().includes(targetPubkey)) {
-      return { success: false, msg: "Moderators and the community owner cannot be banned!" };
+      return { success: false, msg: t("Moderators and the community owner cannot be banned!") };
     }
     const updated = await this.communityEvent("community_ban", comm.id, { target: targetPubkey });
-    return { success: true, msg: "User banned from community.", community: updated ?? undefined };
+    return { success: true, msg: t("User banned from community."), community: updated ?? undefined };
   }
 
   public async unbanMemberFromCommunity(
@@ -3801,12 +3802,12 @@ export class FreenetClient {
     targetPubkey: string
   ): Promise<{ success: boolean; msg: string; community?: Community }> {
     const comm = await this.getCommunity(communityId);
-    if (!comm) return { success: false, msg: "Community not found" };
+    if (!comm) return { success: false, msg: t("Community not found") };
     if (identity.pubkey !== comm.creator && !comm.moderators.includes(identity.pubkey)) {
-      return { success: false, msg: "Only moderators or owner can unban members." };
+      return { success: false, msg: t("Only moderators or owner can unban members.") };
     }
     const updated = await this.communityEvent("community_unban", comm.id, { target: targetPubkey });
-    return { success: true, msg: "User unbanned.", community: updated ?? undefined };
+    return { success: true, msg: t("User unbanned."), community: updated ?? undefined };
   }
 
   public async modDeletePost(
@@ -3816,14 +3817,14 @@ export class FreenetClient {
     postAuthor: string
   ): Promise<{ success: boolean; msg: string }> {
     const comm = await this.getCommunity(communityId);
-    if (!comm) return { success: false, msg: "Community not found" };
+    if (!comm) return { success: false, msg: t("Community not found") };
     const isModerator = identity.pubkey === comm.creator || comm.moderators.includes(identity.pubkey);
     if (!isModerator && identity.pubkey !== postAuthor) {
-      return { success: false, msg: "You do not have moderation rights in this community." };
+      return { success: false, msg: t("You do not have moderation rights in this community.") };
     }
     await this.communityEvent("community_delete_post", comm.id, { post_id: postId, post_author: postAuthor });
     if (identity.pubkey === postAuthor) await this.deletePost(identity, postId);
-    return { success: true, msg: "Post removed from community by moderator." };
+    return { success: true, msg: t("Post removed from community by moderator.") };
   }
 
   public async getCommunityFeed(communityId: string, identity: UserIdentity): Promise<Post[]> {
@@ -3896,8 +3897,8 @@ export class FreenetClient {
     return this.privateRooms.getPrivateRoomKey(identity, room);
   }
 
-  public getPrivateRoomDecryptedName(identity: UserIdentity, room: PrivateRoom): Promise<string> {
-    return this.privateRooms.getPrivateRoomDecryptedName(identity, room);
+  public getPrivateRoomDecryptedName(identity: UserIdentity, room: PrivateRoom, english = false): Promise<string> {
+    return this.privateRooms.getPrivateRoomDecryptedName(identity, room, english);
   }
 
   public inviteMemberToPrivateRoom(identity: UserIdentity, roomId: string, newMemberPubkey: string): Promise<PrivateRoom> {

@@ -14,6 +14,7 @@ import { ROOM_DESCRIPTION_MAX } from "./privateRooms.ts";
 import { bridgeDisplayName, isBridgeSender } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import type { MessengerDeps } from "./messengerChat.ts";
+import { t, tn } from "./i18n.ts";
 
 export function renderSharedMediaDrawerSection(messages: ChatMessage[]): string {
     const photos: { msgId: string; item: any }[] = [];
@@ -47,8 +48,8 @@ export function renderSharedMediaDrawerSection(messages: ChatMessage[]): string 
     if (total === 0) {
       return `
         <div class="rm-drawer-section">
-          <h4>Shared Content</h4>
-          <div style="font-size: 0.78rem; color: var(--rm-text-muted); padding: 4px 0;">No shared photos, files, or links yet.</div>
+          <h4>${t("Shared Content")}</h4>
+          <div style="font-size: 0.78rem; color: var(--rm-text-muted); padding: 4px 0;">${t("No shared photos, files, or links yet.")}</div>
         </div>
       `;
     }
@@ -61,29 +62,29 @@ export function renderSharedMediaDrawerSection(messages: ChatMessage[]): string 
             if (p.item.kind === "vnote") {
               if (p.item.posterHash) {
                 return `
-          <div class="cm-card cm-card-img rm-shared-photo-item rm-shared-vnote-item" data-jump-msg="${escapeHtml(p.msgId)}" data-cm-kind="img" data-cm-hash="${escapeHtml(p.item.posterHash)}" data-cm-key="${escapeHtml(p.item.keyHex)}" data-cm-mime="image/jpeg" title="Jump to video message in chat">
-            <div class="cm-img-wrap"><div class="cm-img-status">Decrypting…</div></div>
+          <div class="cm-card cm-card-img rm-shared-photo-item rm-shared-vnote-item" data-jump-msg="${escapeHtml(p.msgId)}" data-cm-kind="img" data-cm-hash="${escapeHtml(p.item.posterHash)}" data-cm-key="${escapeHtml(p.item.keyHex)}" data-cm-mime="image/jpeg" title="${t("Jump to video message in chat")}">
+            <div class="cm-img-wrap"><div class="cm-img-status">${t("Decrypting…")}</div></div>
             <span class="rm-shared-vnote-tag">${renderIcon("video", { size: 11, className: "icon-xs" })} <span>${escapeHtml(formatMediaDuration(p.item.durationSec))}</span></span>
           </div>
         `;
               }
               return `
-          <div class="rm-shared-photo-item rm-shared-vnote-placeholder" data-jump-msg="${escapeHtml(p.msgId)}" title="Jump to video message in chat">
+          <div class="rm-shared-photo-item rm-shared-vnote-placeholder" data-jump-msg="${escapeHtml(p.msgId)}" title="${t("Jump to video message in chat")}">
             ${renderIcon("video", { size: 22 })}
             <span class="rm-shared-vnote-tag">${escapeHtml(formatMediaDuration(p.item.durationSec))}</span>
           </div>
         `;
             }
             return `
-          <div class="cm-card cm-card-img rm-shared-photo-item" data-jump-msg="${escapeHtml(p.msgId)}" data-cm-kind="img" data-cm-hash="${escapeHtml(p.item.hash)}" data-cm-key="${escapeHtml(p.item.keyHex)}" data-cm-mime="${escapeHtml(p.item.mime || "image/jpeg")}" title="Jump to photo in chat">
-            <div class="cm-img-wrap"><div class="cm-img-status">Decrypting…</div></div>
+          <div class="cm-card cm-card-img rm-shared-photo-item" data-jump-msg="${escapeHtml(p.msgId)}" data-cm-kind="img" data-cm-hash="${escapeHtml(p.item.hash)}" data-cm-key="${escapeHtml(p.item.keyHex)}" data-cm-mime="${escapeHtml(p.item.mime || "image/jpeg")}" title="${t("Jump to photo in chat")}">
+            <div class="cm-img-wrap"><div class="cm-img-status">${t("Decrypting…")}</div></div>
           </div>
         `;
           })
           .join("")}
       </div>`;
     } else {
-      photosHtml = `<div class="rm-shared-empty">No photos shared in this chat.</div>`;
+      photosHtml = `<div class="rm-shared-empty">${t("No photos shared in this chat.")}</div>`;
     }
 
     let filesHtml = "";
@@ -92,23 +93,23 @@ export function renderSharedMediaDrawerSection(messages: ChatMessage[]): string 
         ${files
           .map((f) => {
             const icon = fileExtensionIcon(f.item.filename);
-            const name = f.item.filename || "Attachment";
+            const name = f.item.filename || t("Attachment");
             const sz = formatBytes(f.item.sizeBytes);
             return `
-            <div class="rm-shared-file-row" data-jump-msg="${escapeHtml(f.msgId)}" title="Jump to message">
+            <div class="rm-shared-file-row" data-jump-msg="${escapeHtml(f.msgId)}" title="${t("Jump to message")}">
               <span class="rm-shared-file-icon">${icon}</span>
               <div class="rm-shared-file-meta">
                 <span class="rm-shared-file-name">${escapeHtml(name)}</span>
                 <span class="rm-shared-file-sub">${escapeHtml(sz)} · ${escapeHtml(formatClock(f.ts))}</span>
               </div>
-              <button type="button" class="rm-mini-act" title="Go to message">${renderIcon("arrowRight", { size: 12 })}</button>
+              <button type="button" class="rm-mini-act" title="${t("Go to message")}">${renderIcon("arrowRight", { size: 12 })}</button>
             </div>
           `;
           })
           .join("")}
       </div>`;
     } else {
-      filesHtml = `<div class="rm-shared-empty">No files shared in this chat.</div>`;
+      filesHtml = `<div class="rm-shared-empty">${t("No files shared in this chat.")}</div>`;
     }
 
     let audioHtml = "";
@@ -116,24 +117,24 @@ export function renderSharedMediaDrawerSection(messages: ChatMessage[]): string 
       audioHtml = `<div class="rm-shared-files-list">
         ${audios
           .map((a) => {
-            const name = a.item.kind === "voice" ? "Voice message" : (a.item.filename || "Audio memo");
+            const name = a.item.kind === "voice" ? t("Voice message") : (a.item.filename || t("Audio memo"));
             const dur = a.item.durationSec ? formatMediaDuration(a.item.durationSec) : "";
             const sz = formatBytes(a.item.sizeBytes);
             return `
-            <div class="rm-shared-file-row" data-jump-msg="${escapeHtml(a.msgId)}" title="Jump to message">
+            <div class="rm-shared-file-row" data-jump-msg="${escapeHtml(a.msgId)}" title="${t("Jump to message")}">
               <span class="rm-shared-file-icon">${renderIcon("music", { size: 16 })}</span>
               <div class="rm-shared-file-meta">
                 <span class="rm-shared-file-name">${escapeHtml(name)}</span>
                 <span class="rm-shared-file-sub">${dur ? `${dur} · ` : ""}${escapeHtml(sz)} · ${escapeHtml(formatClock(a.ts))}</span>
               </div>
-              <button type="button" class="rm-mini-act" title="Go to message">${renderIcon("arrowRight", { size: 12 })}</button>
+              <button type="button" class="rm-mini-act" title="${t("Go to message")}">${renderIcon("arrowRight", { size: 12 })}</button>
             </div>
           `;
           })
           .join("")}
       </div>`;
     } else {
-      audioHtml = `<div class="rm-shared-empty">No audio or voice memos shared in this chat.</div>`;
+      audioHtml = `<div class="rm-shared-empty">${t("No audio or voice memos shared in this chat.")}</div>`;
     }
 
     let linksHtml = "";
@@ -145,33 +146,33 @@ export function renderSharedMediaDrawerSection(messages: ChatMessage[]): string 
             try {
               domain = new URL(l.url).hostname;
             } catch {
-              domain = l.url.startsWith("freenet:") ? "Freenet Contract" : "Link";
+              domain = l.url.startsWith("freenet:") ? t("Freenet Contract") : t("Link");
             }
             return `
-            <div class="rm-shared-file-row" data-jump-msg="${escapeHtml(l.msgId)}" title="Jump to message">
+            <div class="rm-shared-file-row" data-jump-msg="${escapeHtml(l.msgId)}" title="${t("Jump to message")}">
               <span class="rm-shared-file-icon">${renderIcon("link", { size: 16 })}</span>
               <div class="rm-shared-file-meta">
                 <a href="${safeUrl(l.url)}" target="_blank" rel="noopener noreferrer" class="rm-shared-link-url" onclick="event.stopPropagation();">${escapeHtml(l.url)}</a>
                 <span class="rm-shared-file-sub">${escapeHtml(domain)} · ${escapeHtml(formatClock(l.ts))}</span>
               </div>
-              <button type="button" class="rm-mini-act" title="Go to message">${renderIcon("arrowRight", { size: 12 })}</button>
+              <button type="button" class="rm-mini-act" title="${t("Go to message")}">${renderIcon("arrowRight", { size: 12 })}</button>
             </div>
           `;
           })
           .join("")}
       </div>`;
     } else {
-      linksHtml = `<div class="rm-shared-empty">No links shared in this chat.</div>`;
+      linksHtml = `<div class="rm-shared-empty">${t("No links shared in this chat.")}</div>`;
     }
 
     return `
       <div class="rm-drawer-section rm-shared-media-section">
-        <h4>Shared Content</h4>
+        <h4>${t("Shared Content")}</h4>
         <div class="rm-media-tabs">
-          <button type="button" class="rm-media-tab-btn active" data-media-tab="media">Media (${photos.length})</button>
-          <button type="button" class="rm-media-tab-btn" data-media-tab="files">Files (${files.length})</button>
-          <button type="button" class="rm-media-tab-btn" data-media-tab="audio">Audio (${audios.length})</button>
-          <button type="button" class="rm-media-tab-btn" data-media-tab="links">Links (${links.length})</button>
+          <button type="button" class="rm-media-tab-btn active" data-media-tab="media">${t("Media ({n})", { n: photos.length })}</button>
+          <button type="button" class="rm-media-tab-btn" data-media-tab="files">${t("Files ({n})", { n: files.length })}</button>
+          <button type="button" class="rm-media-tab-btn" data-media-tab="audio">${t("Audio ({n})", { n: audios.length })}</button>
+          <button type="button" class="rm-media-tab-btn" data-media-tab="links">${t("Links ({n})", { n: links.length })}</button>
         </div>
         <div class="rm-media-tab-pane" data-media-pane="media">${photosHtml}</div>
         <div class="rm-media-tab-pane" data-media-pane="files" style="display:none;">${filesHtml}</div>
@@ -213,11 +214,11 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
     if (!el) return;
     if (descEdit?.roomId === room.id) {
       el.innerHTML = `
-        <textarea class="rm-desc-input" rows="4" maxlength="${ROOM_DESCRIPTION_MAX}" aria-label="Group description" placeholder="What is this group about? Links are clickable."></textarea>
+        <textarea class="rm-desc-input" rows="4" maxlength="${ROOM_DESCRIPTION_MAX}" aria-label="${t("Group description")}" placeholder="${t("What is this group about? Links are clickable.")}"></textarea>
         <div class="rm-desc-actions">
           <span class="rm-desc-count" aria-live="polite"></span>
-          <button type="button" class="rm-mini-act" data-desc-cancel="1">Cancel</button>
-          <button type="button" class="rm-mini-act primary" data-desc-save="1">Save</button>
+          <button type="button" class="rm-mini-act" data-desc-cancel="1">${t("Cancel")}</button>
+          <button type="button" class="rm-mini-act primary" data-desc-save="1">${t("Save")}</button>
         </div>`;
       const ta = el.querySelector("textarea")!;
       const count = el.querySelector<HTMLElement>(".rm-desc-count")!;
@@ -234,7 +235,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
     const d = await freenet.getRoomDescription(identity, room);
     if (!el.isConnected) return;
     const shown = d && !deps.isRoomContentHidden?.(room, d.by, d.id) ? d : null;
-    const editBtn = canEdit ? `<button type="button" class="rm-mini-act" data-desc-edit="1">${shown ? "Edit" : "Add description"}</button>` : "";
+    const editBtn = canEdit ? `<button type="button" class="rm-mini-act" data-desc-edit="1">${shown ? t("Edit") : t("Add description")}</button>` : "";
     if (!shown) {
       el.innerHTML = editBtn ? `<div class="rm-desc-actions">${editBtn}</div>` : "";
       return;
@@ -243,8 +244,8 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
     const by = escapeHtml(shown.by);
     const mod =
       shown.by !== identity.pubkey
-        ? `${deps.onReportMessage ? `<button type="button" class="rm-mini-act" data-desc-report="${escapeHtml(shown.id)}" data-sender="${by}" aria-label="Report group description">Report</button>` : ""}
-           ${deps.onHideAuthor ? `<button type="button" class="rm-mini-act" data-desc-hide="${by}" aria-label="Hide the author of the group description">Hide author</button>` : ""}`
+        ? `${deps.onReportMessage ? `<button type="button" class="rm-mini-act" data-desc-report="${escapeHtml(shown.id)}" data-sender="${by}" aria-label="${t("Report group description")}">${t("Report")}</button>` : ""}
+           ${deps.onHideAuthor ? `<button type="button" class="rm-mini-act" data-desc-hide="${by}" aria-label="${t("Hide the author of the group description")}">${t("Hide author")}</button>` : ""}`
         : "";
     el.innerHTML = `<div class="rm-desc-text">${renderChatText(text, deps.getAuthorDisplayName)}</div><div class="rm-desc-actions">${editBtn}${mod}</div>`;
   }
@@ -257,8 +258,8 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
     const st = deps.getActiveState();
     const curKey = activeConvKey();
     if (!curKey) {
-      drawerHeaderLabelEl.textContent = "Details";
-      drawerContentEl.innerHTML = `<div style="padding: 18px; font-size: 0.82rem; color: var(--rm-text-muted);">Select a conversation to view details and members.</div>`;
+      drawerHeaderLabelEl.textContent = t("Details");
+      drawerContentEl.innerHTML = `<div style="padding: 18px; font-size: 0.82rem; color: var(--rm-text-muted);">${t("Select a conversation to view details and members.")}</div>`;
       return;
     }
 
@@ -277,65 +278,65 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
       const isVer = verified.has(`dm:${pk}`);
 
       if (pk === me && !st.isSecret) {
-        drawerHeaderLabelEl.textContent = NOTES_NAME;
+        drawerHeaderLabelEl.textContent = t(NOTES_NAME);
         drawerContentEl.innerHTML = `
           <div class="rm-drawer-hero">
             <div class="rm-room-monogram priv" style="width:72px;height:72px;margin:0 auto 8px;">${renderIcon("bookmark", { size: 30 })}</div>
-            <div class="rm-drawer-name">${NOTES_NAME}</div>
-            <div class="rm-drawer-handle">Only you · encrypted to your own devices</div>
+            <div class="rm-drawer-name">${t(NOTES_NAME)}</div>
+            <div class="rm-drawer-handle">${t("Only you · encrypted to your own devices")}</div>
           </div>
           ${renderSharedMediaDrawerSection(st.shownMessages)}
           <div class="rm-drawer-section" style="border-bottom:none;">
             <button type="button" class="rm-link-btn" data-wipe-notes="1" style="width:100%;justify-content:center;color:var(--rm-danger);border-color:var(--rm-danger-soft);background:var(--rm-danger-soft);">
-              ${renderIcon("trash2", { size: 14, className: "icon-xs" })} Wipe all notes
+              ${renderIcon("trash2", { size: 14, className: "icon-xs" })} ${t("Wipe all notes")}
             </button>
           </div>
         `;
         fillChatMedia(drawerContentEl, (h) => freenet.getMedia(h));
         return;
       }
-      drawerHeaderLabelEl.textContent = "Contact Info";
+      drawerHeaderLabelEl.textContent = t("Contact Info");
       drawerContentEl.innerHTML = `
         <div class="rm-drawer-hero">
           <img src="${safeUrl(avatar) || fallback}" alt="${escapeHtml(name)}" onerror="this.onerror=null;this.src='${fallback}'" />
           <div class="rm-drawer-name">${escapeHtml(name)}</div>
           <div class="rm-drawer-handle">${escapeHtml(peerHandleOrPersona(pk))}</div>
           <div class="rm-quick-tiles">
-            <button type="button" class="rm-tile-btn" data-open-profile="${escapeHtml(pk)}">${renderIcon("user", { size: 18 })}<span>Profile</span></button>
+            <button type="button" class="rm-tile-btn" data-open-profile="${escapeHtml(pk)}">${renderIcon("user", { size: 18 })}<span>${t("Profile")}</span></button>
             <button type="button" class="rm-tile-btn" data-toggle-pin="${escapeHtml(curKey)}">
-              ${renderIcon("pin", { size: 18 })}<span>${isPinned ? "Pinned" : "Pin"}</span>
+              ${renderIcon("pin", { size: 18 })}<span>${isPinned ? t("Pinned") : t("Pin")}</span>
             </button>
             <button type="button" class="rm-tile-btn" data-clear-chat="1">
-              ${renderIcon("trash2", { size: 18 })}<span>Clear</span>
+              ${renderIcon("trash2", { size: 18 })}<span>${t("Clear")}</span>
             </button>
           </div>
         </div>
 
         <div class="rm-drawer-section">
-          <h4>E2EE Session Security</h4>
+          <h4>${t("E2EE Session Security")}</h4>
           <div class="rm-safety-card">
             <div style="display:flex;align-items:center;justify-content:space-between;">
               <strong>${st.isSecret ? "Double Ratchet + ML-KEM-768" : "X25519 + AES-256-GCM"}</strong>
-              <span style="color:var(--rm-online);font-weight:700;font-size:0.72rem;display:inline-flex;align-items:center;gap:3px;">${isVer ? renderIcon("check", { size: 11, className: "icon-xs" }) + " Verified" : "Active"}</span>
+              <span style="color:var(--rm-online);font-weight:700;font-size:0.72rem;display:inline-flex;align-items:center;gap:3px;">${isVer ? renderIcon("check", { size: 11, className: "icon-xs" }) + " " + t("Verified") : t("Active")}</span>
             </div>
             <div class="rm-safety-code">${escapeHtml(safetyPreview)}</div>
-            <button type="button" class="rm-link-btn" style="align-self:flex-start;" id="rm-drawer-verify-btn">Verify full safety number</button>
-            ${st.isSecret && pk !== me ? `<button type="button" class="rm-link-btn" style="align-self:flex-start;" data-reset-secret-session="${escapeHtml(pk)}">Reset Secret session</button>` : ""}
+            <button type="button" class="rm-link-btn" style="align-self:flex-start;" id="rm-drawer-verify-btn">${t("Verify full safety number")}</button>
+            ${st.isSecret && pk !== me ? `<button type="button" class="rm-link-btn" style="align-self:flex-start;" data-reset-secret-session="${escapeHtml(pk)}">${t("Reset Secret session")}</button>` : ""}
           </div>
         </div>
 
         <div class="rm-drawer-section">
-          <h4>Full Public Key</h4>
+          <h4>${t("Full Public Key")}</h4>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--rm-bg-subtle);padding:8px 10px;border-radius:10px;">
             <code style="font-size:0.68rem;word-break:break-all;color:var(--rm-text-secondary);">${escapeHtml(pk)}</code>
-            <button type="button" class="rm-mini-act" data-copy-pk="${escapeHtml(pk)}">Copy</button>
+            <button type="button" class="rm-mini-act" data-copy-pk="${escapeHtml(pk)}">${t("Copy")}</button>
           </div>
         </div>
 
         ${
           shared.length > 0
             ? `<div class="rm-drawer-section">
-                <h4>Shared Rooms & Communities</h4>
+                <h4>${t("Shared Rooms & Communities")}</h4>
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                   ${shared.map((s) => `<span class="rm-link-btn" style="cursor:default;">${escapeHtml(s)}</span>`).join("")}
                 </div>
@@ -347,10 +348,10 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
         <div class="rm-drawer-section" style="border-bottom:none; display:flex; flex-direction:column; gap:8px;">
           <button type="button" class="rm-link-btn" data-block-peer="${escapeHtml(pk)}" style="width:100%;justify-content:center;color:var(--rm-danger);border-color:var(--rm-danger-soft);background:var(--rm-danger-soft);">
-            ${isBlocked ? "Unblock contact" : `${renderIcon("ban", { size: 13, className: "icon-xs" })} Block contact`}
+            ${isBlocked ? t("Unblock contact") : `${renderIcon("ban", { size: 13, className: "icon-xs" })} ${t("Block contact")}`}
           </button>
           <button type="button" class="rm-link-btn" data-remove-peer="${escapeHtml(pk)}" style="width:100%;justify-content:center;color:var(--rm-text-muted);border-color:var(--rm-border-subtle);background:transparent;">
-            Remove from recent chats
+            ${t("Remove from recent chats")}
           </button>
         </div>
       `;
@@ -360,7 +361,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
     if (st.privateRoom) {
       const room = st.privateRoom;
-      const name = roomNameCache.get(room.id) || "Private Room";
+      const name = roomNameCache.get(room.id) || t("Private Room");
       const members = [...new Set(room.members)];
       const creator = room.creator;
       const roomMods = room.moderators ?? [];
@@ -373,7 +374,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
       const isRadicaOwner = me.toLowerCase() === RADICA_MAINTAINER.toLowerCase();
       const gardenerInMembers = !!GARDENER_PK && members.some((m) => m.toLowerCase() === GARDENER_PK);
       const hasGardener = gardenerInMembers && roomMods.some((m) => m.toLowerCase() === GARDENER_PK);
-      drawerHeaderLabelEl.textContent = isChannel ? "Broadcast Channel Info" : "E2EE Group Info";
+      drawerHeaderLabelEl.textContent = isChannel ? t("Broadcast Channel Info") : t("E2EE Group Info");
       const memberRows = members
         .map((mPk) => {
           const isCreator = mPk === creator;
@@ -392,34 +393,34 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
               <div class="rm-member-meta">
                 <div class="rm-member-name">
                   <span>${escapeHtml(mName)}</span>
-                  ${isCreator ? `<span class="rm-role-tag">${renderIcon("crown", { size: 10, className: "icon-xs" })} Founder</span>` : ""}
-                  ${isMod ? `<span class="rm-role-tag">${renderIcon("shield", { size: 10, className: "icon-xs" })} Mod</span>` : ""}
-                  ${isYou ? `<span class="rm-role-tag">You</span>` : ""}
+                  ${isCreator ? `<span class="rm-role-tag">${renderIcon("crown", { size: 10, className: "icon-xs" })} ${t("Founder")}</span>` : ""}
+                  ${isMod ? `<span class="rm-role-tag">${renderIcon("shield", { size: 10, className: "icon-xs" })} ${t("Mod")}</span>` : ""}
+                  ${isYou ? `<span class="rm-role-tag">${t("You")}</span>` : ""}
                   ${isBridgeRow ? `<span class="rm-role-tag rm-bridge-tag">🌉 Bridge</span>` : ""}
                 </div>
                 <div class="rm-member-sub">${escapeHtml(peerHandleOrPersona(mPk))}</div>
               </div>
               <div class="rm-member-actions">
-                ${!isYou && !isBridgeRow ? `<button type="button" class="rm-mini-act" data-dm-pk="${escapeHtml(mPk)}" title="Direct Message">${renderIcon("messageCircle", { size: 12 })}</button>` : ""}
-                <button type="button" class="rm-mini-act" data-copy-pk="${escapeHtml(mPk)}" title="Copy public key">${renderIcon("copy", { size: 12 })}</button>
+                ${!isYou && !isBridgeRow ? `<button type="button" class="rm-mini-act" data-dm-pk="${escapeHtml(mPk)}" title="${t("Direct Message")}">${renderIcon("messageCircle", { size: 12 })}</button>` : ""}
+                <button type="button" class="rm-mini-act" data-copy-pk="${escapeHtml(mPk)}" title="${t("Copy public key")}">${renderIcon("copy", { size: 12 })}</button>
                 ${
                   !isYou
-                    ? `<button type="button" class="rm-mini-act" data-block-peer="${escapeHtml(mPk)}" title="${deps.isPeerBlocked?.(mPk) ? "Unblock contact" : "Block contact"}">${deps.isPeerBlocked?.(mPk) ? "Unblock" : renderIcon("ban", { size: 12 })}</button>`
+                    ? `<button type="button" class="rm-mini-act" data-block-peer="${escapeHtml(mPk)}" title="${deps.isPeerBlocked?.(mPk) ? t("Unblock contact") : t("Block contact")}">${deps.isPeerBlocked?.(mPk) ? t("Unblock") : renderIcon("ban", { size: 12 })}</button>`
                     : ""
                 }
                 ${
                   isRoomCreator && !isYou && !isCreator && !isBridgeRow
-                    ? `<button type="button" class="rm-mini-act" data-room-mod="${escapeHtml(mPk)}" data-mod-on="${isMod ? "0" : "1"}">${isMod ? "Unmod" : "Mod"}</button>`
+                    ? `<button type="button" class="rm-mini-act" data-room-mod="${escapeHtml(mPk)}" data-mod-on="${isMod ? "0" : "1"}">${isMod ? t("Unmod") : t("Mod")}</button>`
                     : ""
                 }
                 ${
                   isBridgeRow && isOwnerOrMod && !isYou
-                    ? `<button type="button" class="rm-mini-act danger" data-room-bridge-remove="${escapeHtml(mPk)}" title="Remove the bridge and rotate the key" aria-label="Remove bridge">Remove</button>`
+                    ? `<button type="button" class="rm-mini-act danger" data-room-bridge-remove="${escapeHtml(mPk)}" title="${t("Remove the bridge and rotate the key")}" aria-label="${t("Remove bridge")}">${t("Remove")}</button>`
                     : ""
                 }
                 ${
                   canKick
-                    ? `<button type="button" class="rm-mini-act danger" data-room-kick="${escapeHtml(mPk)}" title="Kick and rotate key">Kick</button>`
+                    ? `<button type="button" class="rm-mini-act danger" data-room-kick="${escapeHtml(mPk)}" title="${t("Kick and rotate key")}">${t("Kick")}</button>`
                     : ""
                 }
               </div>
@@ -430,28 +431,28 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
       const allRooms = deps.getAllPrivateRooms();
       const linkedRoom = room.linked_room_id ? allRooms.find((lr) => lr.id === room.linked_room_id) : undefined;
-      const linkedName = linkedRoom ? (roomNameCache.get(linkedRoom.id) || (isChannel ? "Discussion Room" : "Channel")) : undefined;
+      const linkedName = linkedRoom ? (roomNameCache.get(linkedRoom.id) || (isChannel ? t("Discussion Room") : t("Channel"))) : undefined;
 
       const discussionSectionHtml = isChannel
         ? `<div class="rm-drawer-section">
-            <h4>${renderIcon("messageCircle", { size: 13, className: "icon-xs" })} Discussion Room</h4>
+            <h4>${renderIcon("messageCircle", { size: 13, className: "icon-xs" })} ${t("Discussion Room")}</h4>
             ${
               linkedRoom
                 ? `<button type="button" class="rm-link-btn" data-jump-room="${escapeHtml(linkedRoom.id)}" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">
-                    ${renderIcon("messageCircle", { size: 13, className: "icon-xs" })} Open Comments (${escapeHtml(linkedName || "")}) →
+                    ${renderIcon("messageCircle", { size: 13, className: "icon-xs" })} ${t("Open Comments ({name}) →", { name: escapeHtml(linkedName || "") })}
                   </button>`
                 : isRoomCreator
                 ? `<button type="button" class="rm-link-btn" data-create-disc-room="1" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">
-                    + Create & Link Discussion Room
+                    ${t("+ Create & Link Discussion Room")}
                   </button>`
-                : `<span style="font-size:0.75rem;color:var(--rm-text-muted);">No linked discussion room configured.</span>`
+                : `<span style="font-size:0.75rem;color:var(--rm-text-muted);">${t("No linked discussion room configured.")}</span>`
             }
           </div>`
         : linkedRoom
         ? `<div class="rm-drawer-section">
-            <h4>${renderIcon("megaphone", { size: 13, className: "icon-xs" })} Broadcast Channel</h4>
+            <h4>${renderIcon("megaphone", { size: 13, className: "icon-xs" })} ${t("Broadcast Channel")}</h4>
             <button type="button" class="rm-link-btn" data-jump-room="${escapeHtml(linkedRoom.id)}" style="display:inline-flex;align-items:center;gap:6px;font-weight:600;">
-              ${renderIcon("megaphone", { size: 13, className: "icon-xs" })} Go to Broadcast Channel (${escapeHtml(linkedName || "")}) →
+              ${renderIcon("megaphone", { size: 13, className: "icon-xs" })} ${t("Go to Broadcast Channel ({name}) →", { name: escapeHtml(linkedName || "") })}
             </button>
           </div>`
         : "";
@@ -466,31 +467,31 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
             }
             ${
               isOwnerOrMod
-                ? `<button type="button" class="rm-drawer-avatar-edit-btn" id="rm-edit-room-avatar-btn" title="Change group image">${renderIcon("camera", { size: 14 })}</button>`
+                ? `<button type="button" class="rm-drawer-avatar-edit-btn" id="rm-edit-room-avatar-btn" title="${t("Change group image")}">${renderIcon("camera", { size: 14 })}</button>`
                 : ""
             }
           </div>
           <input type="file" id="rm-drawer-avatar-file-input" accept="image/*" style="display:none;" />
           <div class="rm-drawer-name">${escapeHtml(name)}</div>
-          <div class="rm-drawer-handle">${members.length} ${isChannel ? "subscribers" : "members"} · ${isChannel ? "Broadcast Channel (Read-Only)" : (room.river ? "River archive" : "AES-256-GCM")}</div>
+          <div class="rm-drawer-handle">${isChannel ? tn(members.length, "{n} subscribers", "{n} subscribers") : tn(members.length, "{n} members", "{n} members")} · ${isChannel ? t("Broadcast Channel (Read-Only)") : (room.river ? t("River archive") : "AES-256-GCM")}</div>
           ${room.river ? "" : `<div class="rm-drawer-desc"></div>`}
           <div class="rm-quick-tiles">
-            <button type="button" class="rm-tile-btn" data-invite-room="1">${renderIcon("userPlus", { size: 18 })}<span>Invite</span></button>
-            <button type="button" class="rm-tile-btn" data-toggle-pin="${escapeHtml(curKey)}">${renderIcon("pin", { size: 18 })}<span>${isPinned ? "Pinned" : "Pin"}</span></button>
-            <button type="button" class="rm-tile-btn" data-copy-room-link="1">${renderIcon("link", { size: 18 })}<span>Link</span></button>
+            <button type="button" class="rm-tile-btn" data-invite-room="1">${renderIcon("userPlus", { size: 18 })}<span>${t("Invite")}</span></button>
+            <button type="button" class="rm-tile-btn" data-toggle-pin="${escapeHtml(curKey)}">${renderIcon("pin", { size: 18 })}<span>${isPinned ? t("Pinned") : t("Pin")}</span></button>
+            <button type="button" class="rm-tile-btn" data-copy-room-link="1">${renderIcon("link", { size: 18 })}<span>${t("Link")}</span></button>
             ${
               isRadicaOwner && isOwnerOrMod && !room.river && !isChannel && GARDENER_PK
-                ? `<button type="button" class="rm-tile-btn" data-room-gardener="${hasGardener ? "0" : "1"}"><span>${hasGardener ? "🗑️" : "🌱"}</span><span>${hasGardener ? "Remove Gardener" : "Add Gardener"}</span></button>`
+                ? `<button type="button" class="rm-tile-btn" data-room-gardener="${hasGardener ? "0" : "1"}"><span>${hasGardener ? "🗑️" : "🌱"}</span><span>${hasGardener ? t("Remove Gardener") : t("Add Gardener")}</span></button>`
                 : ""
             }
             ${
               isOwnerOrMod && !room.river && !isChannel
-                ? `<button type="button" class="rm-tile-btn" data-room-bridge="1"><span>🌉</span><span>Add bridge</span></button>`
+                ? `<button type="button" class="rm-tile-btn" data-room-bridge="1"><span>🌉</span><span>${t("Add bridge")}</span></button>`
                 : ""
             }
             ${
               isOwnerOrMod && room.avatar_url
-                ? `<button type="button" class="rm-tile-btn" data-remove-room-avatar="1">${renderIcon("trash2", { size: 18 })}<span>Remove Image</span></button>`
+                ? `<button type="button" class="rm-tile-btn" data-remove-room-avatar="1">${renderIcon("trash2", { size: 18 })}<span>${t("Remove Image")}</span></button>`
                 : ""
             }
           </div>
@@ -499,12 +500,12 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
         ${
           isOwnerOrMod && !room.river && !isChannel
             ? `<div class="rm-drawer-section">
-            <h4>Group ID</h4>
+            <h4>${t("Group ID")}</h4>
             <div style="display:flex;align-items:center;gap:8px;">
               <code style="flex:1;min-width:0;overflow-wrap:anywhere;font-size:0.75rem;">${escapeHtml(room.id)}</code>
-              <button type="button" class="rm-mini-act" data-copy-room-id="${escapeHtml(room.id)}" aria-label="Copy Group ID">${renderIcon("copy", { size: 12 })} Copy</button>
+              <button type="button" class="rm-mini-act" data-copy-room-id="${escapeHtml(room.id)}" aria-label="${t("Copy Group ID")}">${renderIcon("copy", { size: 12 })} ${t("Copy")}</button>
             </div>
-            <span style="font-size:0.72rem;color:var(--rm-text-muted);">Used in the bridge's BRIDGE_ROOMS (Matrix) or TELEGRAM_ROOMS (Telegram) setting.</span>
+            <span style="font-size:0.72rem;color:var(--rm-text-muted);">${t("Used in the bridge's BRIDGE_ROOMS (Matrix) or TELEGRAM_ROOMS (Telegram) setting.")}</span>
           </div>`
             : ""
         }
@@ -512,38 +513,38 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
         ${discussionSectionHtml}
 
         <div class="rm-drawer-section">
-          <h4>Room Security</h4>
+          <h4>${t("Room Security")}</h4>
           <div class="rm-safety-card">
             <div style="display:flex;align-items:center;justify-content:space-between;">
-              <strong>${room.river ? "River archive (read-only)" : "AES-256 Symmetric Key"}</strong>
-              <span style="color:var(--rm-online);font-weight:700;font-size:0.72rem;display:inline-flex;align-items:center;gap:3px;">${isVer ? renderIcon("check", { size: 11, className: "icon-xs" }) + " Verified" : "Encrypted"}</span>
+              <strong>${room.river ? t("River archive (read-only)") : t("AES-256 Symmetric Key")}</strong>
+              <span style="color:var(--rm-online);font-weight:700;font-size:0.72rem;display:inline-flex;align-items:center;gap:3px;">${isVer ? renderIcon("check", { size: 11, className: "icon-xs" }) + " " + t("Verified") : t("Encrypted")}</span>
             </div>
             ${
               !room.river && !isChannel && gardenerInMembers
-                ? `<p style="margin:6px 0 4px;font-size:0.76rem;color:var(--rm-text-secondary);line-height:1.4;">🌱 <b>The Gardener</b> (AI moderation helper) is a moderator in this group and decrypts messages to filter spam/abuse.</p>`
+                ? `<p style="margin:6px 0 4px;font-size:0.76rem;color:var(--rm-text-secondary);line-height:1.4;">${t("🌱 <b>The Gardener</b> (AI moderation helper) is a moderator in this group and decrypts messages to filter spam/abuse.")}</p>`
                 : ""
             }
             ${
               isRoomBridged(room)
-                ? `<p class="rm-bridge-notice" style="margin:6px 0 4px;font-size:0.76rem;color:var(--rm-text-secondary);line-height:1.4;">🌉 ${escapeHtml(BRIDGE_NOTICE)} Remove the bridge to stop it.</p>`
+                ? `<p class="rm-bridge-notice" style="margin:6px 0 4px;font-size:0.76rem;color:var(--rm-text-secondary);line-height:1.4;">🌉 ${escapeHtml(t(BRIDGE_NOTICE))} ${t("Remove the bridge to stop it.")}</p>`
                 : ""
             }
             <div class="rm-safety-code">${escapeHtml(safetyPreview)}</div>
-            <button type="button" class="rm-link-btn" style="align-self:flex-start;" id="rm-drawer-verify-btn">Verify room fingerprint</button>
+            <button type="button" class="rm-link-btn" style="align-self:flex-start;" id="rm-drawer-verify-btn">${t("Verify room fingerprint")}</button>
           </div>
         </div>
 
         <div class="rm-drawer-section">
-          <h4>Members (${members.length})</h4>
+          <h4>${t("Members ({n})", { n: members.length })}</h4>
           <div>${memberRows}</div>
         </div>
 
         ${renderSharedMediaDrawerSection(st.shownMessages)}
 
         <div class="rm-drawer-section" style="border-bottom:none;">
-          <button type="button" class="rm-link-btn" data-clear-chat="1" style="width:100%;justify-content:center;">${renderIcon("trash2", { size: 14, className: "icon-xs" })} Clear local history</button>
+          <button type="button" class="rm-link-btn" data-clear-chat="1" style="width:100%;justify-content:center;">${renderIcon("trash2", { size: 14, className: "icon-xs" })} ${t("Clear local history")}</button>
           <button type="button" class="rm-link-btn" data-leave-room="1" style="width:100%;justify-content:center;color:var(--rm-danger);border-color:var(--rm-danger-soft);background:var(--rm-danger-soft);">
-            ${isRoomCreator ? "Remove room from list" : "Leave room"}
+            ${isRoomCreator ? t("Remove room from list") : t("Leave room")}
           </button>
         </div>
       `;
@@ -558,17 +559,17 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
           const { block } = await checkUploadImage(file);
           if (block) { deps.showToast(block, "error"); avatarFileInput.value = ""; return; }
           try {
-            deps.showToast("Compressing and updating group image…", "info");
+            deps.showToast(t("Compressing and updating group image…"), "info");
             const dataUrl = await compressAvatarFile(file, 96, 0.6);
             const updated = await freenet.setRoomAvatar(identity, st.privateRoom.id, dataUrl);
             if (updated) {
               await deps.onSelectPrivateRoom(updated);
-              deps.showToast("Group image updated!", "info");
+              deps.showToast(t("Group image updated!"), "info");
               refreshDrawer();
               void refreshInbox(false, true);
             }
           } catch (err: any) {
-            deps.showToast(`Could not update image: ${err.message || err}`, "error");
+            deps.showToast(t("Could not update image: {error}", { error: err.message || err }), "error");
           }
         });
       }
@@ -581,12 +582,12 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
   function bindEvents() {
   // Delegated interactions inside Info Drawer
   drawerContentEl.addEventListener("click", async (e) => {
-    const t = e.target as HTMLElement;
+    const hit = e.target as HTMLElement;
     const identity = deps.getIdentity();
     const st = deps.getActiveState();
     if (!identity) return;
 
-    const mediaTabBtn = t.closest<HTMLElement>("[data-media-tab]");
+    const mediaTabBtn = hit.closest<HTMLElement>("[data-media-tab]");
     if (mediaTabBtn?.dataset.mediaTab) {
       const tabName = mediaTabBtn.dataset.mediaTab;
       drawerContentEl.querySelectorAll(".rm-media-tab-btn").forEach((btn) => btn.classList.remove("active"));
@@ -597,7 +598,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
       return;
     }
 
-    const jumpMediaEl = t.closest<HTMLElement>("[data-jump-msg]");
+    const jumpMediaEl = hit.closest<HTMLElement>("[data-jump-msg]");
     if (jumpMediaEl?.dataset.jumpMsg) {
       const targetId = jumpMediaEl.dataset.jumpMsg;
       const row = messagesTrackEl.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(targetId)}"]`);
@@ -609,193 +610,193 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
       return;
     }
 
-    if (t.closest("#rm-drawer-verify-btn")) {
+    if (hit.closest("#rm-drawer-verify-btn")) {
       openSafetyModal();
       return;
     }
 
-    const resetSecretBtn = t.closest<HTMLElement>("[data-reset-secret-session]");
+    const resetSecretBtn = hit.closest<HTMLElement>("[data-reset-secret-session]");
     if (resetSecretBtn?.dataset.resetSecretSession) {
       await deps.onResetSecretSession?.(resetSecretBtn.dataset.resetSecretSession);
       return;
     }
 
-    const jumpRoomEl = t.closest<HTMLElement>("[data-jump-room]");
+    const jumpRoomEl = hit.closest<HTMLElement>("[data-jump-room]");
     if (jumpRoomEl?.dataset.jumpRoom) {
       const targetRoom = deps.getAllPrivateRooms().find((r) => r.id === jumpRoomEl.dataset.jumpRoom);
       if (targetRoom) {
         setDrawer(false);
         void deps.onSelectPrivateRoom(targetRoom);
-      } else deps.showToast("You are not in this channel's discussion room yet. Ask the channel's founder for a new invite link: it now lets you into both.", "warning");
+      } else deps.showToast(t("You are not in this channel's discussion room yet. Ask the channel's founder for a new invite link: it now lets you into both."), "warning");
       return;
     }
 
-    const discBtn = t.closest<HTMLElement>("[data-create-disc-room]");
+    const discBtn = hit.closest<HTMLElement>("[data-create-disc-room]");
     if (discBtn && st.privateRoom?.is_channel) {
       const channel = st.privateRoom;
       try {
         const name = roomNameCache.get(channel.id) || "Channel";
-        await withBusy(discBtn, "Creating the comments room…", async (say) => {
+        await withBusy(discBtn, t("Creating the comments room…"), async (say) => {
           const disc = await freenet.createPrivateRoom(identity, `${name} · Comments`, channel.members, undefined, {});
-          say("Linking it to the channel…");
+          say(t("Linking it to the channel…"));
           await freenet.setRoomLinkedDiscussion(identity, channel.id, disc.id);
           await freenet.setRoomLinkedDiscussion(identity, disc.id, channel.id);
         });
-        deps.showToast("Discussion room linked successfully!", "info");
+        deps.showToast(t("Discussion room linked successfully!"), "info");
         refreshDrawer();
       } catch (err: any) {
-        deps.showToast(`Could not create discussion room: ${err.message || err}`, "error");
+        deps.showToast(t("Could not create discussion room: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const prof = t.closest<HTMLElement>("[data-open-profile]");
+    const prof = hit.closest<HTMLElement>("[data-open-profile]");
     if (prof?.dataset.openProfile) {
       deps.onOpenUserProfile(prof.dataset.openProfile);
       return;
     }
 
-    const pinBtn = t.closest<HTMLElement>("[data-toggle-pin]");
+    const pinBtn = hit.closest<HTMLElement>("[data-toggle-pin]");
     if (pinBtn?.dataset.togglePin) {
       const on = togglePinned(pinBtn.dataset.togglePin);
-      deps.showToast(on ? "Conversation pinned" : "Conversation unpinned", "info");
+      deps.showToast(on ? t("Conversation pinned") : t("Conversation unpinned"), "info");
       refreshDrawer();
       void refreshInbox(false, true);
       return;
     }
 
-    if (t.closest("[data-clear-chat]")) {
+    if (hit.closest("[data-clear-chat]")) {
       await deps.onClearActiveChat();
       return;
     }
 
-    if (t.closest("[data-invite-room]")) {
+    if (hit.closest("[data-invite-room]")) {
       deps.onOpenInviteRoomModal();
       return;
     }
 
-    if (t.closest("[data-desc-edit]") && st.privateRoom) {
+    if (hit.closest("[data-desc-edit]") && st.privateRoom) {
       const d = await freenet.getRoomDescription(identity, st.privateRoom);
       descEdit = { roomId: st.privateRoom.id, text: d?.text ?? "" };
       refreshDrawer();
       return;
     }
 
-    if (t.closest("[data-desc-cancel]")) {
+    if (hit.closest("[data-desc-cancel]")) {
       descEdit = null;
       refreshDrawer();
       return;
     }
 
-    const descSaveBtn = t.closest<HTMLElement>("[data-desc-save]");
+    const descSaveBtn = hit.closest<HTMLElement>("[data-desc-save]");
     if (descSaveBtn && st.privateRoom && descEdit) {
       const roomId = st.privateRoom.id;
       const text = descEdit.text.trim();
       const textMod = text ? analyzeTextContent(text) : null;
       if (textMod && (textMod.containsPII || textMod.isToxic)) {
-        if (!(await confirmDialog(`Local moderation warning: ${textMod.warnings.join(", ") || "flagged content"}. Save anyway?`, { okLabel: "Save anyway" }))) return;
+        if (!(await confirmDialog(t("Local moderation warning: {warnings}. Save anyway?", { warnings: textMod.warnings.map((w) => t(w)).join(", ") || t("flagged content") }), { okLabel: t("Save anyway") }))) return;
       }
       try {
-        const updated = await withBusy(descSaveBtn, "Saving…", () => freenet.setRoomDescription(identity, roomId, text));
+        const updated = await withBusy(descSaveBtn, t("Saving…"), () => freenet.setRoomDescription(identity, roomId, text));
         descEdit = null;
         if (updated) await deps.onSelectPrivateRoom(updated);
-        deps.showToast(text ? "Group description saved" : "Group description removed", "info");
+        deps.showToast(text ? t("Group description saved") : t("Group description removed"), "info");
         refreshDrawer();
       } catch (err: any) {
-        deps.showToast(`Could not save description: ${err.message || err}`, "error");
+        deps.showToast(t("Could not save description: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const descReportBtn = t.closest<HTMLElement>("[data-desc-report]");
+    const descReportBtn = hit.closest<HTMLElement>("[data-desc-report]");
     if (descReportBtn && deps.onReportMessage) {
-      const reason = await promptDialog("Report this group description. Reason (optional):", { placeholder: "spam, abuse…", okLabel: "Report" });
+      const reason = await promptDialog(t("Report this group description. Reason (optional):"), { placeholder: t("spam, abuse…"), okLabel: t("Report") });
       if (reason === null) return;
       try {
         await withBusy(descReportBtn, "", () => deps.onReportMessage!(descReportBtn.dataset.sender!, descReportBtn.dataset.descReport!, reason.trim() || "Reported group description"));
-        deps.showToast("Description reported: hidden for you and whoever trusts your list.", "info");
+        deps.showToast(t("Description reported: hidden for you and whoever trusts your list."), "info");
         refreshDrawer();
       } catch (err: any) {
-        deps.showToast(`Could not report: ${err.message || err}`, "error");
+        deps.showToast(t("Could not report: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const descHideBtn = t.closest<HTMLElement>("[data-desc-hide]");
+    const descHideBtn = hit.closest<HTMLElement>("[data-desc-hide]");
     if (descHideBtn && deps.onHideAuthor) {
-      if (!(await confirmDialog("Hide this author on this device? Their messages and this description disappear for you.", { okLabel: "Hide author", danger: true }))) return;
+      if (!(await confirmDialog(t("Hide this author on this device? Their messages and this description disappear for you."), { okLabel: t("Hide author"), danger: true }))) return;
       deps.onHideAuthor(descHideBtn.dataset.descHide!);
       refreshDrawer();
       return;
     }
 
-    if (t.closest("#rm-edit-room-avatar-btn") && st.privateRoom) {
+    if (hit.closest("#rm-edit-room-avatar-btn") && st.privateRoom) {
       const input = drawerContentEl.querySelector("#rm-drawer-avatar-file-input") as HTMLInputElement | null;
       input?.click();
       return;
     }
 
-    if (t.closest("[data-remove-room-avatar]") && st.privateRoom) {
+    if (hit.closest("[data-remove-room-avatar]") && st.privateRoom) {
       try {
         const updated = await freenet.setRoomAvatar(identity, st.privateRoom.id, undefined);
         if (updated) {
           await deps.onSelectPrivateRoom(updated);
-          deps.showToast("Group image removed", "info");
+          deps.showToast(t("Group image removed"), "info");
           refreshDrawer();
           void refreshInbox(false, true);
         }
       } catch (err: any) {
-        deps.showToast(`Could not remove image: ${err.message || err}`, "error");
+        deps.showToast(t("Could not remove image: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    if (t.closest("[data-copy-room-link]") && st.privateRoom) {
+    if (hit.closest("[data-copy-room-link]") && st.privateRoom) {
       const link = await deps.onGetInviteLink(st.privateRoom);
       if (link) {
         await navigator.clipboard.writeText(link);
-        deps.showToast("Zero-knowledge invite link copied to clipboard!", "info");
+        deps.showToast(t("Zero-knowledge invite link copied to clipboard!"), "info");
       }
       return;
     }
 
-    const wipeBtn = t.closest<HTMLElement>("[data-wipe-notes]");
+    const wipeBtn = hit.closest<HTMLElement>("[data-wipe-notes]");
     if (wipeBtn && st.peer === identity.pubkey) {
-      if (!(await confirmDialog("Wipe all your notes?\n\nThey are deleted on every one of your devices. This cannot be undone.", { okLabel: "Wipe", danger: true }))) return;
+      if (!(await confirmDialog(t("Wipe all your notes?\n\nThey are deleted on every one of your devices. This cannot be undone."), { okLabel: t("Wipe"), danger: true }))) return;
       const roomId = freenet.getRoomId(identity.pubkey, identity.pubkey);
       try {
-        await withBusy(wipeBtn, "Wiping…", async (say) => {
+        await withBusy(wipeBtn, t("Wiping…"), async (say) => {
           const mine = (await freenet.getChatMessages(identity, identity.pubkey)).filter((m) => m.sender === identity.pubkey);
           for (const [i, m] of mine.entries()) {
-            say(`Wiping ${i + 1}/${mine.length}…`);
+            say(t("Wiping {i}/{total}…", { i: i + 1, total: mine.length }));
             await freenet.deleteChatMessage(roomId, m.id); // marks each deleted and lets go of its attachments
           }
           await freenet.clearChatRoom(roomId); // and hides anything left, on my other devices too
         });
-        deps.showToast("All notes wiped.", "info");
+        deps.showToast(t("All notes wiped."), "info");
         refreshDrawer();
       } catch (err: any) {
-        deps.showToast(`Could not wipe notes: ${err.message || err}`, "error");
+        deps.showToast(t("Could not wipe notes: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const leaveBtn = t.closest<HTMLElement>("[data-leave-room]");
+    const leaveBtn = hit.closest<HTMLElement>("[data-leave-room]");
     if (leaveBtn && st.privateRoom) {
       const room = st.privateRoom;
-      await withBusy(leaveBtn, "Leaving…", () => deps.onLeavePrivateRoom(room));
+      await withBusy(leaveBtn, t("Leaving…"), () => deps.onLeavePrivateRoom(room));
       if (!deps.getActiveState().privateRoom) setDrawer(false);
       return;
     }
 
-    const rmPeer = t.closest<HTMLElement>("[data-remove-peer]");
+    const rmPeer = hit.closest<HTMLElement>("[data-remove-peer]");
     if (rmPeer?.dataset.removePeer) {
       deps.onRemovePeer(rmPeer.dataset.removePeer);
       if (!deps.getActiveState().peer) setDrawer(false);
       return;
     }
 
-    const blkPeer = t.closest<HTMLElement>("[data-block-peer]");
+    const blkPeer = hit.closest<HTMLElement>("[data-block-peer]");
     if (blkPeer?.dataset.blockPeer) {
       if (deps.onToggleBlockPeer) {
         await deps.onToggleBlockPeer(blkPeer.dataset.blockPeer);
@@ -803,91 +804,91 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
       return;
     }
 
-    const dmBtn = t.closest<HTMLElement>("[data-dm-pk]");
+    const dmBtn = hit.closest<HTMLElement>("[data-dm-pk]");
     if (dmBtn?.dataset.dmPk) {
       await deps.onSelectPeer(dmBtn.dataset.dmPk);
       return;
     }
 
-    const copyBtn = t.closest<HTMLElement>("[data-copy-pk]");
+    const copyBtn = hit.closest<HTMLElement>("[data-copy-pk]");
     if (copyBtn?.dataset.copyPk) {
       await navigator.clipboard.writeText(copyBtn.dataset.copyPk);
-      deps.showToast("Public key copied to clipboard!", "info");
+      deps.showToast(t("Public key copied to clipboard!"), "info");
       return;
     }
 
-    const copyRoomIdBtn = t.closest<HTMLElement>("[data-copy-room-id]");
+    const copyRoomIdBtn = hit.closest<HTMLElement>("[data-copy-room-id]");
     if (copyRoomIdBtn?.dataset.copyRoomId) {
       try {
         await navigator.clipboard.writeText(copyRoomIdBtn.dataset.copyRoomId);
-        deps.showToast("Group ID copied", "info");
+        deps.showToast(t("Group ID copied"), "info");
       } catch {
-        deps.showToast("Could not copy the Group ID", "error");
+        deps.showToast(t("Could not copy the Group ID"), "error");
       }
       return;
     }
 
-    const modBtn = t.closest<HTMLElement>("[data-room-mod]");
+    const modBtn = hit.closest<HTMLElement>("[data-room-mod]");
     if (modBtn?.dataset.roomMod && st.privateRoom) {
       const [roomId, target, on] = [st.privateRoom.id, modBtn.dataset.roomMod, modBtn.dataset.modOn === "1"];
       try {
-        const updated = await withBusy(modBtn, "Saving…", () => freenet.setPrivateRoomModerator(identity, roomId, target, on));
+        const updated = await withBusy(modBtn, t("Saving…"), () => freenet.setPrivateRoomModerator(identity, roomId, target, on));
         await deps.onSelectPrivateRoom(updated);
       } catch (err: any) {
-        deps.showToast(`Could not update moderator: ${err.message || err}`, "error");
+        deps.showToast(t("Could not update moderator: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const kickBtn = t.closest<HTMLElement>("[data-room-kick]");
+    const kickBtn = hit.closest<HTMLElement>("[data-room-kick]");
     if (kickBtn?.dataset.roomKick && st.privateRoom) {
       const pk = kickBtn.dataset.roomKick;
       const name = deps.getAuthorDisplayName(pk);
-      if (!(await confirmDialog(`Kick ${name} from this private room?\n\nA new encryption key will be rotated for remaining members.`, { okLabel: "Kick", danger: true }))) return;
+      if (!(await confirmDialog(t("Kick {name} from this private room?\n\nA new encryption key will be rotated for remaining members.", { name }), { okLabel: t("Kick"), danger: true }))) return;
       try {
         const roomId = st.privateRoom.id;
-        const updated = await withBusy(kickBtn, "Removing…", () => freenet.kickMemberFromPrivateRoom(identity, roomId, pk));
+        const updated = await withBusy(kickBtn, t("Removing…"), () => freenet.kickMemberFromPrivateRoom(identity, roomId, pk));
         await deps.onSelectPrivateRoom(updated);
-        deps.showToast(`${name} removed from room.`, "info");
+        deps.showToast(t("{name} removed from room.", { name }), "info");
       } catch (err: any) {
-        deps.showToast(`Could not kick member: ${err.message || err}`, "error");
+        deps.showToast(t("Could not kick member: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const bridgeAddBtn = t.closest<HTMLElement>("[data-room-bridge]");
-    const bridgeRemoveBtn = t.closest<HTMLElement>("[data-room-bridge-remove]");
+    const bridgeAddBtn = hit.closest<HTMLElement>("[data-room-bridge]");
+    const bridgeRemoveBtn = hit.closest<HTMLElement>("[data-room-bridge-remove]");
     if ((bridgeAddBtn || bridgeRemoveBtn) && st.privateRoom) {
       const room = st.privateRoom;
       const roomId = room.id;
       try {
         if (bridgeAddBtn) {
-          const key = (await promptDialog("Paste the bridge key (64 hex characters, printed by the bridge at start):", { placeholder: "bridge public key", okLabel: "Next" }))?.trim().toLowerCase();
+          const key = (await promptDialog(t("Paste the bridge key (64 hex characters, printed by the bridge at start):"), { placeholder: t("bridge public key"), okLabel: t("Next") }))?.trim().toLowerCase();
           if (!key) return;
           if (
             !(await confirmDialog(
-              `Add a bridge to this group?\n\nThe bridge becomes a member: it decrypts every message and copies it in clear to a Matrix room or a Telegram group. Matrix servers (and every network bridged to that room, such as WhatsApp) or Telegram can read them. Messages there are no longer end-to-end encrypted. Only add a bridge you or someone you trust runs.`,
-              { okLabel: "Add bridge", danger: true },
+              t("Add a bridge to this group?\n\nThe bridge becomes a member: it decrypts every message and copies it in clear to a Matrix room or a Telegram group. Matrix servers (and every network bridged to that room, such as WhatsApp) or Telegram can read them. Messages there are no longer end-to-end encrypted. Only add a bridge you or someone you trust runs."),
+              { okLabel: t("Add bridge"), danger: true },
             ))
           )
             return;
-          const updated: PrivateRoom = await withBusy(bridgeAddBtn, "Adding…", () => freenet.addBridgeToPrivateRoom(identity, roomId, key));
-          deps.showToast("🌉 Bridge added. It starts relaying once its operator enables this group.", "info");
+          const updated: PrivateRoom = await withBusy(bridgeAddBtn, t("Adding…"), () => freenet.addBridgeToPrivateRoom(identity, roomId, key));
+          deps.showToast(t("🌉 Bridge added. It starts relaying once its operator enables this group."), "info");
           await deps.onSelectPrivateRoom(updated);
         } else {
           const pk = bridgeRemoveBtn!.dataset.roomBridgeRemove!;
-          if (!(await confirmDialog("Remove the bridge and rotate the encryption key?", { okLabel: "Remove", danger: true }))) return;
-          const updated: PrivateRoom = await withBusy(bridgeRemoveBtn!, "Removing…", () => freenet.kickMemberFromPrivateRoom(identity, roomId, pk));
-          deps.showToast("🌉 Bridge removed and room key rotated.", "info");
+          if (!(await confirmDialog(t("Remove the bridge and rotate the encryption key?"), { okLabel: t("Remove"), danger: true }))) return;
+          const updated: PrivateRoom = await withBusy(bridgeRemoveBtn!, t("Removing…"), () => freenet.kickMemberFromPrivateRoom(identity, roomId, pk));
+          deps.showToast(t("🌉 Bridge removed and room key rotated."), "info");
           await deps.onSelectPrivateRoom(updated);
         }
       } catch (err: any) {
-        deps.showToast(`Could not update the bridge: ${err.message || err}`, "error");
+        deps.showToast(t("Could not update the bridge: {error}", { error: err.message || err }), "error");
       }
       return;
     }
 
-    const gardenerRoomBtn = t.closest<HTMLElement>("[data-room-gardener]");
+    const gardenerRoomBtn = hit.closest<HTMLElement>("[data-room-gardener]");
     if (
       gardenerRoomBtn &&
       st.privateRoom &&
@@ -899,21 +900,21 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
       !st.privateRoom.is_channel
     ) {
       const add = gardenerRoomBtn.dataset.roomGardener === "1";
-      if (!add && !(await confirmDialog("Remove 🌱 The Gardener from this group and rotate the encryption key?", { okLabel: "Remove", danger: true }))) return;
+      if (!add && !(await confirmDialog(t("Remove 🌱 The Gardener from this group and rotate the encryption key?"), { okLabel: t("Remove"), danger: true }))) return;
       try {
         const roomId = st.privateRoom.id;
-        const updated: PrivateRoom = await withBusy(gardenerRoomBtn, add ? "Adding…" : "Removing…", () =>
+        const updated: PrivateRoom = await withBusy(gardenerRoomBtn, add ? t("Adding…") : t("Removing…"), () =>
           add ? freenet.addGardenerToPrivateRoom(identity, roomId) : freenet.kickMemberFromPrivateRoom(identity, roomId, GARDENER_PK),
         );
         deps.showToast(
           add
-            ? "🌱 The Gardener added as AI moderator for this group."
-            : "🌱 The Gardener removed and room key rotated.",
+            ? t("🌱 The Gardener added as AI moderator for this group.")
+            : t("🌱 The Gardener removed and room key rotated."),
           "info"
         );
         await deps.onSelectPrivateRoom(updated);
       } catch (err: any) {
-        deps.showToast(`Could not update Gardener: ${err.message || err}`, "error");
+        deps.showToast(t("Could not update Gardener: {error}", { error: err.message || err }), "error");
       }
       return;
     }

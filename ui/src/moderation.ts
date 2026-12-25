@@ -2,6 +2,7 @@ import type { Moderator, Moderation } from "@desert-ant-labs/moderator";
 import { ensureHeavy, heavyBlobUrl, heavyUrl, type HeavyContainer } from "./heavyAssets.ts";
 import { atCustomDomain } from "./nodeAddress.ts";
 import { filterWasmResponse } from "./filterWasm.ts";
+import { msg, t } from "./i18n.ts";
 
 // The package instantiates its 46 MB wasm core at import time (top-level await): a static import would download and
 // compile it on every page load, so it is imported only when an image is first scanned.
@@ -141,8 +142,8 @@ export async function checkUploadImage(
   scan: (f: Blob) => Promise<ImageModerationResult> = analyzeImageFile,
 ): Promise<{ block: string | null; score: number }> {
   const res = await scan(file).catch(() => null);
-  if (!res || res.unverified) return { block: "The on-device scanner is unavailable, so this image cannot be verified.", score: 0 };
-  if (res.score >= NSFW_BLOCK) return { block: "Image flagged for adult content.", score: res.score };
+  if (!res || res.unverified) return { block: t("The on-device scanner is unavailable, so this image cannot be verified."), score: 0 };
+  if (res.score >= NSFW_BLOCK) return { block: t("Image flagged for adult content."), score: res.score };
   return { block: null, score: res.score };
 }
 
@@ -156,6 +157,7 @@ export interface TextCensorshipResult {
 export interface TextModerationResult {
   isToxic: boolean;
   containsPII: boolean;
+  /** English: show `t(warning)`. */
   warnings: string[];
 }
 
@@ -183,14 +185,14 @@ const BAD_WORDS = [
 ];
 const BAD_WORDS_RE = new RegExp(`\\b(?:${BAD_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi");
 
-const PROFANITY_DETAIL = "Inappropriate language / profanity";
+const PROFANITY_DETAIL = msg("Inappropriate language / profanity");
 
 /** Bad words as asterisks: applied when reading (the reader's choice), never to what the author publishes. */
 const URL_OR_BAD_RE = new RegExp(`${URL_RE.source}|${BAD_WORDS_RE.source}`, "gi");
 export const maskProfanity = (text: string): string =>
   text.replace(URL_OR_BAD_RE, (m) => (/^(?:https?:\/\/|www\.|\/v[12]\/contract\/|#(?:join_room|river_invite)=)/i.test(m) ? m : "*".repeat(m.length))); // a link stays whole
 
-/** The kinds of personal data in a text (email, phone, card…), to ask the author before it is published. */
+/** The kinds of personal data in a text (email, phone, card…), to ask the author before it is published. English: show `t(kind)`. */
 export const personalDataIn = (text: string): string[] => censorTextAndPII(text).details.filter((d) => d !== PROFANITY_DETAIL);
 
 /**
@@ -216,14 +218,14 @@ export function censorTextAndPII(text: string): TextCensorshipResult {
     }
     return match;
   });
-  if (censored !== prev) details.push("Credit card / payment details");
+  if (censored !== prev) details.push(msg("Credit card / payment details"));
 
   // 2. IBAN numbers (IT + European formats)
   prev = censored;
   censored = censored.replace(IBAN_RE, "[🏦 IBAN REDACTED]");
   if (censored !== prev) {
     hasCensoredPII = true;
-    details.push("Bank IBAN number");
+    details.push(msg("Bank IBAN number"));
   }
 
   // 3. Email addresses
@@ -231,7 +233,7 @@ export function censorTextAndPII(text: string): TextCensorshipResult {
   censored = censored.replace(EMAIL_RE, "[📧 EMAIL REDACTED]");
   if (censored !== prev) {
     hasCensoredPII = true;
-    details.push("Email address");
+    details.push(msg("Email address"));
   }
 
   // 4. Italian Codice Fiscale / Tax IDs (16 characters)
@@ -239,7 +241,7 @@ export function censorTextAndPII(text: string): TextCensorshipResult {
   censored = censored.replace(CF_RE, "[🪪 TAX ID REDACTED]");
   if (censored !== prev) {
     hasCensoredPII = true;
-    details.push("Tax ID / Codice Fiscale");
+    details.push(msg("Tax ID / Codice Fiscale"));
   }
 
   // 5. Phone numbers (Italian + international)
@@ -252,7 +254,7 @@ export function censorTextAndPII(text: string): TextCensorshipResult {
     }
     return match;
   });
-  if (censored !== prev) details.push("Phone number");
+  if (censored !== prev) details.push(msg("Phone number"));
 
   // 6. Bad words / profanities / hate speech (Italian + English)
   prev = censored;

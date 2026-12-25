@@ -8,7 +8,8 @@ import type { ImageModerationResult } from "./moderation";
 import { videoRef } from "./videoRefs.ts";
 export { videoRef };
 import { createFragmentedMp4Streamer, isFragmentedMp4 } from "./mediaStream.ts";
-import { type ChunkProgress, MAX_CHAT_FILE_BYTES, MAX_VIDEO_FILE_BYTES, normalizeVideoMime, resolveChatMediaUrl, forgetChatMediaUrl, publishSealedWithPoster, scanTimes, type ChatMediaItem } from "./chatMedia.ts";
+import { t } from "./i18n.ts";
+import { type ChunkProgress, MAX_CHAT_FILE_BYTES, MAX_VIDEO_FILE_BYTES, normalizeVideoMime, resolveChatMediaUrl, forgetChatMediaUrl, publishSealedWithPoster, scanTimes, isRefusedMedia, refusedMedia, uiNumber, type ChatMediaItem } from "./chatMedia.ts";
 
 export { scanTimes, isFragmentedMp4 };
 
@@ -49,14 +50,14 @@ export function canFallbackRawVideo(
   durationSec: number
 ): { ok: boolean; mime: string | null; reason?: string } {
   const mime = normalizeVideoMime(rawMime, filename);
-  if (!mime) return { ok: false, mime: null, reason: "Unsupported video format. Please choose an MP4, MOV, or WebM clip." };
-  if (!(byteLength > 0)) return { ok: false, mime, reason: "Video file is empty." };
+  if (!mime) return { ok: false, mime: null, reason: t("Unsupported video format. Please choose an MP4, MOV, or WebM clip.") };
+  if (!(byteLength > 0)) return { ok: false, mime, reason: t("Video file is empty.") };
   if (byteLength > MAX_CHAT_FILE_BYTES) {
     const mb = Math.round((byteLength / 1024 / 1024) * 10) / 10;
-    return { ok: false, mime, reason: `Video is ${mb} MB, over the ${MAX_CHAT_FILE_BYTES / 1024 / 1024} MB limit when browser encoding is unavailable.` };
+    return { ok: false, mime, reason: t("Video is {mb} MB, over the {max} MB limit when browser encoding is unavailable.", { mb: uiNumber(mb), max: MAX_CHAT_FILE_BYTES / 1024 / 1024 }) };
   }
   if (Number.isFinite(durationSec) && durationSec > RAW_FALLBACK_MAX_SEC) {
-    return { ok: false, mime, reason: `Video is ${Math.round(durationSec)} s, over the ${RAW_FALLBACK_MAX_SEC / 60} min limit when browser encoding is unavailable.` };
+    return { ok: false, mime, reason: t("Video is {sec} s, over the {max} min limit when browser encoding is unavailable.", { sec: Math.round(durationSec), max: RAW_FALLBACK_MAX_SEC / 60 }) };
   }
   return { ok: true, mime };
 }
@@ -217,7 +218,7 @@ export async function prepareVideo(
     const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
     let duration = await input.computeDuration().catch(() => 0);
     const track = await input.getPrimaryVideoTrack();
-    if (!track) throw new Error("No video track in this file.");
+    if (!track) throw refusedMedia(t("No video track in this file."));
     if (!Number.isFinite(duration) || duration <= 0) {
       duration = await probeVideoDuration(file);
     }
@@ -225,7 +226,7 @@ export async function prepareVideo(
       throw new Error("Could not read video duration.");
     }
     const plan = videoPlan(duration, track.displayHeight);
-    if (!plan) throw new Error(`Video is ${Math.round(duration)} s, over the ${Math.floor(MAX_VIDEO_SEC / 60)} min limit.`);
+    if (!plan) throw refusedMedia(t("Video is {sec} s, over the {max} min limit.", { sec: Math.round(duration), max: Math.floor(MAX_VIDEO_SEC / 60) }));
 
     const times = scanTimes(duration, MAX_SCAN_FRAMES);
     const sink = new M.CanvasSink(track, { height: Math.min(512, track.displayHeight), fit: "contain" });
@@ -260,13 +261,10 @@ export async function prepareVideo(
     conversion.onProgress = (p) => onProgress?.("encode", p);
     await conversion.execute();
     const bytes = new Uint8Array(output.target.buffer!);
-    if (bytes.byteLength > MAX_VIDEO_FILE_BYTES) throw new Error("Encoded video is too big; try a shorter clip.");
+    if (bytes.byteLength > MAX_VIDEO_FILE_BYTES) throw refusedMedia(t("Encoded video is too big; try a shorter clip."));
     return { worst, poster, bytes, audioDropped };
   } catch (err) {
-    const msg = (err as Error)?.message || String(err);
-    if (msg.includes("over the ") || msg.includes("No video track") || msg.includes("too big")) {
-      throw err;
-    }
+    if (isRefusedMedia(err)) throw err;
 
     // Fallback for Android WebView / runtimes where WebCodecs VideoDecoder/VideoEncoder fails
     const filename = typeof File !== "undefined" && file instanceof File ? file.name : "";
@@ -286,7 +284,7 @@ export async function prepareVideo(
     const rawBytes = new Uint8Array(await file.arrayBuffer());
     const check = canFallbackRawVideo(file.type, filename, rawBytes.byteLength, durationSec);
     if (!check.ok) {
-      throw new Error(check.reason || msg);
+      throw new Error(check.reason);
     }
     return { worst, poster, bytes: rawBytes };
   }
@@ -324,7 +322,9 @@ export type VideoProgress = (done: number, total: number, missing: number, whole
 
 /** The loading line shown until a post video can play. */
 export function videoLoadingText(done: number, total: number, whole: boolean): string {
-  return `Loading video… ${done}/${total} pieces${whole ? " · starts once fully downloaded" : ""}`;
+  return whole
+    ? t("Loading video… {done}/{total} pieces · starts once fully downloaded", { done, total })
+    : t("Loading video… {done}/{total} pieces", { done, total });
 }
 
 /**

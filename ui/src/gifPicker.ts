@@ -4,6 +4,7 @@
 
 import { ensureHeavy, heavyReason, heavyUrl } from "./heavyAssets.ts";
 import { escapeHtml } from "./html.ts";
+import { msg, t } from "./i18n.ts";
 import { imeComposing } from "./messengerLogic.ts";
 import { atCustomDomain } from "./nodeAddress.ts";
 
@@ -19,42 +20,42 @@ export const CURATED_GIFS: GifItem[] = [
   // Reactions
   {
     id: "nod-approval",
-    title: "Nod of Approval",
+    title: msg("Nod of Approval"),
     url: "./gifs/nod-approval.gif",
     category: "reactions",
     tags: ["nod", "agree", "yes", "approval", "beard", "respect", "ok"],
   },
   {
     id: "thumbs-up",
-    title: "Thumbs Up",
+    title: msg("Thumbs Up"),
     url: "./gifs/thumbs-up.gif",
     category: "reactions",
     tags: ["thumbs up", "good", "nice", "yes", "positive", "great"],
   },
   {
     id: "applause-clap",
-    title: "Applause",
+    title: msg("Applause"),
     url: "./gifs/applause-clap.gif",
     category: "reactions",
     tags: ["applause", "clap", "bravo", "cheer", "congrats", "well done"],
   },
   {
     id: "mind-blown",
-    title: "Mind Blown",
+    title: msg("Mind Blown"),
     url: "./gifs/mind-blown.gif",
     category: "reactions",
     tags: ["mind blown", "wow", "galaxy", "boom", "shock", "amazing"],
   },
   {
     id: "shrug",
-    title: "Shrug",
+    title: msg("Shrug"),
     url: "./gifs/shrug.gif",
     category: "reactions",
     tags: ["shrug", "dunno", "whatever", "maybe", "idk", "carell"],
   },
   {
     id: "facepalm",
-    title: "Facepalm",
+    title: msg("Facepalm"),
     url: "./gifs/facepalm.gif",
     category: "reactions",
     tags: ["facepalm", "picard", "sigh", "smh", "disappointed", "fail"],
@@ -63,28 +64,28 @@ export const CURATED_GIFS: GifItem[] = [
   // Emotions
   {
     id: "laughing-lol",
-    title: "Laughing / LOL",
+    title: msg("Laughing / LOL"),
     url: "./gifs/laughing-lol.gif",
     category: "emotions",
     tags: ["laugh", "lol", "lmao", "haha", "funny", "hilarious"],
   },
   {
     id: "love-heart",
-    title: "Love / Heart",
+    title: msg("Love / Heart"),
     url: "./gifs/love-heart.gif",
     category: "emotions",
     tags: ["love", "heart", "cute", "kiss", "warmth", "like"],
   },
   {
     id: "surprised-pikachu",
-    title: "Surprised",
+    title: msg("Surprised"),
     url: "./gifs/surprised-pikachu.gif",
     category: "emotions",
     tags: ["surprised", "wow", "pikachu", "shocked", "omg", "what"],
   },
   {
     id: "cheers-gatsby",
-    title: "Cheers",
+    title: msg("Cheers"),
     url: "./gifs/cheers-gatsby.gif",
     category: "emotions",
     tags: ["cheers", "gatsby", "toast", "congrats", "celebrate", "drink"],
@@ -93,49 +94,49 @@ export const CURATED_GIFS: GifItem[] = [
   // Memes / Fun
   {
     id: "popcorn-eating",
-    title: "Eating Popcorn",
+    title: msg("Eating Popcorn"),
     url: "./gifs/popcorn-eating.gif",
     category: "memes",
     tags: ["popcorn", "drama", "watching", "entertained", "show"],
   },
   {
     id: "confused-travolta",
-    title: "Confused Travolta",
+    title: msg("Confused Travolta"),
     url: "./gifs/confused-travolta.gif",
     category: "memes",
     tags: ["confused", "travolta", "lost", "where", "what", "pulp fiction"],
   },
   {
     id: "this-is-fine",
-    title: "This Is Fine",
+    title: msg("This Is Fine"),
     url: "./gifs/this-is-fine.gif",
     category: "memes",
     tags: ["this is fine", "fire", "dog", "chaos", "chill", "calm"],
   },
   {
     id: "deal-with-it",
-    title: "Deal With It",
+    title: msg("Deal With It"),
     url: "./gifs/deal-with-it.gif",
     category: "memes",
     tags: ["deal with it", "sunglasses", "cool", "boss", "swag"],
   },
   {
     id: "homer-bushes",
-    title: "Homer Backing into Bushes",
+    title: msg("Homer Backing into Bushes"),
     url: "./gifs/homer-bushes.gif",
     category: "memes",
     tags: ["homer", "bushes", "hide", "bye", "awkward", "retreat", "simpsons"],
   },
   {
     id: "typing-cat",
-    title: "Typing Cat",
+    title: msg("Typing Cat"),
     url: "./gifs/typing-cat.gif",
     category: "memes",
     tags: ["cat", "typing", "coding", "work", "keyboard", "fast"],
   },
   {
     id: "dance-party",
-    title: "Dance / Party",
+    title: msg("Dance / Party"),
     url: "./gifs/dance-party.gif",
     category: "memes",
     tags: ["dance", "party", "vibes", "music", "groove", "happy"],
@@ -144,42 +145,42 @@ export const CURATED_GIFS: GifItem[] = [
   // More reactions
   {
     id: "fire-lit",
-    title: "Fire / Lit",
+    title: msg("Fire / Lit"),
     url: "./gifs/fire-lit.gif",
     category: "reactions",
     tags: ["fire", "lit", "hot", "flame", "amazing", "awesome"],
   },
   {
     id: "hundred-points",
-    title: "100",
+    title: msg("100"),
     url: "./gifs/hundred-points.gif",
     category: "reactions",
     tags: ["100", "perfect", "nailed it", "respect", "keep it 100"],
   },
   {
     id: "party-popper",
-    title: "Party Popper",
+    title: msg("Party Popper"),
     url: "./gifs/party-popper.gif",
     category: "reactions",
     tags: ["party", "confetti", "celebrate", "congrats", "yay", "tada"],
   },
   {
     id: "thinking-face",
-    title: "Thinking",
+    title: msg("Thinking"),
     url: "./gifs/thinking-face.gif",
     category: "reactions",
     tags: ["thinking", "hmm", "considering", "suspicious", "doubt"],
   },
   {
     id: "sparkles-twinkle",
-    title: "Sparkles",
+    title: msg("Sparkles"),
     url: "./gifs/sparkles-twinkle.gif",
     category: "reactions",
     tags: ["sparkles", "shiny", "magic", "cute", "nice"],
   },
   {
     id: "pray-thanks",
-    title: "Pray / Thanks",
+    title: msg("Pray / Thanks"),
     url: "./gifs/pray-thanks.gif",
     category: "reactions",
     tags: ["pray", "thanks", "please", "hope", "grateful", "amen"],
@@ -188,28 +189,28 @@ export const CURATED_GIFS: GifItem[] = [
   // More emotions
   {
     id: "crying-laughing",
-    title: "Crying Laughing",
+    title: msg("Crying Laughing"),
     url: "./gifs/crying-laughing.gif",
     category: "emotions",
     tags: ["crying laughing", "lmao", "lol", "dying", "hilarious", "rofl"],
   },
   {
     id: "heart-eyes",
-    title: "Heart Eyes",
+    title: msg("Heart Eyes"),
     url: "./gifs/heart-eyes.gif",
     category: "emotions",
     tags: ["heart eyes", "love it", "adore", "beautiful", "crush", "obsessed"],
   },
   {
     id: "angry-mad",
-    title: "Angry",
+    title: msg("Angry"),
     url: "./gifs/angry-mad.gif",
     category: "emotions",
     tags: ["angry", "mad", "furious", "rage", "annoyed", "pissed"],
   },
   {
     id: "crying-sad",
-    title: "Crying / Sad",
+    title: msg("Crying / Sad"),
     url: "./gifs/crying-sad.gif",
     category: "emotions",
     tags: ["crying", "sad", "sobbing", "tears", "heartbroken", "upset"],
@@ -218,14 +219,14 @@ export const CURATED_GIFS: GifItem[] = [
   // More memes / fun
   {
     id: "side-eye-look",
-    title: "Side Eye",
+    title: msg("Side Eye"),
     url: "./gifs/side-eye-look.gif",
     category: "memes",
     tags: ["side eye", "suspicious", "watching", "sus", "looking", "shady"],
   },
   {
     id: "skull-dead",
-    title: "Dead / Skull",
+    title: msg("Dead / Skull"),
     url: "./gifs/skull-dead.gif",
     category: "memes",
     tags: ["skull", "dead", "im dead", "deceased", "lol", "finished"],
@@ -242,7 +243,7 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
   modal.style.zIndex = "10000"; // .modal-overlay (1000) comes later in the CSS and wins: the picker opened under the post detail
   modal.setAttribute("role", "dialog");
   modal.setAttribute("aria-modal", "true");
-  modal.setAttribute("aria-label", "Choose a GIF");
+  modal.setAttribute("aria-label", t("Choose a GIF"));
 
   let activeCategory: "all" | "reactions" | "emotions" | "memes" = "all";
   let searchQuery = "";
@@ -255,21 +256,21 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       <div class="gif-picker-header">
         <div class="gif-picker-title">
           <span class="gif-badge">GIF</span>
-          <span>Choose a GIF</span>
+          <span>${t("Choose a GIF")}</span>
         </div>
-        <button type="button" class="gif-picker-close" aria-label="Close GIF Picker">✕</button>
+        <button type="button" class="gif-picker-close" aria-label="${t("Close GIF Picker")}">✕</button>
       </div>
 
       <div class="gif-picker-search-bar">
-        <input type="text" class="gif-picker-input" placeholder="Search reaction or paste GIF link…" autofocus />
-        <button type="button" class="gif-picker-use-url-btn btn-primary" style="display: none;">Use Link</button>
+        <input type="text" class="gif-picker-input" placeholder="${t("Search reaction or paste GIF link…")}" autofocus />
+        <button type="button" class="gif-picker-use-url-btn btn-primary" style="display: none;">${t("Use Link")}</button>
       </div>
 
       <div class="gif-picker-tabs">
-        <button type="button" class="gif-tab active" data-cat="all">All</button>
-        <button type="button" class="gif-tab" data-cat="reactions">Reactions</button>
-        <button type="button" class="gif-tab" data-cat="emotions">Emotions</button>
-        <button type="button" class="gif-tab" data-cat="memes">Memes</button>
+        <button type="button" class="gif-tab active" data-cat="all">${t("All")}</button>
+        <button type="button" class="gif-tab" data-cat="reactions">${t("Reactions")}</button>
+        <button type="button" class="gif-tab" data-cat="emotions">${t("Emotions")}</button>
+        <button type="button" class="gif-tab" data-cat="memes">${t("Memes")}</button>
       </div>
 
       <div class="gif-picker-grid"></div>
@@ -311,23 +312,23 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       card.className = "gif-url-preview-card";
       const label = document.createElement("p");
       label.className = "gif-url-preview-label";
-      label.textContent = "Direct Link Preview:";
+      label.textContent = t("Direct Link Preview:");
       const item = document.createElement("div");
       item.className = "gif-item gif-url-preview-item";
       item.dataset.url = directUrl;
       const img = document.createElement("img");
       img.src = directUrl;
-      img.alt = "GIF Preview";
+      img.alt = t("GIF Preview");
       img.loading = "lazy";
       img.addEventListener("error", () => {
         const err = document.createElement("span");
         err.className = "gif-error";
-        err.textContent = "Could not load image from link";
+        err.textContent = t("Could not load image from link");
         item.replaceChildren(err);
       });
       const caption = document.createElement("span");
       caption.className = "gif-item-title";
-      caption.textContent = "Click to use this GIF";
+      caption.textContent = t("Click to use this GIF");
       item.append(img, caption);
       card.append(label, item);
       grid.replaceChildren(card);
@@ -339,8 +340,8 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
     if (gifsReady !== true) {
       grid.innerHTML = `
         <div class="gif-empty-state" role="status">
-          <p>${gifsReady === null ? `Loading GIFs from Freenet…${gifsProgress}` : `GIFs are unavailable here: ${escapeHtml(heavyReason("assets") ?? "")}`}</p>
-          <p><small>Tip: Paste any direct GIF link in the search box to insert it!</small></p>
+          <p>${gifsReady === null ? `${t("Loading GIFs from Freenet…")}${gifsProgress}` : t("GIFs are unavailable here: {reason}", { reason: escapeHtml(heavyReason("assets") ?? "") })}</p>
+          <p><small>${t("Tip: Paste any direct GIF link in the search box to insert it!")}</small></p>
         </div>
       `;
       return;
@@ -351,15 +352,16 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
-        item.tags.some((t) => t.toLowerCase().includes(q))
+        t(item.title).toLowerCase().includes(q) ||
+        item.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
 
     if (filtered.length === 0) {
       grid.innerHTML = `
         <div class="gif-empty-state">
-          <p>No matching GIFs found.</p>
-          <p><small>Tip: Paste any direct GIF link in the search box to insert it!</small></p>
+          <p>${t("No matching GIFs found.")}</p>
+          <p><small>${t("Tip: Paste any direct GIF link in the search box to insert it!")}</small></p>
         </div>
       `;
       return;
@@ -368,9 +370,9 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
     grid.innerHTML = filtered
       .map(
         (g) => `
-        <button type="button" class="gif-item" data-url="${g.url}" title="${g.title}">
-          <img src="${heavyUrl(g.url)}" alt="${g.title}" loading="lazy" decoding="async" />
-          <span class="gif-item-title">${g.title}</span>
+        <button type="button" class="gif-item" data-url="${g.url}" title="${t(g.title)}">
+          <img src="${heavyUrl(g.url)}" alt="${t(g.title)}" loading="lazy" decoding="async" />
+          <span class="gif-item-title">${t(g.title)}</span>
         </button>
       `
       )

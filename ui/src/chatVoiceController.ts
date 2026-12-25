@@ -10,6 +10,7 @@ import {
   type VoiceRecorderSession,
 } from "./chatMedia.ts";
 import { durable } from "./durable.ts";
+import { onUiLang, t, tn } from "./i18n.ts";
 import { playWalkieChirp } from "./sound.ts";
 import type { ChatMessage } from "./types.ts";
 import {
@@ -58,11 +59,11 @@ export interface ChatVoiceControllerDeps {
 }
 
 export function formatWalkieStatusText(opts: { needsGesture: boolean; pendingCount: number }): string {
-  if (opts.needsGesture) return "Browser blocked autoplay · Tap to play incoming voice";
+  if (opts.needsGesture) return t("Browser blocked autoplay · Tap to play incoming voice");
   if (opts.pendingCount > 0) {
-    return `Walkie-Talkie live · ${opts.pendingCount} voice message${opts.pendingCount > 1 ? "s" : ""} queued`;
+    return tn(opts.pendingCount, "Walkie-Talkie live · {n} voice message queued", "Walkie-Talkie live · {n} voice messages queued");
   }
-  return "Walkie-Talkie live · Auto-playing incoming voice";
+  return t("Walkie-Talkie live · Auto-playing incoming voice");
 }
 
 export interface ChatVoiceController {
@@ -121,6 +122,8 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
     }
   };
 
+  onUiLang(syncWalkieUi);
+
   // sandboxed page storage is empty until sign-in restores the durable keys from the node
   void durable.ready.then(() => {
     walkieQueue.setEnabled(readWalkieEnabled(deps.store));
@@ -163,7 +166,7 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
     elements.pttBtn?.classList.remove("recording");
     if (elements.pttSendBtn) elements.pttSendBtn.hidden = true;
     if (elements.pttTimer) elements.pttTimer.textContent = "0:00";
-    if (elements.pttHint) elements.pttHint.textContent = "Release to send";
+    if (elements.pttHint) elements.pttHint.textContent = t("Release to send");
     for (const bar of elements.pttMeterBars) bar.style.height = "25%";
     pttPointerId = null;
     pttStartedAt = 0;
@@ -192,7 +195,7 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
       const prep = await rec.stop();
       resetPttUi();
       if (!prep || (prep.durationSec ?? elapsed) < MIN_PTT_SEC) {
-        deps.showToast("Hold longer to record a voice note", "info");
+        deps.showToast(t("Hold longer to record a voice note"), "info");
         return;
       }
       playWalkieChirp("end");
@@ -230,7 +233,7 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
     if (elements.pttBar) elements.pttBar.hidden = false;
     elements.pttBtn?.classList.add("recording");
     if (elements.pttSendBtn) elements.pttSendBtn.hidden = !handsFree;
-    if (elements.pttHint) elements.pttHint.textContent = handsFree ? "Recording · tap Send" : "Release to send";
+    if (elements.pttHint) elements.pttHint.textContent = handsFree ? t("Recording · tap Send") : t("Release to send");
     try {
       const session = await startVoiceRecording({
         maxSec: handsFree ? STANDARD_VOICE_MAX_SEC : WALKIE_PTT_MAX_SEC,
@@ -254,7 +257,7 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
         if (Date.now() - pttStartedAt < PTT_HOLD_THRESHOLD_MS) {
           pttHandsFree = true;
           if (elements.pttSendBtn) elements.pttSendBtn.hidden = false;
-          if (elements.pttHint) elements.pttHint.textContent = "Recording · tap Send";
+          if (elements.pttHint) elements.pttHint.textContent = t("Recording · tap Send");
         } else {
           void finishPttSend();
         }
@@ -263,10 +266,10 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
       pttStarting = false;
       resetPttUi();
       if (err?.code === "FALLBACK_CAPTURE") {
-        deps.showToast("Microphone blocked in sandbox — pick an audio file instead", "warning");
+        deps.showToast(t("Microphone blocked in sandbox — pick an audio file instead"), "warning");
         deps.onFallbackAudioPicker();
       } else {
-        deps.showToast(err?.message || "Could not start microphone", "error");
+        deps.showToast(err?.message || t("Could not start microphone"), "error");
       }
     }
   };
@@ -287,7 +290,7 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
       walkieQueue.seedRoom(deps.openRoomId() || "", deps.getShownMessages());
     }
     syncWalkieUi();
-    deps.showToast(next ? "Walkie-Talkie ON: incoming voice notes will auto-play" : "Walkie-Talkie OFF", "info");
+    deps.showToast(next ? t("Walkie-Talkie ON: incoming voice notes will auto-play") : t("Walkie-Talkie OFF"), "info");
   };
 
   const turnOffWalkie = () => {
@@ -393,7 +396,7 @@ export function createChatVoiceController(deps: ChatVoiceControllerDeps): ChatVo
           if (Date.now() - pttStartedAt < PTT_HOLD_THRESHOLD_MS) {
             pttHandsFree = true;
             if (elements.pttSendBtn) elements.pttSendBtn.hidden = false;
-            if (elements.pttHint) elements.pttHint.textContent = "Recording · tap Send";
+            if (elements.pttHint) elements.pttHint.textContent = t("Recording · tap Send");
           } else {
             void finishPttSend();
           }
