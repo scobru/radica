@@ -400,3 +400,9 @@ Terms the code and its reviews use. Keep them exact.
 
 ## Seasonal effects (TASK-137)
 - **Seasonal effect** (`ui/src/seasonal.ts`) — the decorative canvas (`.seasonal-fx`) Radica draws by itself on a holiday, by the device's local date: snow from 20 December to 6 January, confetti instead on 31 December and 1 January, petals from Good Friday to Easter Monday (Western date), bats from 25 to 31 October. A holiday is one entry in one table; where two overlap, the first entry wins (New Year before Christmas). Invariants: takes no clicks or focus and stays below popups, phone chat and Reels (z-index 19); draws nothing outside a holiday, in a hidden tab, with reduced motion, when switched off (`radica_seasonal` = `"false"`, a per-device key) or in Messenger.
+
+## Interface language (TASK-143)
+- **Interface language** (`ui/src/i18n.ts`, `radica_ui_lang`: `auto` / `en` / `it`, durable) — the language of Radica's own texts. Not the **reader's language** (`radica_lang`), which is what posts are translated into. Until `initUiLang()` runs (CLI, Node tests) it is English.
+- **Catalogue** (`ui/src/locales/<lang>/`) — English text → translation, a lazy chunk that imports nothing from the app (`main.ts` awaits it at the top level: an import back would deadlock). A missing entry shows the English.
+- **Static unit** — one piece of Radica's own fixed markup that `translateDom` translates in place, recorded once so that a language switch never walks user content.
+- Invariant: what is signed, sent, stored or compared stays English; it is translated only when shown (`notifLabel`, `t(label)`).
