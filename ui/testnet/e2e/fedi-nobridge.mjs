@@ -17,7 +17,7 @@ const PROD = /freenet-fedlink\.com/i;
 /** TASK-102's sentence, read from the source (`fedlinkConfig.ts` is TypeScript; the harness runs plain Node). */
 function noBridgeText(root) {
   const src = fs.readFileSync(path.join(root, "ui", "src", "fedlinkConfig.ts"), "utf8");
-  const m = /export const TESTNET_NO_BRIDGE_TEXT =\s*"((?:[^"\\]|\\.)*)";/.exec(src);
+  const m = /export const TESTNET_NO_BRIDGE_TEXT =\s*(?:msg\(\s*)?"((?:[^"\\]|\\.)*)"/.exec(src);
   if (!m) throw new Error("TESTNET_NO_BRIDGE_TEXT not found in ui/src/fedlinkConfig.ts");
   return JSON.parse(`"${m[1]}"`);
 }
