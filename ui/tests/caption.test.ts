@@ -2,6 +2,7 @@ import { clearResolvedFreenames, setResolvedFreename } from "../src/freenames.ts
 import test from "node:test";
 import assert from "node:assert/strict";
 import { linkCard, linkify, md, renderCaption, renderChatText, renderPost, renderComment, mentionsIn, plainMentions, setMaskBadWords, trendingTags } from "../src/caption.ts";
+import { FREETUNES_SITE } from "../src/freetunes.ts";
 import { namesToKeys, withMentionKeys } from "../src/mentionPicker.ts";
 
 test("caption: links become anchors, hashtags filters, everything else is escaped", () => {
@@ -103,6 +104,27 @@ test("caption: long contract paths get a short label, FreeTunes releases and tra
   assert.match(linkify(`freenet:${id}/${rel}/2`), />freenet:HiAQ4u…Mqev\/♪ track 3<\/a>$/);
   assert.match(linkify(`freenet:${id}/${rel}`), new RegExp(`href="[^"]+/${id}/#/r/FhT3`)); // the link itself is untouched
   assert.match(linkify(`freenet:${id}/some/very/long/path/to/a/file.txt`), />freenet:HiAQ4u…Mqev\/some\/very\/long\/path\/…<\/a>$/);
+});
+
+test("caption: a bare FreeTunes route is a short link that opens the release on FreeTunes", () => {
+  const rel = "#/r/FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezY." + "ab".repeat(60);
+  const link = (route: string, label: string) =>
+    new RegExp(`<a class="post-link" href="[^"]*/v1/contract/web/${FREETUNES_SITE}/${route}"[^>]*>${label}</a>`);
+  for (const draw of [renderCaption, renderChatText]) {
+    assert.match(draw(`\u{1F3B5} Listening to **Song**\n\n${rel}`), link(rel, "\u266A release"));
+    assert.match(draw(`${rel}/2`), link(`${rel}/2`, "\u266A track 3"));
+    const stop = draw(`hear ${rel}/2. Then #p2p`);
+    assert.match(stop, link(`${rel}/2`, "\u266A track 3"));
+    assert.match(stop, /<\/a>\. Then /); // the full stop stays outside the link
+    assert.match(draw(`[my song](${rel})`), link(rel, "my song"));
+    assert.doesNotMatch(draw(rel).replace(/<[^>]*>/g, ""), /abab/); // no hex on screen
+  }
+  // what is not a release route is as before: #tags are filters, a full freenet: link keeps its own contract
+  assert.match(renderCaption(`${rel} #p2p`), /data-tag="p2p"/);
+  assert.doesNotMatch(renderCaption("#r #/r/short.abcd"), /<a /);
+  const full = renderCaption(`freenet:HiAQ4uXyz1234567Mqev/${rel}`);
+  assert.match(full, />freenet:HiAQ4u\u2026Mqev\/\u266A release<\/a>$/);
+  assert.equal(full.match(/<a /g)?.length, 1);
 });
 
 test("messenger chat: River and Radica mentions show as @Name, no hashtag filters, Markdown kept", () => {
