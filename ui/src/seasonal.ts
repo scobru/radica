@@ -1,4 +1,4 @@
-// Seasonal effects: light falling snow, confetti, petals or bats over the page on holidays (TASK-136).
+// Seasonal effects: light falling snow, confetti, petals or bats over the page on holidays (TASK-137).
 // Importable without a DOM; nothing runs until refreshSeasonal().
 
 import { safeStorage } from "./storage.ts";

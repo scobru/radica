@@ -39,6 +39,24 @@ Follow [README: Publish to Freenet](../README.md#5-publish-to-freenet). It needs
 
 If the `radica` key is lost, the app can no longer be updated at the same address. Back it up first (section 8).
 
+### Publish from GitHub Actions
+
+`.github/workflows/freenet-publish.yml` publishes Radica when a `v*` tag is pushed (the tag must be `v` plus the version
+in `package.json`). It needs one repository secret (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `FREENET_WEBSITE_KEY_RADICA` | the whole content of the existing `radica.toml` (the Ed25519 key made by `fdev website init radica`): `%APPDATA%\freenet\website-keys\radica.toml` on Windows, `~/.config/freenet/website-keys/radica.toml` on Linux |
+
+- **Do not run `fdev website init` for it**: a new key is a new address. The workflow stops when the key does not own the
+  address in `RADICA_APP_PATH` (`ui/src/whoiam.ts`).
+- The gateway needs no key: a hosted node takes the update from anyone, and the site's signature is what authorizes it.
+  The address is `GATEWAY` in the workflow. A fork sets its own `GATEWAY`, `RADICA_APP_PATH` and secret.
+- Only a tag publishes. Whoever can push a tag, or change the workflow, can publish Radica: keep write access tight.
+- `radica-assets`, `radica-filter`, `radica-litert` and the languages are still published by hand. When their files
+  changed, the run stops and names the command.
+- A failed run can be repeated: **Re-run jobs**, or **Run workflow** on the tag.
+
 ## 3. Attester
 
 Follow [attester/README.md](../attester/README.md): Docker compose or CapRover.

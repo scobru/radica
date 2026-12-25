@@ -1,2 +1,4 @@
 views/* linguist-vendored
 public/* linguist-vendored
+# published in radica-filter with CRLF: the container fingerprint covers these bytes
+ui/public/moderation/model/README.txt text eol=crlf

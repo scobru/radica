@@ -1,4 +1,4 @@
-# TASK-136: seasonal holiday effects
+# TASK-137: seasonal holiday effects
 
 ## Context & Goal
 Maintainer request (2026-12-25): small UI touches that switch on by themselves on holidays ("for now Christmas, Easter,

@@ -286,6 +286,8 @@ npm run freenet:publish   # build + publish as a new website (first time)
 npm run freenet:update    # build + publish a new version at the same address
 ```
 
+A `v*` tag does the last step by itself: `.github/workflows/freenet-publish.yml` builds the tag and publishes it through the public gateway ([setup](docs/SELF-HOSTING.md#publish-from-github-actions)).
+
 The image filter (its wasm, runtime and model), the translation engine and the stock GIFs are ~75 MB that almost never change, so they live in three extra web containers and a Radica update uploads only the app (~8 MB):
 
 | Container | Holds | Size |
@@ -306,7 +308,7 @@ npm run freenet:filter:publish   # prints the radica-filter contract key
 npm run freenet:litert:publish   # prints the radica-litert contract key
 ```
 
-Put the keys in `ui/freenet-assets.json` (`"key"` for radica-assets, `"filterKey"`, `"litertKey"`), commit it, then publish Radica as usual. `freenet:update` refuses to publish when a container's files changed (e.g. after upgrading the moderator package) and names the `npm run freenet:<name>:update` to run first, and when a key is missing. Publish the containers from the same machine that builds the app (the fingerprint covers the gzipped file).
+Put the keys in `ui/freenet-assets.json` (`"key"` for radica-assets, `"filterKey"`, `"litertKey"`), commit it, then publish Radica as usual. `freenet:update` refuses to publish when a container's files changed (e.g. after upgrading the moderator package) and names the `npm run freenet:<name>:update` to run first, and when a key is missing. The fingerprint covers the exact bytes, and the build gives the same ones on Windows, Linux and macOS.
 
 **Post translation** runs on the reader's device with [Bergamot](https://browser.mt/) (Mozilla's Firefox Translations engine): its engine is in `radica-assets`, and each language's models (to and from English, ~44 MB) are a web container of their own, `radica-lang-<code>`, published once. Languages: `it es fr de` (English is the pivot).
 
