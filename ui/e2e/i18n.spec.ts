@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./offline.ts";
 
-// The interface language (TASK-143). Keys used in the code: tests/i18n.test.ts. Here: the fixed markup, as a browser serialises it.
+// The interface language (TASK-144). Keys used in the code: tests/i18n.test.ts. Here: the fixed markup, as a browser serialises it.
 // The language is switched through Settings: the dev server may give an import("/src/i18n.ts") from the page a copy of its own.
 
 const html = (p: Page) => p.locator("html");
@@ -31,17 +31,22 @@ const wording = (page: Page, sel: string) =>
     ]).filter(Boolean),
   );
 
-test("every fixed text of the page, the Messenger shell and call.html has its Italian", async ({ page }) => {
+test("every fixed text of the page, the Messenger shell, call.html and the Guide has its Italian", async ({ page }) => {
   await page.goto("/call.html"); // any page of the dev server: the markup is read from its source, not from a running app
   const result = await page.evaluate(async () => {
     const load = (path: string) => import(/* @vite-ignore */ path);
     const { staticUnits } = await load("/src/i18n.ts");
     const { messengerShellHtml } = await load("/src/messengerShell.ts");
-    const it: Record<string, string> = (await load("/src/locales/it/index.ts")).default;
+    const app: Record<string, string> = (await load("/src/locales/it/index.ts")).default;
     const source = async (url: string) => (await fetch(url)).text();
     const roots = { "index.html": await source("/index.html"), Messenger: messengerShellHtml(), "call.html": await source("/call.html") };
-    return Object.entries(roots).map(([name, markup]) => {
-      const keys: string[] = staticUnits(new DOMParser().parseFromString(markup, "text/html").body);
+    const guide: Record<string, string> = (await load("/src/locales/it/guide.ts")).default;
+    const body = (markup: string) => new DOMParser().parseFromString(markup, "text/html").body;
+    const all: [string, Element][] = Object.entries(roots).map(([name, markup]) => [name, body(markup)]);
+    all.push(["Guide", body(roots["index.html"]).querySelector("#guide-modal")!]); // the walk of the page skips it
+    return all.map(([name, root]) => {
+      const it = name === "Guide" ? { ...app, ...guide } : app;
+      const keys: string[] = staticUnits(root);
       return { name, count: keys.length, missing: keys.filter((k) => !Object.hasOwn(it, k)).map((k) => `${name}: ${k}`) };
     });
   });
@@ -82,6 +87,20 @@ test("the language changes live, both ways, and is kept", async ({ page }) => {
   await expect(html(page)).toHaveAttribute("lang", "it");
   await expect(page.locator("#open-chat-btn")).toHaveAttribute("title", "Messaggi diretti");
   await expect(page.locator("#ui-lang-select")).toHaveValue("it");
+});
+
+test("the Guide, opened in English, follows a switch and comes back", async ({ page }) => {
+  await signIn(page);
+  await page.locator("#guide-open-btn").evaluate((b: HTMLElement) => b.click());
+  const title = page.locator("#guide-modal h3").first();
+  await expect(title).toContainText("How Radica works");
+  await page.click("#guide-close-btn");
+  await chooseLanguage(page, "it");
+  await page.locator("#guide-open-btn").evaluate((b: HTMLElement) => b.click());
+  await expect(title).toContainText("Come funziona Radica");
+  await page.click("#guide-close-btn");
+  await chooseLanguage(page, "en");
+  await expect(title).toContainText("How Radica works");
 });
 
 test("what people write is not translated, even when it reads like a button", async ({ page }) => {

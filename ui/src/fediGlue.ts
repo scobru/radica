@@ -686,7 +686,7 @@ async function sendReplyText(c: FedlinkClient, object: string, value: string, bt
   }
   const check = analyzeTextContent(text);
   if (check.containsPII || check.isToxic) {
-    const ok = await confirmDialog(t("Local moderation warning: {warnings}. Your reply is public on the fediverse. Send anyway?", { warnings: check.warnings.join(", ") || t("flagged content") }), { okLabel: t("Send anyway") });
+    const ok = await confirmDialog(t("Local moderation warning: {warnings}. Your reply is public on the fediverse. Send anyway?", { warnings: check.warnings.map((w) => t(w)).join(", ") || t("flagged content") }), { okLabel: t("Send anyway") });
     if (!ok) return false;
   }
   try {

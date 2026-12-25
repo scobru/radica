@@ -622,7 +622,7 @@ function hostEnded(id: string): void {
   void (released ?? Promise.resolve()).then(() => post({ ev: "released", call: id }));
 }
 
-/** Host messages held, in order, while the window's language loads (TASK-143). */
+/** Host messages held, in order, while the window's language loads (TASK-144). */
 let held: WindowMessage[] | null = null;
 
 window.radicaCall = (m) => {

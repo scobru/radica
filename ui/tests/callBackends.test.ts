@@ -595,7 +595,7 @@ test("calls rust: the window is controls only", async (t) => {
   assert.deepEqual(take(), [], "the host tells the page itself");
 });
 
-test("calls: with `lang` the window loads its texts first and hears the host's messages in order (TASK-143)", async (t) => {
+test("calls: with `lang` the window loads its texts first and hears the host's messages in order (TASK-144)", async (t) => {
   t.after(() => setUiLang("en"));
   const { $, take } = await callWindow(t, "lang");
   g.document.body = { matches: () => true }; // nothing to translate in the fake page

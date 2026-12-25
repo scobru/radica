@@ -307,7 +307,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
       if (!link) return;
       const roomName =
         S.activeChatPrivateRoom && S.currentIdentity
-          ? await freenet.getPrivateRoomDecryptedName(S.currentIdentity, S.activeChatPrivateRoom)
+          ? await freenet.getPrivateRoomDecryptedName(S.currentIdentity, S.activeChatPrivateRoom, true) // English: it is sent
           : "Private Room";
       if (navigator.share) {
         try {

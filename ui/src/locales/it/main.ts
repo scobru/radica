@@ -161,6 +161,7 @@ const main: Record<string, string> = {
 
   // Blocklists and moderation
   "Stop": "Interrompi",
+  "Stop##trust": "Non fidarti più",
   "Unhide": "Mostra di nuovo",
   "Hide user": "Nascondi utente",
   "blocks {blocks}, reports {reports}": "blocca {blocks}, segnala {reports}",
@@ -255,7 +256,7 @@ const main: Record<string, string> = {
   "Shielded by Web-of-Trust": "Coperto dalla rete di fiducia",
   "Radica asks new accounts for a small proof of work; this post was published without it, likely by a script.": "Radica chiede ai nuovi account una piccola prova di lavoro; questo post è stato pubblicato senza, probabilmente da uno script.",
   "Disliked by {names}": "Dislike di {names}",
-  "Show post": "Mostra post",
+  "Show post": "Mostra",
   "Open single post view": "Apri solo questo post",
   "Edited {when}": "Modificato {when}",
   "edited": "modificato",
@@ -366,7 +367,7 @@ const main: Record<string, string> = {
   "Could not save your RSVP: {error}": "Impossibile salvare la tua risposta: {error}",
 
   // Feed and Moments
-  "No images or videos yet. Share one from the composer or explore more posts.": "Ancora nessuna immagine o video. Condividine uno dal compositore o esplora altri post.",
+  "No images or videos yet. Share one from the composer or explore more posts.": "Ancora nessuna immagine o video. Condividine uno dalla home o esplora altri post.",
   "No fediverse posts yet": "Ancora nessun post dal fediverso",
   "Follow people on Mastodon and the rest of the fediverse, and their public posts show here:": "Segui persone su Mastodon e nel resto del fediverso, e qui vedrai i loro post pubblici:",
   "Sign in or create a key in <b>Identity → Access &amp; backup</b>.": "Accedi o crea una chiave in <b>Identità → Accesso e backup</b>.",
@@ -376,7 +377,7 @@ const main: Record<string, string> = {
   "Set up Fediverse": "Configura il fediverso",
   "Nothing saved yet. Press Save under a post to keep it here.": "Ancora niente di salvato. Premi Salva sotto un post per tenerlo qui.",
   "You haven't published any posts yet.": "Non hai ancora pubblicato nessun post.",
-  "Share your first thought, moment, or event using the composer above!": "Condividi il tuo primo pensiero, momento o evento con il compositore qui sopra!",
+  "Share your first thought, moment, or event using the composer above!": "Condividi il tuo primo pensiero, momento o evento dal riquadro qui sopra!",
   "Show more ({n} left)": "Mostra altri (ne restano {n})",
   "{n} moment|{n} moments": "{n} moment|{n} moments",
   "No videos shared yet": "Ancora nessun video condiviso",

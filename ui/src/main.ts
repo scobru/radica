@@ -906,7 +906,7 @@ function renderAppsLauncher(): void {
             <div class="app-tile-brand">
               <span class="app-tile-icon">${iconHtml}</span>
               <div class="app-tile-title-wrap">
-                <div class="app-tile-name" title="${escapeHtml(app.name)}">${escapeHtml(app.launcherLabel ? t(app.launcherLabel) : app.builtInBtn ? t(app.name) : app.name)}</div>
+                <div class="app-tile-name" title="${escapeHtml(app.builtInBtn ? t(app.name) : app.name)}">${escapeHtml(app.launcherLabel ? t(app.launcherLabel) : app.builtInBtn ? t(app.name) : app.name)}</div>
                 <div class="app-tile-meta">
                   <span class="app-tile-badge">${kindBadge}</span>
                   ${app.launcherLabel ? `<span class="app-tile-badge">${escapeHtml(app.name)}</span>` : ""}
@@ -1895,7 +1895,7 @@ function renderBlocklists() {
     wotToggle.onchange = () => setWotModerationEnabled(wotToggle.checked);
   }
   const row = (pk: string, note: string, action: string) =>
-    `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;" data-act="profile" data-author="${escapeHtml(pk)}">${escapeHtml(getAuthorDisplayName(pk))} <small style="color: var(--text-muted);">${escapeHtml(note)}</small></span><button class="btn-secondary btn-sm" data-act="${action}" data-pk="${escapeHtml(pk)}">${action === "untrust" ? t("Stop") : action === "unhide-user" ? t("Unhide") : t("Remove")}</button></div>`;
+    `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;" data-act="profile" data-author="${escapeHtml(pk)}">${escapeHtml(getAuthorDisplayName(pk))} <small style="color: var(--text-muted);">${escapeHtml(note)}</small></span><button class="btn-secondary btn-sm" data-act="${action}" data-pk="${escapeHtml(pk)}">${action === "untrust" ? t("Stop##trust") : action === "unhide-user" ? t("Unhide") : t("Remove")}</button></div>`;
   const listNote = (c: string): string => {
     const [blocks, reports] = [freenet.blockedBy(c).size, freenet.reportedBy(c).size];
     if (c !== DEFAULT_CURATOR) return t("blocks {blocks}, reports {reports}", { blocks, reports });

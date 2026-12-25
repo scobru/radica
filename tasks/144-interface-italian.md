@@ -1,6 +1,6 @@
-# TASK-143: Radica's interface in Italian
+# TASK-144: Radica's interface in Italian
 
-**Status:** 🟡 IN_PROGRESS
+**Status:** 🟢 DONE (2026-12-25)
 
 ## Context & Goal
 Radica's interface is English only. The maintainer asked (2026-12-25) for a translated interface, Italian first, and approved
@@ -199,13 +199,17 @@ messages is not translated. "Automatic" gives Italian to existing users with an 
 **Phase 2: text made in TypeScript** (all after test-1; six at once, one worktree each)
 - [x] [ui] **ui-3 (A)**: `main.ts`, `notifText.ts`.
 - [x] [core] **core-3 (B)**: chat drawer, media, rooms, `freenet.ts`; `code` on refused-media errors.
+  > fixed (was fail): `roomModals.ts:310` shares the Italian stand-in room name (third argument missing); `messengerDrawer.ts:638` stores it in the new room's name (`roomNameCache`).
 - [x] [core] **core-4 (C)**: messenger, secret chat, calls; `lang` in `open`/`setup`, call window queue, `call.rs`.
+  > fixed (was fail): `messengerChat.ts:2540` puts the Italian stand-in room name (`roomNameCache`) in the message to send.
 - [x] [core] **core-5 (D)**: communities, posts, articles, shortcuts.
 - [x] [core] **core-6 (E)**: identity, fediverse, mail, supporters, preferences.
+  > fixed (was fail): `fediGlue.ts:689` shows the moderation warnings in English (`check.warnings` without `t()`).
 - [x] [core] **core-7 (F)**: Greenhouse, tree, music, radio, app cards, ecosystem.
-- [ ] [test] **test-2**: merge the six; AST coverage strict for all files; unit tests for `notifLabel` and the refused-media `code`; `calls` messages unchanged without `lang`; `cargo test` for `call.rs`; full `npm test`, build, Playwright; look at the main pages in Italian for cut-off labels, desktop and phone width (after: ui-3, core-3…7).
+  > fixed (was fail): `freetunes.ts:545-546` stand-ins "Senza titolo" / "Artista sconosciuto" reach the post text written by `shareReleaseToFeed` (`main.ts`).
+- [x] [test] **test-2**: merge the six; AST coverage strict for all files; unit tests for `notifLabel` and the refused-media `code`; `calls` messages unchanged without `lang`; `cargo test` for `call.rs`; full `npm test`, build, Playwright; look at the main pages in Italian for cut-off labels, desktop and phone width (after: ui-3, core-3…7).
 
 **Phase 3: Guide, docs, release notes**
 - [x] [ui] **ui-4**: `#guide-modal` section on Interface Language; `updates.ts` entry (after: test-2).
 - [x] [ui] **ui-5**: `locales/it/guide.ts` (about 267 units) and `loadGuide()` on every way the Guide opens, button and `page:guide` route (after: ui-4).
-- [ ] [test] **test-3**: Guide coverage and links in `e2e/i18n.spec.ts`; `CHANGELOG.md`, `README.md`; `npm test`, build, Playwright, `npm run ci:e2e`; close the spec (after: ui-5).
+- [x] [test] **test-3**: Guide coverage and links in `e2e/i18n.spec.ts`; `CHANGELOG.md`, `README.md`; `npm test`, build, Playwright, `npm run ci:e2e`; close the spec (after: ui-5).

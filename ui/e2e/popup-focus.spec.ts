@@ -429,7 +429,7 @@ test("popups inside a page: the newsletter panel and the Messenger's own", async
     for (const way of id === "#rm-safety-modal" ? ["button", "outside", "Back"] : ["button", "outside"]) { // one Back step per open page
       await page.evaluate((s) => document.querySelector(s)!.classList.add("open"), id);
       await expectFocusIn(page, id);
-      expect(await page.locator("#open-chat-btn").evaluate((b) => !!b.closest("[inert]"))).toBe(true);
+      await expect.poll(() => page.locator("#open-chat-btn").evaluate((b) => !!b.closest("[inert]"))).toBe(true); // set after the first paint
       if (way === "button") await page.click(close);
       else if (way === "outside") await page.locator(id).click({ position: { x: 4, y: 4 } });
       else await page.goBack();

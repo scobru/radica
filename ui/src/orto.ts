@@ -134,7 +134,7 @@ export function parseOrtoVaultPosts(stateBytes: Uint8Array): OrtoPost[] {
             title: p.title,
             content: typeof p.content === "string" ? p.content : "",
             tags: p.tags,
-            author: authorAlias || String(p.author || "Author"),
+            author: authorAlias || String(p.author || t("Author")),
             authorAlias,
             createdAt: Number(p.createdAt) || Number(r.updated_at) || 0,
           });
@@ -158,7 +158,7 @@ export function ortoPostHref(origin: string, post: OrtoPost): string {
     title: post.title,
     content: post.content,
     tags: post.tags,
-    author: post.authorAlias || post.author || "Author",
+    author: post.authorAlias || post.author || t("Author"),
     createdAt: post.createdAt,
   };
   const payload = encodeB64u(JSON.stringify(data));
@@ -184,7 +184,7 @@ export function parseOrtoUri(input: string): OrtoUri | null {
             title: String(data.title || "Untitled"),
             content: String(data.content || ""),
             tags: data.tags,
-            author: String(data.author || data.authorAlias || "Author"),
+            author: String(data.author || data.authorAlias || t("Author")),
             createdAt: Number(data.createdAt) || 0,
           },
           rawUrl: s,
@@ -246,7 +246,7 @@ export function ortoCard(caption: string, origin = defaultNodeOrigin()): string 
         `<div class="blog-embed-card">` +
           `<div class="blog-embed-head">` +
             `<span class="blog-badge orto-badge">&#x1F331; ${t("Orto Blog")}</span>` +
-            `<span class="blog-embed-sitename">${t("{name}'s Blog", { name: escape(p.author || "Author") })}</span>` +
+            `<span class="blog-embed-sitename">${t("{name}'s Blog", { name: escape(p.author || t("Author")) })}</span>` +
           `</div>` +
           `<a class="blog-embed-title post-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(p.title || t("Untitled"))}</a>` +
           (excerpt ? `<p class="blog-embed-excerpt">${escape(excerpt)}</p>` : "") +

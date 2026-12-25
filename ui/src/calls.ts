@@ -62,7 +62,7 @@ type OpenFields = {
   /** The device choice (TASK-106), sent by the page only to a host with `devices: true` (an object, `{}` = defaults,
    *  so the window shows its Devices menu); the host rebuilds it from known fields, never a host field. */
   devices?: CallDevices;
-  /** The interface language (TASK-143), absent when English: the window loads its texts before it shows anything. */
+  /** The interface language (TASK-144), absent when English: the window loads its texts before it shows anything. */
   lang?: UiLang;
 } & Pick<CallDescription, "p2p">;
 
@@ -532,7 +532,7 @@ export function unheardCallText(name: string): string {
   return tr("{name} hasn't written to you yet, so the call can't ring. Ask them to reply first.", { name });
 }
 
-/** `lang` of `open` and `setup`: nothing in English, so those messages stay as they were before TASK-143. */
+/** `lang` of `open` and `setup`: nothing in English, so those messages stay as they were before TASK-144. */
 export const langField = (): { lang?: UiLang } => (uiLang() === "en" ? {} : { lang: uiLang() });
 
 export interface CallControllerDeps {

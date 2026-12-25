@@ -266,7 +266,7 @@ test("calls: a call event counts only from the page itself or its shell", () => 
 
 // ---- controller ----
 
-test("calls: the interface language goes in `open` only when it is not English (TASK-143)", async (t) => {
+test("calls: the interface language goes in `open` only when it is not English (TASK-144)", async (t) => {
   t.after(() => setUiLang("en"));
   await setUiLang("it");
   const r = rig(t);

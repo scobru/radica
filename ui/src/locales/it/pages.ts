@@ -472,6 +472,7 @@ const pages: Record<string, string> = {
   "keeps your ghost keys, anonymous Sybil-resistant identity certificates": "custodisce le tue ghost key, certificati di identità anonimi e resistenti ai Sybil",
   "Android Launcher": "Launcher Android",
   "minimalist Android launcher with built-in Freenet node, Radica feed, encrypted DMs/calls and Orto sync, alongside Radica and Radica Messenger on Android": "launcher Android minimalista con nodo Freenet integrato, feed Radica, messaggi e chiamate cifrati e sincronizzazione con Orto, accanto a Radica e Radica Messenger su Android",
+  "Author": "Autore",
 };
 
 export default pages;

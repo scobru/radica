@@ -1,4 +1,4 @@
-// Interface language (TASK-143). The English text is the key; a missing translation shows English.
+// Interface language (TASK-144). The English text is the key; a missing translation shows English.
 // Imports nothing and reads no storage: the CLI, call.html and Node tests use it too. English until `initUiLang()`.
 
 export type Catalogue = Record<string, string>;

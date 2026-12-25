@@ -635,7 +635,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
     if (discBtn && st.privateRoom?.is_channel) {
       const channel = st.privateRoom;
       try {
-        const name = roomNameCache.get(channel.id) || "Channel";
+        const name = await freenet.getPrivateRoomDecryptedName(identity, channel, true); // English: it is stored
         await withBusy(discBtn, t("Creating the comments room…"), async (say) => {
           const disc = await freenet.createPrivateRoom(identity, `${name} · Comments`, channel.members, undefined, {});
           say(t("Linking it to the channel…"));

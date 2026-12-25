@@ -2537,7 +2537,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       }
       const link = await deps.onGetInviteLink(targetRoom);
       if (link) {
-        const rName = roomNameCache.get(targetRoom.id) || "Private Room";
+        const rName = await freenet.getPrivateRoomDecryptedName(identity, targetRoom, true); // English: it is sent
         composerInputEl.value += (composerInputEl.value ? "\n" : "") + `Invite to "${rName}": ${link}`;
         fitInput();
         composerInputEl.focus();
