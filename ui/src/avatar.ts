@@ -1,4 +1,5 @@
 // Deterministic, offline avatar generation and client-side image compression for Freenet dApps.
+import { t } from "./i18n.ts";
 
 /**
  * Encodes an SVG string safely into a base64 Data URI.
@@ -92,14 +93,14 @@ function buildDefaultAvatar(seed?: string): string {
 export async function compressAvatarFile(file: File, maxDim = 64, quality = 0.55): Promise<string> {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith("image/")) {
-      return reject(new Error("Selected file is not an image"));
+      return reject(new Error(t("Selected file is not an image")));
     }
 
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Failed to read image file"));
+    reader.onerror = () => reject(new Error(t("Failed to read image file")));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error("Failed to decode image"));
+      img.onerror = () => reject(new Error(t("Failed to decode image")));
       img.onload = () => {
         try {
           const canvas = document.createElement("canvas");
@@ -107,7 +108,7 @@ export async function compressAvatarFile(file: File, maxDim = 64, quality = 0.55
           canvas.height = maxDim;
           const ctx = canvas.getContext("2d");
           if (!ctx) {
-            return reject(new Error("Could not acquire 2D canvas context"));
+            return reject(new Error(t("Could not acquire 2D canvas context")));
           }
 
           // Smooth resampling
@@ -172,7 +173,7 @@ export async function compressPostImageFile(
     const processImage = (src: string) => {
       const img = new Image();
       img.crossOrigin = "anonymous";
-      img.onerror = () => reject(new Error("Failed to load image for post compression"));
+      img.onerror = () => reject(new Error(t("Failed to load image for post compression")));
       img.onload = () => {
         try {
           let width = img.naturalWidth || img.width;
@@ -227,7 +228,7 @@ export async function compressPostImageFile(
       processImage(fileOrUrl);
     } else {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error("Failed to read file"));
+      reader.onerror = () => reject(new Error(t("Failed to read file")));
       reader.onload = () => processImage(reader.result as string);
       reader.readAsDataURL(fileOrUrl);
     }

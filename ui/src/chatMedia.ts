@@ -7,6 +7,7 @@ import { bytesToHex, hexToBytes } from "./crypto.ts";
 import { mediaHashOf } from "./media.ts";
 import { compressPostImageFile } from "./avatar.ts";
 import { escapeHtml as esc } from "./html.ts";
+import { msg, onUiLang, t, uiLocale } from "./i18n.ts";
 import { renderIcon } from "./icons.ts";
 import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, type ImageModerationResult } from "./moderation.ts";
 import { createFragmentedMp4Streamer, frameBlockReason, isFragmentedMp4 } from "./mediaStream.ts";
@@ -156,11 +157,15 @@ export function formatMediaDuration(sec?: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-export function formatBytes(bytes?: number): string {
+/** At most one decimal, in the interface language, no thousands separator. */
+export const uiNumber = (n: number, decimals = 0, locale = uiLocale()): string =>
+  n.toLocaleString(locale, { useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: 1 });
+
+export function formatBytes(bytes?: number, locale?: string): string {
   if (!bytes || bytes <= 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${uiNumber(bytes / (1024 * 1024), 1, locale)} MB`;
 }
 
 export function fileExtensionIcon(filename = ""): string {
@@ -345,23 +350,24 @@ export function maskChatMediaTokens(text: string): { masked: string; restore: (s
   };
 }
 
-/** Human-friendly single-line summary for Inbox previews, Reply banners, Quote boxes, and Search. */
-export function summarizeChatMediaText(text: string, formatPlain?: (t: string) => string): string {
+/** Human-friendly single-line summary for Inbox previews, Reply banners, Quote boxes, and Search. `english`: for a text that is stored. */
+export function summarizeChatMediaText(text: string, formatPlain?: (t: string) => string, english = false): string {
   const { items, caption } = parseChatMedia(text);
   const cleanCaption = (formatPlain ? formatPlain(caption) : caption).replace(/\s+/g, " ").trim();
   if (!items.length) return cleanCaption;
 
   const first = items[0];
-  let badge = "📷 Photo";
+  const word = (en: string) => (english ? en : t(en));
+  let badge = `📷 ${word(msg("Photo"))}`;
   if (first.kind === "voice") {
-    badge = `🎙️ Voice message (${formatMediaDuration(first.durationSec)})`;
+    badge = `🎙️ ${word(msg("Voice message"))} (${formatMediaDuration(first.durationSec)})`;
   } else if (first.kind === "audio") {
-    badge = `🎵 Audio (${formatMediaDuration(first.durationSec)})`;
+    badge = `🎵 ${word(msg("Audio"))} (${formatMediaDuration(first.durationSec)})`;
   } else if (first.kind === "vnote") {
-    badge = `🎥 Video message (${formatMediaDuration(first.durationSec)})`;
+    badge = `🎥 ${word(msg("Video message"))} (${formatMediaDuration(first.durationSec)})`;
   } else if (first.kind === "file") {
-    const sz = first.sizeBytes ? ` (${formatBytes(first.sizeBytes)})` : "";
-    badge = `📄 ${first.filename || "File"}${sz}`;
+    const sz = first.sizeBytes ? ` (${formatBytes(first.sizeBytes, english ? "en" : undefined)})` : "";
+    badge = `📄 ${first.filename || word(msg("File"))}${sz}`;
   }
   if (items.length > 1) badge += ` +${items.length - 1}`;
   if (!cleanCaption) return badge;
@@ -387,10 +393,10 @@ export async function sealChatMedia(plainBytes: Uint8Array): Promise<{
   hash: string;
   keyHex: string;
 }> {
-  if (!plainBytes.byteLength) throw new Error("Media file is empty");
+  if (!plainBytes.byteLength) throw new Error(t("Media file is empty"));
   if (plainBytes.byteLength > MAX_CHAT_MEDIA_PLAIN) {
     throw new Error(
-      `Attachment is ${Math.round(plainBytes.byteLength / 1024)} KB, exceeding Freenet's ${Math.floor(MAX_CHAT_MEDIA_PLAIN / 1024)} KB chat media limit.`
+      t("Attachment is {size} KB, exceeding Freenet's {max} KB chat media limit.", { size: Math.round(plainBytes.byteLength / 1024), max: Math.floor(MAX_CHAT_MEDIA_PLAIN / 1024) })
     );
   }
   const keyHex = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -563,7 +569,7 @@ export async function sealChatMediaChunked(plainBytes: Uint8Array, maxBytes = MA
   }
   if (plainBytes.byteLength > maxBytes) {
     throw new Error(
-      `File is ${Math.round(plainBytes.byteLength / 1024 / 1024)} MB, over the ${Math.floor(maxBytes / 1024 / 1024)} MB limit.`
+      t("File is {size} MB, over the {max} MB limit.", { size: Math.round(plainBytes.byteLength / 1024 / 1024), max: Math.floor(maxBytes / 1024 / 1024) })
     );
   }
   const keyHex = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -913,7 +919,7 @@ function measureImageDimensions(src: string): Promise<{ width: number; height: n
 
 export async function prepareChatImageFile(file: File | Blob, scan = analyzeImageFile): Promise<PreparedChatMedia> {
   if (file.type && !file.type.startsWith("image/")) {
-    throw new Error("Selected file is not an image.");
+    throw new Error(t("Selected file is not an image."));
   }
   const { block } = await checkUploadImage(file, scan);
   if (block) throw new Error(block);
@@ -923,9 +929,9 @@ export async function prepareChatImageFile(file: File | Blob, scan = analyzeImag
     dataUri = await compressPostImageFile(file, 860, 0.7);
     decoded = dataUriToBytesAndMime(dataUri);
   }
-  if (!decoded) throw new Error("Could not encode image.");
+  if (!decoded) throw new Error(t("Could not encode image."));
   if (decoded.bytes.byteLength > MAX_CHAT_MEDIA_PLAIN) {
-    throw new Error("Image is still too large after compression (max 750 KB).");
+    throw new Error(t("Image is still too large after compression (max 750 KB)."));
   }
   const { width, height } = await measureImageDimensions(dataUri);
   const previewUrl = URL.createObjectURL(new Blob([decoded.bytes as BlobPart], { type: decoded.mime }));
@@ -934,7 +940,7 @@ export async function prepareChatImageFile(file: File | Blob, scan = analyzeImag
     kind: "img",
     bytes: decoded.bytes,
     mime: decoded.mime,
-    label: `Photo (${width && height ? `${width}×${height} · ` : ""}${kb} KB)`,
+    label: `${t("Photo")} (${width && height ? `${width}×${height} · ` : ""}${kb} KB)`,
     previewUrl,
     ...(width && height ? { width, height } : {}),
   };
@@ -1018,14 +1024,14 @@ export async function prepareChatAudioFile(
   const filename = file instanceof File ? file.name : "";
   const mime = normalizeAudioMime(file.type, filename);
   if (!mime) {
-    throw new Error("Unsupported audio format. Use MP3, OGG/Opus, WebM, M4A, WAV, or AAC.");
+    throw new Error(t("Unsupported audio format. Use MP3, OGG/Opus, WebM, M4A, WAV, or AAC."));
   }
   const buf = await file.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  if (!bytes.byteLength) throw new Error("Audio file is empty.");
+  if (!bytes.byteLength) throw new Error(t("Audio file is empty."));
   if (bytes.byteLength > MAX_CHAT_FILE_BYTES) {
     const mb = Math.round(bytes.byteLength / 1024 / 1024);
-    throw new Error(`Audio file is ${mb} MB, over the ${MAX_CHAT_FILE_BYTES / 1024 / 1024} MB chat attachment limit.`);
+    throw new Error(t("Audio file is {mb} MB, over the {max} MB chat attachment limit.", { mb, max: MAX_CHAT_FILE_BYTES / 1024 / 1024 }));
   }
 
   let durationSec = knownDurationSec ?? 0;
@@ -1038,7 +1044,7 @@ export async function prepareChatAudioFile(
 
   const previewUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
   const kb = Math.max(1, Math.round(bytes.byteLength / 1024));
-  const baseTitle = kind === "voice" ? "Voice message" : filename ? filename.slice(0, 32) : "Audio";
+  const baseTitle = kind === "voice" ? t("Voice message") : filename ? filename.slice(0, 32) : t("Audio");
   return {
     kind,
     bytes,
@@ -1056,10 +1062,10 @@ export async function prepareChatDocFile(file: File | Blob, explicitName?: strin
   const mime = /^[a-z0-9/+.-]+$/.test(rawMime) ? rawMime : "application/octet-stream";
   const buf = await file.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  if (!bytes.byteLength) throw new Error("File is empty.");
+  if (!bytes.byteLength) throw new Error(t("File is empty."));
   if (bytes.byteLength > MAX_CHAT_FILE_BYTES) {
     const mb = Math.round(bytes.byteLength / 1024 / 1024);
-    throw new Error(`File is ${mb} MB, over the ${MAX_CHAT_FILE_BYTES / 1024 / 1024} MB chat attachment limit.`);
+    throw new Error(t("File is {mb} MB, over the {max} MB chat attachment limit.", { mb, max: MAX_CHAT_FILE_BYTES / 1024 / 1024 }));
   }
   const previewUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
   const sizeBytes = bytes.byteLength;
@@ -1098,7 +1104,7 @@ function pickRecorderMime(): { recorderMime: string; safeMime: string } {
 function tagFallbackCaptureError(err: unknown, fallbackMessage?: string): Error & { code?: string; cause?: unknown } {
   const msg =
     fallbackMessage ||
-    (err instanceof Error && err.message ? err.message : String(err || "Capture unavailable"));
+    (err instanceof Error && err.message ? err.message : String(err || t("Capture unavailable")));
   const error = new Error(msg) as Error & { code?: string; cause?: unknown };
   error.code = "FALLBACK_CAPTURE";
   if (err !== undefined) error.cause = err;
@@ -1186,7 +1192,7 @@ function startNativeVoiceRecording(
       try {
         bridge.cancelVoiceRec?.();
       } catch {}
-      rejectStart(new Error("Native microphone took too long to start."));
+      rejectStart(new Error(t("Native microphone took too long to start.")));
     }, 5000);
 
     const cleanupListener = () => {
@@ -1215,7 +1221,7 @@ function startNativeVoiceRecording(
           rejectStop = rej;
           finishTimer = setTimeout(() => {
             cleanupListener();
-            rej(new Error("Native microphone stop timed out."));
+            rej(new Error(t("Native microphone stop timed out.")));
           }, 8000);
           try {
             bridge.stopVoiceRec?.();
@@ -1290,14 +1296,14 @@ function startNativeVoiceRecording(
 
       if (d.event === "cancelled") {
         cleanupListener();
-        if (!started) rejectStart(new Error("Voice recording cancelled."));
+        if (!started) rejectStart(new Error(t("Voice recording cancelled.")));
         resolveStop?.(null);
         return;
       }
 
       if (d.event === "error") {
         cleanupListener();
-        const err = new Error(d.message || "Native microphone recording failed.");
+        const err = new Error(d.message || t("Native microphone recording failed."));
         if (!started) rejectStart(err);
         rejectStop?.(err);
       }
@@ -1331,8 +1337,8 @@ export async function startVoiceRecording(opts: {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     const msg =
       typeof window !== "undefined" && !window.isSecureContext
-        ? "Microphone requires a secure origin. Replace '127.0.0.1' with 'localhost' in your address bar (http://localhost:7509/...) to grant mic access."
-        : "Microphone access is not available in this browser.";
+        ? t("Microphone requires a secure origin. Replace '127.0.0.1' with 'localhost' in your address bar (http://localhost:7509/...) to grant mic access.")
+        : t("Microphone access is not available in this browser.");
     throw tagFallbackCaptureError(new Error(msg));
   }
 
@@ -1352,7 +1358,7 @@ export async function startVoiceRecording(opts: {
       throw tagFallbackCaptureError(
         new Error(
           isSec
-            ? "Freenet web gateway sandboxes contracts inside an iframe that blocks hardware mic access. You can attach audio files directly, or run via dev server / desktop app."
+            ? t("Freenet web gateway sandboxes contracts inside an iframe that blocks hardware mic access. You can attach audio files directly, or run via dev server / desktop app.")
             : msg
         )
       );
@@ -1362,7 +1368,7 @@ export async function startVoiceRecording(opts: {
 
   if (typeof MediaRecorder === "undefined") {
     stream.getTracks().forEach((t) => t.stop());
-    throw tagFallbackCaptureError(new Error("Audio recording (MediaRecorder) is not supported in this browser."));
+    throw tagFallbackCaptureError(new Error(t("Audio recording (MediaRecorder) is not supported in this browser.")));
   }
 
   const { recorderMime, safeMime } = pickRecorderMime();
@@ -1525,7 +1531,7 @@ export async function startVideoNoteRecording(opts: {
 }): Promise<VideoNoteRecorderSession> {
   const maxSec = Math.max(1, Math.min(MAX_VNOTE_SEC, opts.maxSec ?? MAX_VNOTE_SEC));
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    throw tagFallbackCaptureError(new Error("Camera video recording is unavailable in this browser."));
+    throw tagFallbackCaptureError(new Error(t("Camera video recording is unavailable in this browser.")));
   }
 
   let stream: MediaStream;
@@ -1705,6 +1711,11 @@ async function probeVideoFallbackMeta(file: Blob): Promise<{ durationSec: number
   });
 }
 
+/** An error about the file itself: callers let it through (they test the code, the text may be translated) instead of
+ *  trying the fallback for browsers without WebCodecs. */
+export const refusedMedia = (message: string): Error & { code: "refused" } => Object.assign(new Error(message), { code: "refused" as const });
+export const isRefusedMedia = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === "refused";
+
 /**
  * Scan a circular video message frame-by-frame with Desert Ant (`opts.scan`), crop/transcode to square MP4
  * (with graceful fallback to validated input bytes if WebCodecs H.264 is unavailable), and prepare encrypted payload.
@@ -1736,7 +1747,7 @@ export async function prepareChatVideoNote(
         ? opts.knownDurationSec
         : 0;
     const track = await input.getPrimaryVideoTrack();
-    if (!track) throw new Error("No video track found in this clip.");
+    if (!track) throw refusedMedia(t("No video track found in this clip."));
 
     if (duration <= 0) {
       const probe = await probeVideoFallbackMeta(file);
@@ -1745,7 +1756,7 @@ export async function prepareChatVideoNote(
 
     const plan = videoNotePlan(duration, track.displayWidth, track.displayHeight);
     if (!plan) {
-      throw new Error(`Video message is ${Math.round(duration)}s, over the ${MAX_VNOTE_SEC}s limit.`);
+      throw refusedMedia(t("Video message is {sec}s, over the {max}s limit.", { sec: Math.round(duration), max: MAX_VNOTE_SEC }));
     }
 
     const times = scanTimes(Math.min(duration, MAX_VNOTE_SEC));
@@ -1761,7 +1772,7 @@ export async function prepareChatVideoNote(
         const res = await opts.scan(c);
         const blockReason = frameBlockReason(res, stopAt);
         if (blockReason) {
-          throw new Error(`Video message blocked by on-device moderation (${blockReason}).`);
+          throw refusedMedia(t("Video message blocked by on-device moderation ({reason}).", { reason: t(blockReason) }));
         }
       }
     }
@@ -1800,28 +1811,25 @@ export async function prepareChatVideoNote(
     }
   } catch (err) {
     // Re-throw explicit moderation blocks and duration limit errors immediately
-    const msg = (err as Error)?.message || String(err);
-    if (msg.includes("blocked by on-device moderation") || msg.includes("over the") || msg.includes("No video track")) {
-      throw err;
-    }
+    if (isRefusedMedia(err)) throw err;
   }
 
   if (!outBytes) {
     const fallbackMime = normalizeVideoMime(file.type, filename);
     if (!fallbackMime) {
-      throw new Error("Unsupported video format. Please record or choose an MP4 or WebM video.");
+      throw new Error(t("Unsupported video format. Please record or choose an MP4 or WebM video."));
     }
     const rawBytes = new Uint8Array(await file.arrayBuffer());
-    if (!rawBytes.byteLength) throw new Error("Video message is empty.");
+    if (!rawBytes.byteLength) throw new Error(t("Video message is empty."));
     if (rawBytes.byteLength > MAX_VNOTE_BYTES) {
       const mb = Math.round((rawBytes.byteLength / 1024 / 1024) * 10) / 10;
-      throw new Error(`Video message is ${mb} MB, over the ${MAX_VNOTE_BYTES / 1024 / 1024} MB cap.`);
+      throw new Error(t("Video message is {mb} MB, over the {max} MB cap.", { mb: uiNumber(mb), max: uiNumber(MAX_VNOTE_BYTES / 1024 / 1024) }));
     }
     if (!posterBlob || duration <= 0) {
       const probe = await probeVideoFallbackMeta(file);
       if (duration <= 0) duration = probe.durationSec > 0 ? probe.durationSec : opts?.knownDurationSec ?? 0;
       if (duration > MAX_VNOTE_SEC + 1.5) {
-        throw new Error(`Video message is ${Math.round(duration)}s, over the ${MAX_VNOTE_SEC}s limit.`);
+        throw refusedMedia(t("Video message is {sec}s, over the {max}s limit.", { sec: Math.round(duration), max: MAX_VNOTE_SEC }));
       }
       if (probe.canvas) {
         if (!posterBlob) posterBlob = await canvasToJpegBlob(probe.canvas, 0.78);
@@ -1830,7 +1838,7 @@ export async function prepareChatVideoNote(
           const res = await opts.scan(probe.canvas);
           const blockReason = frameBlockReason(res, stopAt);
           if (blockReason) {
-            throw new Error(`Video message blocked by on-device moderation (${blockReason}).`);
+            throw refusedMedia(t("Video message blocked by on-device moderation ({reason}).", { reason: t(blockReason) }));
           }
         }
       }
@@ -1846,7 +1854,7 @@ export async function prepareChatVideoNote(
     kind: "vnote",
     bytes: outBytes,
     mime: outMime,
-    label: `Video message (${formatMediaDuration(finalDur)} · ${kb} KB)`,
+    label: `${t("Video message")} (${formatMediaDuration(finalDur)} · ${kb} KB)`,
     previewUrl,
     durationSec: finalDur,
     sizeBytes: outBytes.byteLength,
@@ -1871,7 +1879,7 @@ export function chatMediaCardsHtml(items: ChatMediaItem[], title = ""): string {
             : "";
         return `<div class="cm-card cm-img-card" ${attrs}>
           <div class="cm-img-wrap" ${ratio}>
-            <div class="cm-img-status">Decrypting photo…</div>
+            <div class="cm-img-status">${t("Decrypting photo…")}</div>
           </div>
         </div>`;
       }
@@ -1884,9 +1892,9 @@ export function chatMediaCardsHtml(items: ChatMediaItem[], title = ""): string {
           <div class="cm-file-icon">${icon}</div>
           <div class="cm-file-info">
             <div class="cm-file-name" title="${esc(fname)}">${esc(fname)}</div>
-            <div class="cm-file-meta">${esc(sizeStr)} · Encrypted</div>
+            <div class="cm-file-meta">${esc(sizeStr)} · ${t("Encrypted")}</div>
           </div>
-          <button type="button" class="cm-file-download" title="Download ${esc(fname)}" aria-label="Download ${esc(fname)}">${renderIcon("download", { size: 14, className: "icon-xs" })}</button>
+          <button type="button" class="cm-file-download" title="${t("Download {name}", { name: esc(fname) })}" aria-label="${t("Download {name}", { name: esc(fname) })}">${renderIcon("download", { size: 14, className: "icon-xs" })}</button>
         </div>`;
       }
 
@@ -1894,8 +1902,8 @@ export function chatMediaCardsHtml(items: ChatMediaItem[], title = ""): string {
         const durStr = formatMediaDuration(item.durationSec);
         const posterAttr = item.posterHash ? ` data-cm-poster="${esc(item.posterHash)}"` : "";
         return `<div class="cm-card cm-vnote-card" ${attrs} data-cm-dur="${item.durationSec ?? 0}"${posterAttr}>
-          <div class="cm-vnote-stage" role="button" tabindex="0" aria-label="Play video message (${esc(durStr)})">
-            <progress class="cm-vnote-ring" value="0" max="100" aria-label="Video message progress" aria-valuetext="0:00 of ${esc(durStr)}"></progress>
+          <div class="cm-vnote-stage" role="button" tabindex="0" aria-label="${t("Play video message ({duration})", { duration: esc(durStr) })}">
+            <progress class="cm-vnote-ring" value="0" max="100" aria-label="${t("Video message progress")}" aria-valuetext="${t("{current} of {total}", { current: "0:00", total: esc(durStr) })}"></progress>
             <div class="cm-vnote-circle">
               <video class="cm-vnote-video" width="208" height="208" playsinline preload="none" loading="lazy"></video>
               <div class="cm-vnote-overlay" aria-hidden="true">▶</div>
@@ -1903,9 +1911,9 @@ export function chatMediaCardsHtml(items: ChatMediaItem[], title = ""): string {
             </div>
           </div>
           <div class="cm-vnote-controls">
-            <button type="button" class="cm-speed-btn cm-vnote-mute" title="Mute / Unmute" aria-label="Mute or unmute video message" aria-pressed="false">${renderIcon("volume2", { size: 14, className: "icon-xs" })}</button>
-            <button type="button" class="cm-speed-btn cm-vnote-speed" title="Playback speed">1×</button>
-            <button type="button" class="cm-speed-btn cm-vnote-download" title="Download video message" aria-label="Download video message">${renderIcon("download", { size: 14, className: "icon-xs" })}</button>
+            <button type="button" class="cm-speed-btn cm-vnote-mute" title="${t("Mute / Unmute")}" aria-label="${t("Mute or unmute video message")}" aria-pressed="false">${renderIcon("volume2", { size: 14, className: "icon-xs" })}</button>
+            <button type="button" class="cm-speed-btn cm-vnote-speed" title="${t("Playback speed")}">1×</button>
+            <button type="button" class="cm-speed-btn cm-vnote-download" title="${t("Download video message")}" aria-label="${t("Download video message")}">${renderIcon("download", { size: 14, className: "icon-xs" })}</button>
           </div>
         </div>`;
       }
@@ -1920,19 +1928,19 @@ export function chatMediaCardsHtml(items: ChatMediaItem[], title = ""): string {
         .join("");
       const kindBadge =
         item.kind === "voice"
-          ? `${renderIcon("mic", { size: 11, className: "icon-xs" })} <span>Voice</span>`
-          : `${renderIcon("music", { size: 11, className: "icon-xs" })} <span>Audio</span>`;
+          ? `${renderIcon("mic", { size: 11, className: "icon-xs" })} <span>${t("Voice")}</span>`
+          : `${renderIcon("music", { size: 11, className: "icon-xs" })} <span>${t("Audio")}</span>`;
       return `<div class="cm-card cm-audio-card" ${attrs} data-cm-dur="${item.durationSec ?? 0}" data-cm-title="${esc(title.split("\n").find((l) => l.trim())?.trim().slice(0, 120) ?? "")}">
-        <button type="button" class="cm-audio-play" aria-label="Play ${item.kind === "voice" ? "voice message" : "audio"}">▶</button>
+        <button type="button" class="cm-audio-play" aria-label="${item.kind === "voice" ? t("Play voice message") : t("Play audio")}">▶</button>
         <div class="cm-audio-main">
-          <div class="cm-waveform" role="slider" aria-label="Seek audio" tabindex="0">${barsHtml}</div>
+          <div class="cm-waveform" role="slider" aria-label="${t("Seek audio")}" tabindex="0">${barsHtml}</div>
           <div class="cm-audio-meta">
             <span class="cm-audio-time">${esc(durStr)}</span>
             <span class="cm-audio-kind">${kindBadge}</span>
           </div>
         </div>
-        <button type="button" class="cm-speed-btn" title="Playback speed">1×</button>
-        <button type="button" class="cm-speed-btn cm-audio-download" title="Download" aria-label="Download ${item.kind === "voice" ? "voice message" : "audio"}">${renderIcon("download", { size: 14, className: "icon-xs" })}</button>
+        <button type="button" class="cm-speed-btn" title="${t("Playback speed")}">1×</button>
+        <button type="button" class="cm-speed-btn cm-audio-download" title="${t("Download")}" aria-label="${item.kind === "voice" ? t("Download voice message") : t("Download audio")}">${renderIcon("download", { size: 14, className: "icon-xs" })}</button>
       </div>`;
     })
     .join("");
@@ -2022,8 +2030,7 @@ function sharedAudio(): HTMLAudioElement {
   bar.id = "cm-mini-player";
   bar.hidden = true;
   bar.setAttribute("role", "region");
-  bar.setAttribute("aria-label", "Now playing");
-  bar.innerHTML = `<button type="button" class="cm-mini-toggle"></button><span class="cm-mini-title" title="Jump to audio"></span><span class="cm-mini-time"></span><button type="button" class="cm-mini-close" aria-label="Close player" title="Close player">✕</button>`;
+  bar.innerHTML = `<button type="button" class="cm-mini-toggle"></button><span class="cm-mini-title"></span><span class="cm-mini-time"></span><button type="button" class="cm-mini-close">✕</button>`;
   document.body.append(a);
   document.body.append(bar);
   syncMiniPlayerSlot();
@@ -2034,6 +2041,14 @@ function sharedAudio(): HTMLAudioElement {
   const toggle = bar.querySelector<HTMLButtonElement>(".cm-mini-toggle")!;
   const time = bar.querySelector<HTMLElement>(".cm-mini-time")!;
   const titleEl = bar.querySelector<HTMLElement>(".cm-mini-title")!;
+  const closeBtn = bar.querySelector<HTMLElement>(".cm-mini-close")!;
+  const label = () => {
+    bar.setAttribute("aria-label", t("Now playing"));
+    titleEl.title = t("Jump to audio");
+    closeBtn.title = t("Close player");
+    closeBtn.setAttribute("aria-label", t("Close player"));
+  };
+  label();
   titleEl.addEventListener("click", () => {
     if (!player.hash) return;
     const card = document.querySelector(`.cm-card[data-cm-hash="${player.hash}"]`);
@@ -2052,7 +2067,7 @@ function sharedAudio(): HTMLAudioElement {
     const wasHidden = bar.hidden;
     bar.hidden = !player.hash || (a.paused && a.currentTime === 0);
     toggle.textContent = a.paused ? "▶" : "⏸";
-    toggle.setAttribute("aria-label", a.paused ? "Play" : "Pause");
+    toggle.setAttribute("aria-label", a.paused ? t("Play") : t("Pause"));
     const dur = Number.isFinite(a.duration) ? a.duration : 0;
     time.textContent = `${formatMediaDuration(a.currentTime)} / ${formatMediaDuration(dur)}`;
     // dock only when the bar appears: on every timeupdate the slot lookup forced a full style/layout pass (seconds of
@@ -2060,6 +2075,10 @@ function sharedAudio(): HTMLAudioElement {
     if (wasHidden && !bar.hidden) syncMiniPlayerSlot();
   };
   for (const ev of PLAYER_EVENTS) a.addEventListener(ev, paint);
+  onUiLang(() => {
+    label();
+    paint();
+  });
   a.addEventListener("play", () => pauseAllOtherMedia(a));
   a.addEventListener("ended", () => {
     const endedHash = player.hash;
@@ -2067,7 +2086,7 @@ function sharedAudio(): HTMLAudioElement {
     if (endedHash) voiceEndedHandler?.(endedHash);
   });
   toggle.addEventListener("click", () => void (a.paused ? a.play().catch(() => {}) : a.pause()));
-  bar.querySelector(".cm-mini-close")!.addEventListener("click", () => {
+  closeBtn.addEventListener("click", () => {
     a.pause();
     player.hash = "";
     a.removeAttribute("src");
@@ -2173,7 +2192,7 @@ function syncVnoteRing(ring: HTMLProgressElement | null, cur: number, dur: numbe
   ring.value = pct;
   ring.setAttribute("value", String(pct));
   ring.style.setProperty("--value", String(pct));
-  ring.setAttribute("aria-valuetext", `${formatMediaDuration(cur)} of ${formatMediaDuration(dur)}`);
+  ring.setAttribute("aria-valuetext", t("{current} of {total}", { current: formatMediaDuration(cur), total: formatMediaDuration(dur) }));
 }
 
 function hydrateVnoteCard(
@@ -2242,7 +2261,7 @@ function hydrateVnoteCard(
     if (loadStatus === "ready") return true;
     if (loadStatus === "loading") return false;
     loadStatus = "loading";
-    if (badge) badge.textContent = "Decrypting…";
+    if (badge) badge.textContent = t("Decrypting…");
 
     const cached = blobCache.get(cacheKeyOf(item.hash, item.keyHex));
     if (cached) {
@@ -2271,7 +2290,7 @@ function hydrateVnoteCard(
       const ok = await streamer.finish(fullUrl);
       if (!ok) {
         loadStatus = "error";
-        if (badge) badge.textContent = "Tap to retry";
+        if (badge) badge.textContent = t("Tap to retry");
         return false;
       }
       loadStatus = "ready";
@@ -2279,7 +2298,7 @@ function hydrateVnoteCard(
       return true;
     } catch {
       loadStatus = "error";
-      if (badge) badge.textContent = "Tap to retry";
+      if (badge) badge.textContent = t("Tap to retry");
       return false;
     }
   };
@@ -2326,7 +2345,7 @@ function hydrateVnoteCard(
     ev.stopPropagation();
     speedIdx = (speedIdx + 1) % speeds.length;
     video.playbackRate = speeds[speedIdx];
-    speedBtn.textContent = `${speeds[speedIdx]}×`;
+    speedBtn.textContent = `${uiNumber(speeds[speedIdx])}×`;
   });
 }
 
@@ -2362,11 +2381,11 @@ export function fillChatMedia(
       if (!wrap) return;
       const loadImg = () => {
         card.dataset.cmState = "loading";
-        wrap.innerHTML = `<div class="cm-img-status">Decrypting photo…</div>`;
+        wrap.innerHTML = `<div class="cm-img-status">${t("Decrypting photo…")}</div>`;
         void resolveChatMediaUrl(item, getSealed).then((blobUrl) => {
           if (!blobUrl) {
             card.dataset.cmState = "missing";
-            wrap.innerHTML = `<button type="button" class="cm-retry-btn">Photo not on node yet · Tap to retry</button>`;
+            wrap.innerHTML = `<button type="button" class="cm-retry-btn">${t("Photo not on node yet · Tap to retry")}</button>`;
             wrap.querySelector(".cm-retry-btn")?.addEventListener("click", (ev) => {
               ev.stopPropagation();
               loadImg();
@@ -2376,7 +2395,7 @@ export function fillChatMedia(
           card.dataset.cmState = "ready";
           const img = document.createElement("img");
           img.src = blobUrl;
-          img.alt = "Encrypted chat photo";
+          img.alt = t("Encrypted chat photo");
           img.loading = "lazy";
           wrap.innerHTML = "";
           wrap.appendChild(img);
@@ -2411,7 +2430,7 @@ export function fillChatMedia(
 
     const bars = Array.from(wfEl.querySelectorAll<HTMLElement>(".cm-wf-bar"));
     const knownDur = Number(card.dataset.cmDur || 0);
-    const title = card.dataset.cmTitle || (kind === "voice" ? "Voice message" : "Audio");
+    const title = card.dataset.cmTitle || (kind === "voice" ? t("Voice message") : t("Audio"));
     const speeds = [1, 1.5, 2];
     let speedIdx = 0;
     let loading = false;
@@ -2434,7 +2453,7 @@ export function fillChatMedia(
       const lit = Math.round((dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0) * bars.length);
       bars.forEach((b, i) => b.classList.toggle("played", i < lit));
       timeEl.textContent = playing || cur > 0 ? `${formatMediaDuration(cur)} / ${formatMediaDuration(dur)}` : formatMediaDuration(dur);
-      if (on && speedBtn) speedBtn.textContent = `${shared.playbackRate}×`;
+      if (on && speedBtn) speedBtn.textContent = `${uiNumber(shared.playbackRate)}×`;
     };
     for (const ev of PLAYER_EVENTS) shared.addEventListener(ev, sync);
     sync();
@@ -2443,12 +2462,12 @@ export function fillChatMedia(
       if (mine()) return true;
       if (loading) return false;
       loading = true;
-      timeEl.textContent = "Decrypting…";
+      timeEl.textContent = t("Decrypting…");
       playBtn.disabled = true;
       try {
         const blobUrl = await resolveChatMediaUrl(item, getSealed);
         if (!blobUrl) {
-          timeEl.textContent = "Not on node · Retry";
+          timeEl.textContent = t("Not on node · Retry");
           return false;
         }
         loadInPlayer(hash, blobUrl, title, speeds[speedIdx]);
@@ -2499,7 +2518,7 @@ export function fillChatMedia(
       ev.stopPropagation();
       speedIdx = (speedIdx + 1) % speeds.length;
       if (mine()) shared.playbackRate = speeds[speedIdx];
-      speedBtn.textContent = `${speeds[speedIdx]}×`;
+      speedBtn.textContent = `${uiNumber(speeds[speedIdx])}×`;
     });
   });
 }
