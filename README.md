@@ -287,7 +287,7 @@ npm run freenet:publish   # build + publish as a new website (first time)
 npm run freenet:update    # build + publish a new version at the same address
 ```
 
-A `v*` tag does the last step by itself: `.github/workflows/freenet-publish.yml` builds the tag and publishes it through the public gateway ([setup](docs/SELF-HOSTING.md#publish-from-github-actions)).
+A `v*` tag, or **Run workflow** on `master`, does the last step on GitHub: `.github/workflows/freenet-publish.yml` builds the tag and publishes it through the public gateway ([setup](docs/SELF-HOSTING.md#publish-from-github-actions)).
 
 The image filter (its wasm, runtime and model), the translation engine and the stock GIFs are ~75 MB that almost never change, so they live in three extra web containers and a Radica update uploads only the app (~8 MB):
 
