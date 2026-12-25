@@ -92,6 +92,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-108` | Testnet personas claim their @handles | 🟢 DONE (2026-12-14) | Low | [`tasks/108-testnet-handles.md`](tasks/108-testnet-handles.md) |
 | `TASK-111` | Move a Mastodon account's followers to the fedlink handle (aliases) | 🟢 DONE (2026-12-14) | Medium | [`tasks/111-fedlink-aliases.md`](tasks/111-fedlink-aliases.md) |
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
+| `TASK-137` | Seasonal holiday effects (Christmas, New Year, Easter, Halloween) | 🟢 DONE (2026-12-25) | Low | [`tasks/137-seasonal-effects.md`](tasks/137-seasonal-effects.md) |
 | `TASK-136` | Publish Radica to Freenet from GitHub Actions | 🟡 IN_PROGRESS | Medium | [`tasks/136-freenet-publish-ci.md`](tasks/136-freenet-publish-ci.md) |
 | `TASK-135` | Moments window marks media sensitive without telling the author | 🟢 DONE (2026-12-24) | Medium | [`tasks/135-moments-sensitive-choice.md`](tasks/135-moments-sensitive-choice.md) |
 | `TASK-134` | Fediverse pictures from the bridge's copy on Freenet | 🟢 DONE (2026-12-24) | Medium | [`tasks/134-fediverse-pictures.md`](tasks/134-fediverse-pictures.md) |

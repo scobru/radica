@@ -30,6 +30,15 @@
 @keyframes root-grow {
   to { stroke-dashoffset: 0; }
 }
+/* seasonal effect (seasonal.ts): above cards, below chat header, popups, navbar and modals */
+.seasonal-fx {
+  position: fixed;
+  inset: 0;
+  width: calc(100vw / var(--ui-zoom, 1));
+  height: calc(100vh / var(--ui-zoom, 1));
+  pointer-events: none;
+  z-index: 19;
+}
 .ms {
   animation: ms-in 0.45s ease both;
   animation-delay: calc(var(--i, 0) * 90ms);
