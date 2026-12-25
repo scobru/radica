@@ -1,9 +1,9 @@
 // Orto blog integration (github.com/scobru/orto) for Radica.
-// Orto public blog posts on Freenet are replicated via its vault contract
-// (orto_vault.wasm, parameterized by Viso persona or key) or shared as #fblog=<payload> links.
-import { ContractKey } from "@freenetorg/freenet-stdlib";
-import { blake3 } from "@noble/hashes/blake3.js";
-import { bytesToHex, hexToBytes } from "./crypto.ts";
+// An Orto blog is one public contract (orto_vault.wasm) of its owner's 32-byte key, the "blog key" in base58; for a Viso
+// persona that is the Radica pubkey. Links are #blog=<key>[/<post id>]; older #fblog=<payload> links carry the post itself.
+import type { ContractKey } from "@freenetorg/freenet-stdlib";
+import { keyOf } from "./contractKey.ts";
+import { bytesToHex, fromBase58, hexToBytes, toBase58 } from "./crypto.ts";
 import { escapeHtml as escape } from "./html.ts";
 import { nodeOrigin } from "./nodeAddress.ts";
 
@@ -23,9 +23,15 @@ export interface OrtoPost {
 
 export interface OrtoBlog {
   title: string;
-  author: string;
   posts: OrtoPost[];
-  url?: string;
+  /** The blog key in base58; none for a single `#fblog=` post. */
+  key?: string;
+}
+
+export interface OrtoBlogAddress {
+  hex: string;
+  key: string;
+  postId?: string;
 }
 
 export function decodeB64u(str: string): string {
@@ -58,18 +64,55 @@ export function cleanExcerpt(md: string, maxLength = 160): string {
 
 export const defaultNodeOrigin = nodeOrigin;
 
-/** Compute the Freenet contract key for an Orto vault derived from a Viso persona (32-byte hex). */
-export async function ortoVaultKey(personaHex: string): Promise<ContractKey> {
-  const personaBytes = hexToBytes(personaHex);
-  const saltDigest = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode("orto-vault-v1|viso|" + personaHex))
-  );
-  const saltBytes = saltDigest.slice(0, 16);
-  const appPathBytes = new TextEncoder().encode(ORTO_PATH);
-  const params = new Uint8Array([...personaBytes, ...saltBytes, ...appPathBytes]);
-  const codeHash = hexToBytes(ORTO_VAULT_CODE_HASH);
-  const instance = blake3(new Uint8Array([...codeHash, ...params]));
-  return new ContractKey(instance, codeHash);
+const BLOG_LINK = /[#&]\/?blog=([^/&#\s]+)(?:\/([^&#\s]*))?/i;
+
+/** A blog address from what the user pastes: a `#blog=<key>[/<post id>]` link or a bare blog key (base58 or hex). */
+export function ortoBlogKey(input: string): OrtoBlogAddress | null {
+  const s = input.trim();
+  const link = BLOG_LINK.exec(s);
+  const typed = link ? link[1] : s;
+  let bytes: Uint8Array;
+  if (/^[0-9a-f]{64}$/i.test(typed)) bytes = hexToBytes(typed.toLowerCase());
+  else if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(typed)) bytes = fromBase58(typed);
+  else return null;
+  if (bytes.length !== 32) return null;
+  let postId = link?.[2];
+  try {
+    postId = postId && decodeURIComponent(postId);
+  } catch {} // a bad escape stays as typed
+  return { hex: bytesToHex(bytes), key: toBase58(bytes), ...(postId ? { postId } : {}) };
+}
+
+/** The two contracts a blog can live in: published by a Viso persona in Orto, or by a plain Orto key. */
+export function ortoBlogKeys(hex: string): [ContractKey, ContractKey] {
+  const text = new TextEncoder();
+  const plain = new Uint8Array([...hexToBytes(hex), ...text.encode("orto-public-blog")]);
+  return [
+    keyOf(ORTO_VAULT_CODE_HASH, new Uint8Array([...plain, ...text.encode(ORTO_PATH)])),
+    keyOf(ORTO_VAULT_CODE_HASH, plain),
+  ];
+}
+
+/** Read a blog from the first of its two contracts that has posts. Null when neither has any. */
+export async function readOrtoBlog(
+  hex: string,
+  getRaw: (k: ContractKey) => Promise<Uint8Array | null>
+): Promise<OrtoBlog | null> {
+  try {
+    const posts = await Promise.any(
+      ortoBlogKeys(hex).map(async (k) => {
+        const raw = await getRaw(k);
+        const found = raw ? parseOrtoVaultPosts(raw) : [];
+        if (!found.length) throw new Error("no posts");
+        return found;
+      })
+    );
+    const key = toBase58(hexToBytes(hex));
+    const alias = posts[0].authorAlias;
+    return { title: alias && !alias.startsWith("fn_") ? alias : key.slice(0, 10), posts, key };
+  } catch {
+    return null;
+  }
 }
 
 /** Parse public blog posts from an Orto vault state JSON. */
@@ -84,13 +127,14 @@ export function parseOrtoVaultPosts(stateBytes: Uint8Array): OrtoPost[] {
       try {
         const p = typeof r.data === "string" ? JSON.parse(r.data) : r.data;
         if (typeof p?.title === "string") {
+          const authorAlias = p.authorAlias ? String(p.authorAlias) : undefined;
           posts.push({
-            id: p.id || k.slice(6),
+            id: String(p.id || k.slice(6)),
             title: p.title,
             content: typeof p.content === "string" ? p.content : "",
             tags: p.tags,
-            author: p.authorAlias || p.author || "Author",
-            authorAlias: p.authorAlias,
+            author: authorAlias || String(p.author || "Author"),
+            authorAlias,
             createdAt: Number(p.createdAt) || Number(r.updated_at) || 0,
           });
         }
@@ -102,7 +146,11 @@ export function parseOrtoVaultPosts(stateBytes: Uint8Array): OrtoPost[] {
   }
 }
 
-/** Generate a direct Orto Freenet URL to open a specific blog post via #fblog hash. */
+/** A blog, or one of its posts, in Orto's own web app. */
+export const ortoBlogHref = (origin: string, key: string, postId?: string): string =>
+  `${origin}${ORTO_PATH}#blog=${key}${postId ? `/${encodeURIComponent(postId)}` : ""}`;
+
+/** The older link that carries the whole post (`#fblog=`), for a post that came from one. */
 export function ortoPostHref(origin: string, post: OrtoPost): string {
   const data = {
     id: post.id,
@@ -118,8 +166,10 @@ export function ortoPostHref(origin: string, post: OrtoPost): string {
 
 const TRAILING_PUNCT = /[.,;:!?)\]]+$/;
 
+export type OrtoUri = { post?: OrtoPost; blog?: OrtoBlogAddress; isOrtoSite?: boolean; rawUrl: string };
+
 /** Parse an Orto blog URI or hash from what the user posts. */
-export function parseOrtoUri(input: string): { post?: OrtoPost; isOrtoSite?: boolean; rawUrl: string } | null {
+export function parseOrtoUri(input: string): OrtoUri | null {
   const s = input.trim();
   const fblogMatch = s.match(/(?:^|[#&])\/?fblog=([A-Za-z0-9_-]+)/);
   if (fblogMatch) {
@@ -141,6 +191,9 @@ export function parseOrtoUri(input: string): { post?: OrtoPost; isOrtoSite?: boo
       }
     } catch {}
   }
+  // Links only: a bare ORTO_SITE is itself a well-formed blog key.
+  const blog = BLOG_LINK.test(s) ? ortoBlogKey(s) : null;
+  if (blog) return { blog, rawUrl: s };
   if (s.includes(ORTO_SITE)) {
     return { isOrtoSite: true, rawUrl: s };
   }
@@ -148,13 +201,31 @@ export function parseOrtoUri(input: string): { post?: OrtoPost; isOrtoSite?: boo
 }
 
 /** Detect an Orto blog link in a caption. */
-export function ortoInCaption(caption: string): { post?: OrtoPost; isOrtoSite?: boolean; rawUrl: string } | null {
-  // Matches #fblog=... links or Orto contract web links
-  const re = /(?:https?:\/\/[^\s<>"']+|freenet:[^\s<>"']+|\/v[12]\/contract\/[^\s<>"']*)?(?:#\/?fblog=[A-Za-z0-9_-]+|9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ[^\s<>"']*)/gi;
+export function ortoInCaption(caption: string): OrtoUri | null {
+  // Matches #fblog=... and #blog=... links or Orto contract web links
+  const re = /(?:https?:\/\/[^\s<>"']+|freenet:[^\s<>"']+|\/v[12]\/contract\/[^\s<>"']*)?(?:#\/?fblog=[A-Za-z0-9_-]+|[#&]\/?blog=[A-Za-z0-9]{32,64}(?:\/[^\s<>"'&#]*)?|9eBjDkH6ZXA6ehUyWBBjT6Xg4tQE4ALZjSsgXERds4yZ[^\s<>"']*)/gi;
   const m = re.exec(caption);
   if (!m) return null;
   const cleaned = m[0].replace(TRAILING_PUNCT, "");
   return parseOrtoUri(cleaned);
+}
+
+/** The inside of a `#blog=` card. All texts are escaped here. */
+function blogCardBody(c: { site?: string; title: string; href: string; excerpt?: string; meta?: string }): string {
+  return (
+    `<div class="blog-embed-card">` +
+      `<div class="blog-embed-head">` +
+        `<span class="blog-badge orto-badge">&#x1F331; Orto Blog</span>` +
+        (c.site ? `<span class="blog-embed-sitename">${escape(c.site)}</span>` : "") +
+      `</div>` +
+      `<a class="blog-embed-title post-link" href="${escape(c.href)}" target="_blank" rel="noopener noreferrer">${escape(c.title)}</a>` +
+      (c.excerpt ? `<p class="blog-embed-excerpt">${escape(c.excerpt)}</p>` : "") +
+      `<div class="blog-embed-footer">` +
+        (c.meta ? `<span class="blog-embed-meta">${escape(c.meta)}</span>` : "") +
+        `<a class="blog-embed-btn btn-secondary btn-sm post-link" href="${escape(c.href)}" target="_blank" rel="noopener noreferrer">Read on Orto &nearr;</a>` +
+      `</div>` +
+    `</div>`
+  );
 }
 
 /** Render an embedded Orto blog preview card if the caption contains an Orto blog link. */
@@ -187,6 +258,15 @@ export function ortoCard(caption: string, origin = defaultNodeOrigin()): string 
     );
   }
 
+  if (match.blog) {
+    const { hex, key, postId } = match.blog;
+    return (
+      `<div class="orto-card blog-post-card" data-blog="${hex}" data-post="${escape(postId ?? "")}">` +
+        blogCardBody({ title: postId ? "Post on Orto" : "Blog on Orto", href: ortoBlogHref(origin, key, postId) }) +
+      `</div>`
+    );
+  }
+
   if (match.isOrtoSite) {
     const href = `${origin}/v1/contract/web/${ORTO_SITE}/#/`;
     return (
@@ -208,8 +288,34 @@ export function ortoCard(caption: string, origin = defaultNodeOrigin()): string 
   return "";
 }
 
-/** Hydrate any asynchronous Orto cards if needed. */
-export function fillOrto(_root: ParentNode): void {
-  // Synchronous fblog cards are self-contained; hook for future dynamic fetching
+/** Fill `#blog=` cards from Freenet. A hidden author's blog is not read, and a missing one stays the plain link it is. */
+export function fillOrto(
+  root: ParentNode,
+  freenet: { ortoBlogAt: (hex: string) => Promise<OrtoBlog | null> },
+  { mask, hidden }: { mask: (text: string) => string; hidden: (pubkey: string) => boolean }
+): void {
+  const origin = defaultNodeOrigin();
+  root.querySelectorAll<HTMLElement>(".orto-card[data-blog]:not([data-state])").forEach((card) => {
+    const at = ortoBlogKey(card.dataset.blog ?? "");
+    if (!at || hidden(at.hex)) return;
+    card.dataset.state = "loading";
+    void freenet.ortoBlogAt(at.hex).then((blog) => {
+      card.dataset.state = blog ? "ready" : "missing";
+      if (!blog) return;
+      const post = blog.posts.find((p) => p.id === card.dataset.post);
+      card.innerHTML = post
+        ? blogCardBody({
+            site: mask(blog.title),
+            title: mask(post.title || "Untitled"),
+            href: ortoBlogHref(origin, at.key, post.id),
+            excerpt: mask(cleanExcerpt(post.content, 180)),
+            meta: post.createdAt ? new Date(post.createdAt).toLocaleDateString() : "",
+          })
+        : blogCardBody({
+            title: mask(blog.title),
+            href: ortoBlogHref(origin, at.key),
+            meta: `${blog.posts.length} ${blog.posts.length === 1 ? "post" : "posts"}`,
+          });
+    });
+  });
 }
-

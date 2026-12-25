@@ -12,7 +12,7 @@ import {
   type RedditFlairFilter,
   type RedditViewMode,
 } from "./communitiesPage.ts";
-import { linkify, renderCaption, renderPost, renderComment, nodeOrigin } from "./caption.ts";
+import { linkify, maskText, renderCaption, renderPost, renderComment, nodeOrigin } from "./caption.ts";
 import { deltaCard, fillDelta } from "./delta.ts";
 import { ortoCard, fillOrto } from "./orto.ts";
 import { asocialCard, fillAsocial } from "./asocial.ts";
@@ -584,7 +584,7 @@ function renderCommunitiesPage() {
   fillFreepolls(redditThreadsContainer, pollNet);
   fillFreenames(redditThreadsContainer, freenet);
   fillDelta(redditThreadsContainer, freenet);
-  fillOrto(redditThreadsContainer);
+  fillOrto(redditThreadsContainer, freenet, { mask: maskText, hidden: getModerationPolicy([]).isAuthorHidden });
   fillAsocial(redditThreadsContainer);
   fillFh(redditThreadsContainer, freenet, nodeOrigin());
   fillWormhole(redditThreadsContainer);

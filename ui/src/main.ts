@@ -41,7 +41,7 @@ import {
 import { getIdentity, personaName } from "./crypto";
 import { maskText, plainMentions, renderCaption, renderPost, renderComment, mentionsIn, nodeOrigin, trendingTags } from "./caption.ts";
 import { deltaPrefixOf, pageHref, deltaCard, fillDelta } from "./delta.ts";
-import { ortoCard, fillOrto, ortoPostHref, ORTO_SITE } from "./orto.ts";
+import { ortoCard, fillOrto, ortoBlogHref, ortoPostHref } from "./orto.ts";
 import { asocialCard, fillAsocial, asocialPersonOf, asocialProfileCard } from "./asocial.ts";
 import { fhCard, fillFh, fhProfileCard } from "./fh.ts";
 import { wormholeCard, fillWormhole } from "./wormhole.ts";
@@ -3498,7 +3498,7 @@ function renderSinglePostContent(post: Post): void {
   fillFreepolls(singlePostBody, pollNet);
   fillFreenames(singlePostBody, freenet);
   fillDelta(singlePostBody, freenet);
-  fillOrto(singlePostBody);
+  fillOrto(singlePostBody, freenet, { mask: maskText, hidden: isHiddenAuthor });
   fillAsocial(singlePostBody);
   fillFh(singlePostBody, freenet, nodeOrigin());
   fillWormhole(singlePostBody);
@@ -3919,7 +3919,7 @@ function renderTimeline() {
   fillFreepolls(postsContainer, pollNet);
   fillFreenames(postsContainer, freenet);
   fillDelta(postsContainer, freenet);
-  fillOrto(postsContainer);
+  fillOrto(postsContainer, freenet, { mask: maskText, hidden: isHiddenAuthor });
   fillAsocial(postsContainer);
   fillFh(postsContainer, freenet, nodeOrigin());
   fillWormhole(postsContainer);
@@ -6284,7 +6284,6 @@ async function renderNames(pubkey: string) {
 
 /** The Delta blog a persona named (set in Edit Profile): a card with its name and all its pages, opening in Delta. */
 
-/** The Orto blog of a persona (from their Orto vault on Freenet or custom URL): a card with its posts. */
 /** Build wallet chip markup for `#uview-wallets` and `#pp-wallets`. */
 function renderWalletChipsHtml(w: Wallets): string {
   return WALLET_KINDS.filter((k) => w[k.kind])
@@ -6340,19 +6339,23 @@ async function renderWallets(pubkey: string) {
 wireWalletChipClicks(document.getElementById("uview-wallets"));
 wireWalletChipClicks(document.getElementById("pp-wallets"));
 
+/** The public Orto blog of a persona (the address they set, else their own blog key): a card with its posts. */
 async function renderOrtoBlog(pubkey: string) {
   if (!uviewOrtoBlog) return;
   const stillHere = () => uviewKey.textContent === pubkey;
   const draw = async () => {
+    const address = freenet.ortoBlogOf(pubkey);
     const blog = await freenet.ortoBlog(pubkey);
-    if (!stillHere()) return;
+    // the owner's address may arrive while this read waits: the draw after the refresh shows that blog
+    if (!stillHere() || freenet.ortoBlogOf(pubkey) !== address) return;
     if (!blog || !blog.posts.length) return void (uviewOrtoBlog.innerHTML = "");
     const origin = nodeOrigin();
-    const blogUrl = blog.url || `${origin}/v1/contract/web/${ORTO_SITE}/#/`;
+    const { key } = blog; // none when the address is a legacy #fblog= link: one post, no blog to open
+    const blogUrl = key ? ortoBlogHref(origin, key) : ortoPostHref(origin, blog.posts[0]);
     const head = (title: string) =>
       `<div class="blog-card-head">` +
       `<span class="link-card-icon" aria-hidden="true">&#x1F331;</span>` +
-      `<span class="link-card-text"><span class="link-card-host">Blog on Orto</span><span class="link-card-title">${escapeHtml(title)}</span>` +
+      `<span class="link-card-text"><span class="link-card-host">Blog on Orto</span><span class="link-card-title">${escapeHtml(maskText(title))}</span>` +
       `</span>` +
       `<div class="blog-card-actions">` +
       `<a class="blog-card-open" href="${escapeHtml(blogUrl)}" target="_blank" rel="noopener noreferrer" title="Open on Orto" aria-label="Open on Orto">\u2197</a>` +
@@ -6364,8 +6367,8 @@ async function renderOrtoBlog(pubkey: string) {
     const pages = blog.posts
       .slice(0, 10)
       .map((p) => {
-        const href = ortoPostHref(origin, p);
-        return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.title || "Untitled")}</a>`;
+        const href = key ? ortoBlogHref(origin, key, p.id) : ortoPostHref(origin, p);
+        return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(maskText(p.title || "Untitled"))}</a>`;
       })
       .join("");
     const wasCollapsed = uviewOrtoBlog.querySelector(".blog-card")?.classList.contains("collapsed");
@@ -6374,9 +6377,11 @@ async function renderOrtoBlog(pubkey: string) {
       (pages ? `<div class="blog-card-pages">${pages}</div>` : "") +
       `</div>`;
   };
-  await draw();
-  await freenet.refreshLog(`orto/${pubkey}`, false, true);
-  if (stillHere()) await draw();
+  // side by side: a persona without a blog can wait for a timeout, the owner's address must not
+  await Promise.all([
+    draw(),
+    freenet.refreshLog(`orto/${pubkey}`, false, true).then(() => (stillHere() ? draw() : undefined)),
+  ]);
 }
 
 /** The Asocial games profile of a persona: a card with their key, nickname, works, and link to Asocial. */

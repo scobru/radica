@@ -1934,7 +1934,7 @@
             <li><b>FreeNames</b>: write <code>fn:name</code> or <code>freenet:name/sub</code> in a post or chat and Radica resolves it to the target contract with a preview card. Names and zone sites owned by your Viso persona show automatically on your profile.</li>
             <li><b>FreeTunes &amp; FreePolls</b>: a FreeTunes release or artist link becomes an interactive player with tracklist and cover art; a track keeps playing while the feed updates; artists' releases appear on their profile; <b>▤ Poll</b> in the composer (or a FreePolls link) embeds a live poll.</li>
             <li><b>Fisherman's Horizon</b>: share curated Freenet bookmark lists (<code>#/u/&lt;persona&gt;</code>) directly in feed &amp; chat with clickable site pills, and show your pinned Freenet sites on your Radica profile.</li>
-            <li><b>Orto &amp; Delta</b>: links to Orto blog posts (<code>#fblog=…</code>) and Delta pages show article preview cards, your public blogs appear on your profile, and Orto's Feeds tab can read the people you follow on Radica.</li>
+            <li><b>Orto &amp; Delta</b>: links to Orto blogs and posts (<code>#blog=…</code>) and Delta pages show preview cards read from Freenet, and your public blogs appear on your profile. Your Orto blog shows by itself if you sign in to Orto with the same Viso identity; otherwise choose <b>Copy my blog key</b> in Orto and paste the key or a link to your blog in <b>Edit Profile → Orto Blog</b>. Also, Orto's Feeds tab can read the people you follow on Radica.</li>
             <li><b>Asocial</b>: links to HTML5/WASM games on Asocial (<code>#work/&lt;publisher&gt;/&lt;title&gt;</code>) open an interactive sandboxed arcade player right in the feed or chat, and creators can link their Asocial profile in Edit Profile.</li>
             <li><b>FreeHole</b>: share and receive sovereign files over Freenet chunk contracts with mnemonic codes (<code>fh:&lt;code&gt;</code>) embedded directly in feed posts and chat.</li>
             <li><b>Freetree</b>: link your decentralized Linktree profile (<code>#&lt;handle&gt;</code>) on your Radica profile, and share interactive link hub cards for Delta link collections.</li>
@@ -1965,7 +1965,7 @@
             <li><b>Proof-of-work delegate</b> (post/FreePolls challenges) &mdash; <code>f10f40a3…ce78925f</code></li>
             <li><b>GhostKey delegate</b> (verifies a Freenet GhostKey proof) &mdash; <code>1912d99e…5c526dc2</code></li>
           </ul>
-          <p><b>Other Freenet apps it reads or writes</b>: Viso (identity), FreeNames (name registry &amp; zone sites), Fisherman's Horizon (bookmark lists), FreeTunes (release directory), FreePolls (polls &amp; its ante/proof-of-work delegate), Asocial (games site &amp; records), Freetree (link hubs), Delta (pages, pointer &amp; bundled sites), Orto (blog vault), and the native Freenet Mail inbox contract (v1/v2).</p>
+          <p><b>Other Freenet apps it reads or writes</b>: Viso (identity), FreeNames (name registry &amp; zone sites), Fisherman's Horizon (bookmark lists), FreeTunes (release directory), FreePolls (polls &amp; its ante/proof-of-work delegate), Asocial (games site &amp; records), Freetree (link hubs), Delta (pages, pointer &amp; bundled sites), Orto (public blog), and the native Freenet Mail inbox contract (v1/v2).</p>
         </details>
 
         <details><summary>🧩 Apps Launcher (Freenet Ecosystem)</summary>
@@ -2930,7 +2930,7 @@
           <input type="text" id="modal-delta-input" class="composer-input" style="min-height: auto; margin-bottom: 12px; font-size: 0.8rem;" placeholder="Paste your Delta site address" />
 
           <label style="font-size: 0.85rem; font-weight: 600;">Orto Blog (Optional)</label>
-          <input type="text" id="modal-orto-input" class="composer-input" style="min-height: auto; margin-bottom: 12px; font-size: 0.8rem;" placeholder="Paste your Orto blog address or link" />
+          <input type="text" id="modal-orto-input" class="composer-input" style="min-height: auto; margin-bottom: 12px; font-size: 0.8rem;" placeholder="Paste your Orto blog key or link" />
 
           <label style="font-size: 0.85rem; font-weight: 600;">Asocial Games Profile (Optional)</label>
           <input type="text" id="modal-asocial-input" class="composer-input" style="min-height: auto; margin-bottom: 12px; font-size: 0.8rem;" placeholder="Paste your Asocial author key or #person/... link" />
