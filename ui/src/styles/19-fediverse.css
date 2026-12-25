@@ -90,6 +90,9 @@
   font-size: 0.82rem;
   color: var(--text-muted);
 }
+.fedi-follow-form input + label {
+  margin-top: 10px;
+}
 .fedi-follow-row {
   display: flex;
   gap: 8px;
@@ -103,7 +106,7 @@
   flex-shrink: 0;
 }
 /* TASK-104: disabled controls must look disabled, with no hover or press effect */
-#identity-panel-fediverse :is(button, input):disabled {
+#identity-panel-fediverse :is(button, input, textarea):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -517,7 +520,7 @@
   .fedi-card .fedi-action:focus-visible {
     outline: 2px solid Highlight;
   }
-  #identity-panel-fediverse :is(button, input):disabled,
+  #identity-panel-fediverse :is(button, input, textarea):disabled,
   .fedi-card .fedi-action:disabled {
     color: GrayText;
     opacity: 1;

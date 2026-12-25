@@ -779,6 +779,15 @@ export function followTarget(input: string, bridgeDomain: string, allowHttp = fa
   return isBridgeHost(m[2], bridgeDomain) ? null : s;
 }
 
+/** What a `#fedi=` link or a typed address names: an account (a handle, `acct:` or not, or a URL whose path is only the
+ *  account's) or, for any other URL, a post. Null when the bridge would refuse it. */
+export function fediLinkTarget(value: string, bridgeDomain: string, allowHttp = false): { kind: "post" | "account"; value: string } | null {
+  const target = followTarget(value.trim().replace(/^acct:/i, ""), bridgeDomain, allowHttp);
+  if (!target) return null;
+  const account = !/^https?:/.test(target) || /^\/(@|users\/|ap\/users\/)[^/]+\/?$/.test(new URL(target).pathname);
+  return { kind: account ? "account" : "post", value: target };
+}
+
 // ---------------------------------------------------------------- inbox
 
 /** A remote account as the bridge shows it. */

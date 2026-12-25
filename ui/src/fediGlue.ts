@@ -15,7 +15,7 @@
 //   (fail closed); hidden/blocked authors, reported/removed/AI-held notes dropped (`visibleFediItems` in main.ts,
 //   policy in `buildFediFeed` for Activity); Report and Hide author on every card.
 import { FedlinkClient, FedlinkError, appFedlinkDeps, fedlinkAutostart, outboxCounts, MAX_REPLY_CHARS, type FedlinkSnapshot } from "./fedlink.ts";
-import { FOLLOWS_PER_DAY, LIKES_PER_DAY, MAX_FOLLOWING, isFinal, isUnreadableRequest, type InboxEntry } from "./fedlinkWire.ts";
+import { FOLLOWS_PER_DAY, LIKES_PER_DAY, MAX_FOLLOWING, fediLinkTarget, isFinal, isUnreadableRequest, type InboxEntry } from "./fedlinkWire.ts";
 import {
   TESTNET_NO_BRIDGE_TEXT,
   dropFedlinkCache,
@@ -79,6 +79,8 @@ export interface FediGlueDeps {
   globalRemove(author: string, id: string, extra: ReportExtra): Promise<void>;
   /** Ask for an identity first ("Sign in or create a key to …"); false when there is none. */
   requireIdentity(action: string): boolean;
+  /** Open Identity → Fediverse. */
+  openFediTab(): void;
 }
 
 let deps: FediGlueDeps;
@@ -105,6 +107,8 @@ const pictures = new Map<string, Picture>();
 const MAX_PICTURES = 300;
 /** The user typed in the aliases field: keep their text over the bridge's list until saved. */
 let aliasEdited = false;
+/** The field a `#fedi=` link wants focused, once the bridge connects and it is enabled. */
+let wantedFocus: "fedi-reply-text" | "fedi-follow-input" | null = null;
 let focusedComposer: { key: string; start: number; end: number } | null = null;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
@@ -631,7 +635,7 @@ function toggleComposer(card: HTMLElement, key: string, item: FediItem): void {
   const count = document.createElement("span");
   count.className = "fedi-reply-count";
   count.setAttribute("aria-live", "polite");
-  const counter = () => void (count.textContent = `${[...input.value].length}/${MAX_REPLY_CHARS} · public on the fediverse; the bridge adds the mention`);
+  const counter = () => void (count.textContent = replyCountText(input.value));
   counter();
   input.addEventListener("input", counter);
   input.addEventListener("keydown", (ev) => {
@@ -660,28 +664,42 @@ function toggleComposer(card: HTMLElement, key: string, item: FediItem): void {
   input.focus();
 }
 
-async function sendReply(card: HTMLElement, key: string, item: FediItem, btn: HTMLElement): Promise<void> {
-  const c = needClient("reply on the fediverse");
-  const input = composers.get(key)?.querySelector<HTMLTextAreaElement>("textarea");
-  if (!c || !input) return;
-  const text = input.value.trim();
-  if (!text) return void showToast("Write something first.", "info");
-  if ([...text].length > MAX_REPLY_CHARS) return void showToast(`Replies are at most ${MAX_REPLY_CHARS} characters.`, "warning");
+const replyCountText = (text: string): string => `${[...text].length}/${MAX_REPLY_CHARS} · public on the fediverse; the bridge adds the mention`;
+
+/** Check and send a reply to `object` (a card's composer or the "Reply to a post" form); true once it is sent. */
+async function sendReplyText(c: FedlinkClient, object: string, value: string, btn: HTMLElement | null): Promise<boolean> {
+  const text = value.trim();
+  if (!text) {
+    showToast("Write something first.", "info");
+    return false;
+  }
+  if ([...text].length > MAX_REPLY_CHARS) {
+    showToast(`Replies are at most ${MAX_REPLY_CHARS} characters.`, "warning");
+    return false;
+  }
   const check = analyzeTextContent(text);
   if (check.containsPII || check.isToxic) {
     const ok = await confirmDialog(`Local moderation warning: ${check.warnings.join(", ") || "flagged content"}. Your reply is public on the fediverse. Send anyway?`, { okLabel: "Send anyway" });
-    if (!ok) return;
+    if (!ok) return false;
   }
   try {
-    await withBusy(btn, "Sending…", () => c.reply(item.object, text));
+    await withBusy(btn, "Sending…", () => c.reply(object, text));
   } catch (e) {
-    return void showToast(`Could not send the reply: ${fediErrorText(e)}`, "error");
+    showToast(`Could not send the reply: ${fediErrorText(e)}`, "error");
+    return false;
   }
-  composers.get(key)?.remove();
-  composers.delete(key);
   outboxState = fediOutboxState(c.outboxes ?? snapshot?.outboxes ?? []);
   if (snapshot && c.outboxes) snapshot = { ...snapshot, outboxes: c.outboxes };
   showToast("Reply sent through the bridge: it reaches the fediverse within a minute or two.", "info");
+  return true;
+}
+
+async function sendReply(card: HTMLElement, key: string, item: FediItem, btn: HTMLElement): Promise<void> {
+  const c = needClient("reply on the fediverse");
+  const input = composers.get(key)?.querySelector<HTMLTextAreaElement>("textarea");
+  if (!c || !input || !(await sendReplyText(c, item.object, input.value, btn))) return;
+  composers.get(key)?.remove();
+  composers.delete(key);
   deps.renderTimeline();
   card.querySelector<HTMLElement>('[data-fedi-act="reply"]')?.focus();
 }
@@ -812,8 +830,18 @@ function renderTab(): void {
   if (input) input.disabled = !canFollow;
   const followBtn = $<HTMLButtonElement>("fedi-follow-btn");
   if (followBtn && followBtn.getAttribute("aria-busy") !== "true") followBtn.disabled = !canFollow;
+  const replyUrl = $<HTMLInputElement>("fedi-reply-url");
+  if (replyUrl) replyUrl.disabled = !canFollow;
+  const replyText = $<HTMLTextAreaElement>("fedi-reply-text");
+  if (replyText) replyText.disabled = !canFollow;
+  const replyBtn = $<HTMLButtonElement>("fedi-reply-btn");
+  if (replyBtn && replyBtn.getAttribute("aria-busy") !== "true") replyBtn.disabled = !canFollow;
   // without a bridge the disabled controls point screen readers at the reason (the status line above)
-  for (const el of [refresh, claimBtn, input, followBtn]) describedByReason(el, noBridge);
+  for (const el of [refresh, claimBtn, input, followBtn, replyUrl, replyText, replyBtn]) describedByReason(el, noBridge);
+  if (wantedFocus && canFollow && tabOpen()) {
+    if (!document.activeElement?.matches("input, textarea, select, [contenteditable]")) $(wantedFocus)?.focus();
+    wantedFocus = null;
+  }
   renderLimits();
   renderAliases(canFollow);
 
@@ -970,19 +998,19 @@ function privacyKey(me: string): string {
   return `radica_fedlink_${me}_privacy`; // a fedlink cache key of this persona: dropped on sign-out, asked again after
 }
 
-async function privacyOk(me: string): Promise<boolean> {
+async function privacyOk(me: string, action: "Follow" | "Reply"): Promise<boolean> {
   if (safeStorage.getItem(privacyKey(me)) === "1") return true;
   const ok = await confirmDialog(
-    "Following through a public bridge publishes your fediverse handle, who you follow, your likes and your replies on the fediverse, under a name linked to your Radica persona. The bridge operator sees them too.\n\nFollow anyway?",
-    { okLabel: "Follow" },
+    `${action}ing through a public bridge publishes your fediverse handle, who you follow, your likes and your replies on the fediverse, under a name linked to your Radica persona. The bridge operator sees them too.\n\n${action} anyway?`,
+    { okLabel: action },
   );
   if (ok) safeStorage.setItem(privacyKey(me), "1");
   return ok;
 }
 
-function showFollowError(text: string): void {
-  const el = $("fedi-follow-error");
-  const input = $<HTMLInputElement>("fedi-follow-input");
+function showFieldError(errorId: string, inputId: string, text: string): void {
+  const el = $(errorId);
+  const input = $<HTMLInputElement>(inputId);
   if (el) {
     el.textContent = text;
     el.hidden = !text;
@@ -993,6 +1021,9 @@ function showFollowError(text: string): void {
   }
 }
 
+const showFollowError = (text: string): void => showFieldError("fedi-follow-error", "fedi-follow-input", text);
+const showReplyError = (text: string): void => showFieldError("fedi-reply-error", "fedi-reply-url", text);
+
 async function follow(e: Event): Promise<void> {
   e.preventDefault();
   const me = deps.me();
@@ -1002,7 +1033,7 @@ async function follow(e: Event): Promise<void> {
   const value = input.value.trim();
   showFollowError("");
   if (!value) return showFollowError("Type a handle like user@mastodon.social or a profile address.");
-  if (!(await privacyOk(me))) return;
+  if (!(await privacyOk(me, "Follow"))) return;
   try {
     await withBusy(btn, "Following…", () => client!.follow(value));
   } catch (err) {
@@ -1011,6 +1042,61 @@ async function follow(e: Event): Promise<void> {
   input.value = "";
   if (snapshot && client.outboxes) snapshot = { ...snapshot, outboxes: client.outboxes };
   showToast(`Follow sent for ${value}. It shows as accepted once their server answers.`, "info");
+  renderTab();
+}
+
+const linkTarget = (value: string) => fediLinkTarget(value, loadFedlinkBridge()?.domain ?? "", !!TESTNET);
+
+/** The post address in the reply form, or null when it is not one. */
+function replyFormPost(): string | null {
+  const t = linkTarget($<HTMLInputElement>("fedi-reply-url")?.value ?? "");
+  return t?.kind === "post" ? t.value : null;
+}
+
+/** The reply form's counter and "Open original" link, from what its fields hold now. */
+function paintReplyForm(): void {
+  setText("fedi-reply-count", replyCountText($<HTMLTextAreaElement>("fedi-reply-text")?.value ?? ""));
+  const link = $<HTMLAnchorElement>("fedi-reply-original");
+  if (!link) return;
+  const post = replyFormPost();
+  link.hidden = !post;
+  if (post) link.href = post;
+  else link.removeAttribute("href");
+}
+
+async function replyToPost(e: Event): Promise<void> {
+  e.preventDefault();
+  const me = deps.me();
+  const url = $<HTMLInputElement>("fedi-reply-url");
+  const text = $<HTMLTextAreaElement>("fedi-reply-text");
+  const c = needClient("reply on the fediverse");
+  if (!me || !url || !text || !c) return;
+  const post = replyFormPost();
+  showReplyError(post ? "" : "Paste the address of a post, like https://mastodon.social/@user/123456.");
+  if (!post || !(await privacyOk(me, "Reply"))) return;
+  if (!(await sendReplyText(c, post, text.value, $("fedi-reply-btn")))) return;
+  url.value = text.value = "";
+  paintReplyForm();
+  renderTab();
+  deps.renderTimeline();
+}
+
+/** A `#fedi=` link: open the tab and fill the reply form (a post) or the Follow field (an account). Any web page can
+ *  link here, so it only fills: it never sends, follows or claims. */
+export function openFediLinkTarget(value: string): void {
+  const target = linkTarget(value);
+  if (!target) return showToast("This link is not a fediverse post or account.", "warning");
+  deps.openFediTab();
+  if (!deps.me()) return showToast("Sign in, then open the link again.", "info");
+  if (!loadFedlinkBridge()) return;
+  const post = target.kind === "post";
+  const field = $<HTMLInputElement>(post ? "fedi-reply-url" : "fedi-follow-input");
+  if (field) field.value = target.value;
+  if (post) {
+    showReplyError("");
+    paintReplyForm();
+  } else showFollowError("");
+  wantedFocus = post ? "fedi-reply-text" : "fedi-follow-input";
   renderTab();
 }
 
@@ -1187,6 +1273,15 @@ export function initFediGlue(d: FediGlueDeps): void {
   });
   $("fedi-follow-form")?.addEventListener("submit", (e) => void follow(e));
   $("fedi-follow-input")?.addEventListener("input", () => showFollowError(""));
+  $("fedi-reply-form")?.addEventListener("submit", (e) => void replyToPost(e));
+  $("fedi-reply-url")?.addEventListener("input", () => {
+    showReplyError("");
+    paintReplyForm();
+  });
+  const replyText = $<HTMLTextAreaElement>("fedi-reply-text");
+  if (replyText) replyText.maxLength = MAX_REPLY_CHARS;
+  replyText?.addEventListener("input", paintReplyForm);
+  paintReplyForm();
   $("fedi-alias-form")?.addEventListener("submit", (e) => void saveAliases(e));
   $("fedi-alias-input")?.addEventListener("input", () => void (aliasEdited = true));
   // the tab starts the bridge: opening it is the user's go-ahead (nothing runs before, unless they claimed already)

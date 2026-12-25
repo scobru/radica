@@ -40,7 +40,9 @@ const TABS: Record<string, string> = {
   fediverse: `fedi-guest-note fedi-account-box fedi-bridge-section fedi-bridge-status fedi-bridge-domain fedi-refresh-btn
     fedi-open-settings-btn fedi-claim-section fedi-handle-val fedi-copy-handle-btn fedi-claim-btn fedi-claim-status
     fedi-manual-claim fedi-manual-handle-input fedi-manual-claim-btn fedi-follow-section fedi-follow-form fedi-follow-input
-    fedi-follow-btn fedi-follow-error fedi-follow-hint fedi-account-error fedi-alias-section fedi-alias-form fedi-alias-input
+    fedi-follow-btn fedi-follow-error fedi-follow-hint fedi-account-error fedi-reply-section fedi-reply-form
+    fedi-reply-url fedi-reply-text fedi-reply-count fedi-reply-btn fedi-reply-original fedi-reply-error fedi-reply-hint
+    fedi-alias-section fedi-alias-form fedi-alias-input
     fedi-alias-btn fedi-alias-status fedi-alias-hint fedi-following-section fedi-following-count fedi-following-list
     fedi-following-empty fedi-followers-section fedi-followers-count fedi-followers-list fedi-followers-empty`,
   extra: `identity-fmail-section fmail-alias-input fmail-save-alias-btn fmail-inbox-val fmail-key-words-badge
@@ -89,6 +91,30 @@ test("identity tabs: handlers and deep links", () => {
   assert.match(identityTs, /identity-key-section"\)!\.hidden = !S\.currentIdentity/);
   assert.match(mainTs, /openIdentityModal\("extra"\);\s*supSec\?\.scrollIntoView/);
   assert.match(mainTs, /"pp-backup-btn"\)!\.addEventListener\("click", \(\) => openIdentityModal\("access"\)\)/);
+});
+
+/** A top-level function's source, up to its closing brace in column 0. */
+const fnBody = (src: string, head: string) => {
+  const at = src.indexOf(head);
+  assert.ok(at >= 0, `missing ${head}`);
+  return src.slice(at, src.indexOf("\n}", at));
+};
+const inOrder = (s: string, a: string, b: string) => {
+  assert.ok(s.includes(a), a);
+  assert.ok(s.includes(b), b);
+  assert.ok(s.indexOf(a) < s.indexOf(b), `${a} before ${b}`);
+};
+
+test("#fedi= links (TASK-138): routed before the feed route and before the popstate guard", () => {
+  inOrder(fnBody(mainTs, "function applyShellHash("), "applyFediHash(hash)", "routeOfHash(hash)");
+  inOrder(fnBody(mainTs, "function routeHash("), "applyFediHash(hash)", "openPageFromHash(hash)");
+  const listener = fnBody(mainTs, 'window.addEventListener("hashchange"');
+  inOrder(listener, "applyFediHash(new URL(e.newURL).hash)", "lastPopstateAt");
+});
+
+test("#fedi= links (TASK-138): opening one only fills the form", () => {
+  const body = fnBody(read("../src/fediGlue.ts"), "export function openFediLinkTarget(");
+  assert.doesNotMatch(body, /client|sendReply|replyToPost|\bfollow\(|\bclaim\(|submit|\.click\(|innerHTML/);
 });
 
 test("identity tabs: the global shortcut handler leaves arrow keys on a focused tab alone", () => {
