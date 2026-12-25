@@ -1,0 +1,80 @@
+name: Publish to Freenet
+
+# TASK-136: a `v*` tag publishes Radica web to its Freenet address (the `radica` fdev website key) through the public
+# gateway. The heavy containers (radica-assets, -filter, -litert) are not published here: the split script stops the run
+# when their files changed. A pull request only runs the build half, which has no secrets.
+# To retry, re-run the job or start it by hand on the tag. Setup: docs/SELF-HOSTING.md, section 2.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/freenet-publish.yml"
+      - ".gitattributes"
+      - "ui/freenet-assets.json"
+      - "ui/package-lock.json"
+      - "ui/vite.config.ts"
+      - "ui/public/**"
+      - "ui/scripts/heavy.mjs"
+      - "ui/scripts/split-freenet-dist.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is Radica's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: node -e "const v='v'+require('./package.json').version; if(process.env.TAG_NAME!==v){console.error('Tag '+process.env.TAG_NAME+' does not match '+v); process.exit(1);}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix ui
+      - run: npm run freenet:build
+      - run: node ui/scripts/split-freenet-dist.mjs app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radica-freenet-app
+          path: ui/dist-app
+          if-no-files-found: error
+          retention-days: 7
+
+  # a job of its own, so npm packages never run next to the signing key
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: radica-freenet-app
+          path: dist-app
+      - name: Install fdev (pinned in ui/testnet/freenet-tools.json)
+        run: |
+          pin=ui/testnet/freenet-tools.json
+          file=$(jq -r '.assets["x86_64-linux"].fdev.file' "$pin")
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" "$(jq -r .base "$pin")$file"
+          echo "$(jq -r '.assets["x86_64-linux"].fdev.sha256' "$pin")  $RUNNER_TEMP/$file" | sha256sum -c
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/bin"
+          chmod +x "$RUNNER_TEMP/bin/fdev"
+      - name: Publish
+        env:
+          WEBSITE_KEY: ${{ secrets.FREENET_WEBSITE_KEY_RADICA }}
+          GATEWAY: wss://freenet-gateway.scobrudot.dev
+        run: bash ui/scripts/publish-freenet.sh dist-app "$RUNNER_TEMP/bin/fdev"
