@@ -85,7 +85,10 @@ function moderatorWasmPlugin(): Plugin {
       return code.replace(ownFetch, "globalThis.__radicaFilterWasm()");
     },
     generateBundle() {
-      this.emitFile({ type: "asset", fileName: "moderation/filter/ModeratorWeb.gz.bin", source: zlib.gzipSync(fs.readFileSync(path.join(dist, "ModeratorWeb.wasm")), { level: 9 }) });
+      const source = zlib.gzipSync(fs.readFileSync(path.join(dist, "ModeratorWeb.wasm")), { level: 9 });
+      // gzip's OS byte: always Windows, as in the published radica-filter, so its fingerprint matches on every system
+      source[9] = 10;
+      this.emitFile({ type: "asset", fileName: "moderation/filter/ModeratorWeb.gz.bin", source });
     },
   };
 }
