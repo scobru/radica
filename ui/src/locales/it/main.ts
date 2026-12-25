@@ -228,7 +228,7 @@ const main: Record<string, string> = {
   "Content reported.": "Contenuto segnalato.",
   "Post reported.": "Post segnalato.",
   "Could not report: {error}": "Impossibile segnalare: {error}",
-  "Hidden {name} on this device.": "{name}: nascosto su questo dispositivo.",
+  "Hidden {name} on this device.": "{name}: contenuti nascosti su questo dispositivo.",
   "Hide all posts from {name} on this device?\n\nYou can unhide them from Blocklists or from their profile.": "Nascondere tutti i post di {name} su questo dispositivo?\n\nPuoi mostrarli di nuovo da Blocchi o dal suo profilo.",
   "Remove this post for everyone who follows Radica's moderation? Its picture or video is hidden wherever it is posted again. You can undo it in Blocklists.": "Rimuovere questo post per chi segue la moderazione di Radica? La sua immagine o il suo video saranno nascosti ovunque vengano ripubblicati. Puoi annullare in Blocchi.",
   "Remove this comment for everyone who follows Radica's moderation? You can undo it in Blocklists.": "Rimuovere questo commento per chi segue la moderazione di Radica? Puoi annullare in Blocchi.",
@@ -236,7 +236,7 @@ const main: Record<string, string> = {
   "Could not remove it: {error}": "Impossibile rimuoverlo: {error}",
 
   // Sidebar
-  "+{n} more": "+{n} in più",
+  "+{n} more": "+{n} altri",
   "Follow someone and your first root grows here.": "Segui qualcuno e qui crescerà la tua prima radice.",
   "Not following anyone yet.": "Non segui ancora nessuno.",
   "View Profile": "Vedi profilo",
@@ -406,7 +406,7 @@ const main: Record<string, string> = {
   "Sites on Freenet": "Siti su Freenet",
   "FreeNames Sites": "Siti FreeNames",
   "{n} hosted site|{n} hosted sites": "{n} sito ospitato|{n} siti ospitati",
-  "Toggle section": "Apri o chiudi la sezione",
+  "Toggle section": "Mostra o nascondi la sezione",
   "Collapse / expand": "Comprimi / espandi",
   "Expand": "Espandi",
   "Collapse": "Comprimi",

@@ -961,7 +961,7 @@ function renderFollowing(): void {
   list.replaceChildren(
     ...follows.map((f) => {
       const name = f.handle ?? f.actor ?? f.target;
-      const state = f.unfollowing ? t("Unfollowing…") : f.pending ? t("Pending") : f.accepted ? t("Following") : t("Waiting for approval");
+      const state = f.unfollowing ? t("Unfollowing…") : f.pending ? t("Pending") : f.accepted ? t("Following##state") : t("Waiting for approval");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn-secondary btn-sm";

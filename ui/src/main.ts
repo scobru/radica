@@ -5,6 +5,7 @@ import { extractLinkedRoomIds, parseRoomInviteParams } from "./nativeRooms.ts";
 import {
   ECOSYSTEM,
   LAUNCHER_APPS,
+  appAuthor,
   hrefOf,
   appId,
   normalizeSiteKey,
@@ -909,7 +910,7 @@ function renderAppsLauncher(): void {
                 <div class="app-tile-meta">
                   <span class="app-tile-badge">${kindBadge}</span>
                   ${app.launcherLabel ? `<span class="app-tile-badge">${escapeHtml(app.name)}</span>` : ""}
-                  ${app.author ? `<span>${escapeHtml(app.author)}</span>` : ""}
+                  ${app.author ? `<span>${escapeHtml(appAuthor(app.author))}</span>` : ""}
                 </div>
               </div>
             </div>
@@ -1671,7 +1672,7 @@ function renderWelcomeSuggestions() {
   const peopleHtml = people
     .map((pk) => {
       const on = followingKeys.includes(pk);
-      return row(escapeHtml(named(pk) ? getAuthorDisplayName(pk) : "Radica"), pk === RADICA_MAINTAINER ? t("Radica's maintainer") : "", `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-follow="${escapeHtml(pk)}">${on ? t("Following") : t("Follow")}</button>`);
+      return row(escapeHtml(named(pk) ? getAuthorDisplayName(pk) : "Radica"), pk === RADICA_MAINTAINER ? t("Radica's maintainer") : "", `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-follow="${escapeHtml(pk)}">${on ? t("Following##state") : t("Follow")}</button>`);
     })
     .join("");
   const commHtml = comms
@@ -2686,7 +2687,7 @@ function renderDiscoveredPeers() {
         <div style="display: flex; gap: 4px; align-items: center;">
           <button class="talk-btn action-btn" data-author="${escapeHtml(p.pubkey)}" title="${t("Send Message")}" style="font-size: 0.75rem; padding: 2px 4px;">${renderIcon("chat", { className: "icon-xs" })}</button>
           <button class="action-btn toggle-follow-peer-btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-icon-text" data-pubkey="${escapeHtml(p.pubkey)}" style="font-size: 0.75rem; padding: 2px 8px;">
-            ${isFollowing ? `${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following")}</span>` : `${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span>`}
+            ${isFollowing ? `${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span>` : `${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span>`}
           </button>
         </div>
       </div>
@@ -6790,14 +6791,14 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
 
   const isFollowing = followingKeys.includes(pubkey);
   uviewFollowBtn.innerHTML = isFollowing
-    ? `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following")}</span></span>`
+    ? `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`
     : `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
   uviewFollowBtn.onclick = async () => {
     if (!requireIdentity(t("follow people")) || !currentIdentity) return;
     const nowFollowing = await freenet.toggleFollow(currentIdentity, pubkey);
     if (nowFollowing) {
       followingKeys.push(pubkey);
-      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following")}</span></span>`;
+      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`;
     } else {
       followingKeys = followingKeys.filter((k) => k !== pubkey);
       uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
@@ -9201,7 +9202,7 @@ initSupporterPanel({
 
 /** The invite link to a private room (its key in the fragment); archived River rooms have none. */
 async function inviteLinkOf(room: PrivateRoom): Promise<string | null> {
-  const name = await freenet.getPrivateRoomDecryptedName(currentIdentity!, room);
+  const name = await freenet.getPrivateRoomDecryptedName(currentIdentity!, room, true); // English: it travels in the link
   if (room.river) return null;
   const key = await freenet.getPrivateRoomKey(currentIdentity!, room);
   if (!key) return null;

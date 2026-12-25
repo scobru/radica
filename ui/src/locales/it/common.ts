@@ -27,6 +27,7 @@ const common: Record<string, string> = {
   "Search": "Cerca",
   "Settings": "Impostazioni",
   "Follow": "Segui",
+  "Following##state": "Segui già",
   "Block": "Blocca",
   "Unblock": "Sblocca",
   "Publish": "Pubblica",

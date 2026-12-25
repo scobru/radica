@@ -84,7 +84,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
               <div class="rm-contact-pick-name">
                 <span>${escapeHtml(name)}</span>
                 ${blocked ? `<span class="rm-origin-pill blocked">${t("Blocked")}</span>` : ""}
-                ${isFollowed ? `<span class="rm-origin-pill">${t("Following")}</span>` : ""}
+                ${isFollowed ? `<span class="rm-origin-pill">${t("Following##state")}</span>` : ""}
               </div>
               <div class="rm-contact-pick-sub">${subDisplay}</div>
             </div>

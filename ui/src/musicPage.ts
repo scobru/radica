@@ -722,7 +722,7 @@ export function createMusicPage(deps: MusicPageDeps) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = textIn.value.trim();
-      if (!text || !deps.requireIdentity(t("comment"))) return;
+      if (!text || !deps.requireIdentity(t("comment##verb"))) return;
       let at: number | undefined;
       if (timeIn.value.trim()) {
         const p = parseAt(timeIn.value.trim());

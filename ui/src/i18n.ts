@@ -24,8 +24,9 @@ const hooks: (() => void)[] = [];
 const fill = (s: string, vars?: Vars) =>
   vars ? s.replace(/\{(\w+)\}/g, (m, k: string) => (Object.hasOwn(vars, k) ? String(vars[k]) : m)) : s;
 
-/** Does not escape: variables going into HTML keep their escapeHtml. */
-export const t = (en: string, vars?: Vars): string => fill(dict[en] ?? en, vars);
+/** Does not escape: variables going into HTML keep their escapeHtml. "Following##state" is a key of its own that shows
+ * "Following" in English: for an English word that needs two translations. */
+export const t = (en: string, vars?: Vars): string => fill(dict[en] ?? en.split("##")[0], vars);
 
 /** Plural; `{n}` is given by itself. Catalogue: "one|other" → "one|other". */
 export function tn(n: number, one: string, other: string, vars?: Vars): string {
