@@ -120,7 +120,7 @@ export const FILES = {
   assets: { "index.html": PAGE, "gifs/shrug.gif": "GIF89a shrug", "translate/translator-worker.js": "/* worker */", "translate/bergamot-translator-worker.js": "/* engine */", "translate/bergamot-translator-worker.wasm": "\0asm engine" },
   filter: { "index.html": PAGE, "moderation/filter/ModeratorWeb.gz.bin": "gz wasm", "moderation/model/moderator.tflite": "model" },
   litert: { "index.html": PAGE, "moderation/litert/litert_wasm_internal.js": "/* rt */", "moderation/litert/litert_wasm_internal.wasm": "\0asm rt", "moderation/litert/litert_wasm_compat_internal.js": "/* rt */", "moderation/litert/litert_wasm_compat_internal.wasm": "\0asm rt" },
-  "lang-it": { "index.html": PAGE, "registry.json": "{}" },
+  "lang-it": { "index.html": PAGE, "registry.json": '{"iten":{"model":{"name":"m.bin"},"lex":{"name":"l.bin"},"vocab":{"name":"v.spm"}}}', "iten/m.bin": "model", "iten/l.bin": "lex", "iten/v.spm": "vocab" },
 } satisfies Record<string, Record<string, string>>;
 export const STATES = Object.fromEntries(Object.entries(FILES).map(([c, f]) => [c, containerState(f)])) as Record<keyof typeof FILES, Uint8Array>;
 

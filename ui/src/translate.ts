@@ -72,43 +72,53 @@ export function translatableFrom(text: string): string | null {
 
 type Registry = { from: string; to: string; files: Record<string, { name: string; expectedSha256Hash: string }> }[];
 
-/** Languages the registry lists: at a custom domain only those downloaded so far (translateText loads them first). */
-const registryLangs = (): string[] => availableLangs().filter((l) => l !== "en" && (!atCustomDomain() || !!heavyBlobUrl(`lang-${l}`, "registry.json")));
+/** Models of the languages loaded so far. The library reads this same array on every new lookup, so it sees later ones. */
+const models: Registry = [];
+const langLoads = new Map<string, Promise<void>>();
 
 /**
- * Model list with absolute file URLs: on the gateway from each radica-lang container; at a custom domain from their
- * blob: URLs; elsewhere from the models downloaded into ui/translation-models (served by the dev server; Mozilla's
- * bucket allows no browser downloads).
+ * Adds a language's models, with absolute file URLs: on the gateway from its radica-lang container; at a custom domain
+ * from its blob: URLs; elsewhere from the models downloaded into ui/translation-models (served by the dev server;
+ * Mozilla's bucket allows no browser downloads). Throws when there are none.
  */
-async function loadRegistry(): Promise<Registry> {
+async function readLang(l: string): Promise<void> {
   const gw = gateway();
-  const socket = atCustomDomain();
-  const sources = registryLangs().map((l): ((name: string) => string | undefined) => {
-    if (socket) return (name) => heavyBlobUrl(`lang-${l}`, name);
-    const base = gw ? `${gw}${LANG_KEYS[l]}/` : new URL(`translation-models/${l}/`, document.baseURI).href;
-    return (name) => `${base}${name}`;
-  });
+  const base = atCustomDomain() ? null : gw ? `${gw}${LANG_KEYS[l]}/` : new URL(`translation-models/${l}/`, document.baseURI).href;
+  const url = (name: string) => (base === null ? heavyBlobUrl(`lang-${l}`, name) : `${base}${name}`);
+  const res = await fetch(url("registry.json")!, { credentials: "omit" });
+  if (!res.ok) throw new Error(`registry.json: HTTP ${res.status}`);
+  const reg: Record<string, Registry[number]["files"]> = await res.json(); // the dev server answers a missing one with the app's page
   const out: Registry = [];
-  for (const url of sources) {
-    // a language not downloaded/published is skipped (the dev server answers it with the app's page)
-    const res = await fetch(url("registry.json")!, { credentials: "omit" }).catch(() => null);
-    const reg: Record<string, Registry[number]["files"]> | null = res?.ok ? await res.json().catch(() => null) : null;
-    if (!reg) continue;
-    for (const [pair, files] of Object.entries(reg)) {
-      const [from, to] = [pair.slice(0, 2), pair.slice(2, 4)];
-      if (!LANGS[from] || !LANGS[to]) continue;
-      const abs = Object.fromEntries(Object.entries(files).map(([part, f]) => [part, { ...f, name: url(`${pair}/${f.name}`) ?? "" }]));
-      if (Object.values(abs).some((f) => !f.name)) continue; // a model file missing from its container
-      out.push({ from, to, files: abs });
-    }
+  for (const [pair, files] of Object.entries(reg)) {
+    const [from, to] = [pair.slice(0, 2), pair.slice(2, 4)];
+    if (!LANGS[from] || !LANGS[to]) continue;
+    const abs = Object.fromEntries(Object.entries(files).map(([part, f]) => [part, { ...f, name: url(`${pair}/${f.name}`) ?? "" }]));
+    if (Object.values(abs).some((f) => !f.name)) continue; // a model file missing from its container
+    out.push({ from, to, files: abs });
   }
-  if (!out.length) throw new Error(gw ? "no translation models published" : "no models here: run node ui/scripts/fetch-translation-models.mjs <lang>");
-  return out;
+  if (!out.length) throw new Error("registry.json: no usable models");
+  models.push(...out);
+}
+
+/** Loads a language's models once; a failure is not kept, so the next Translate asks again. */
+function loadLang(l: string): Promise<void> {
+  let p = langLoads.get(l);
+  if (!p) {
+    p = readLang(l).catch((cause: unknown) => {
+      langLoads.delete(l);
+      throw new Error(
+        gateway() || atCustomDomain()
+          ? `the ${LANGS[l]} models could not be loaded from the Freenet node. Try again in a moment.`
+          : `no ${LANGS[l]} models here: run node ui/scripts/fetch-translation-models.mjs ${l}`,
+        { cause },
+      );
+    });
+    langLoads.set(l, p);
+  }
+  return p;
 }
 
 let translator: Promise<{ translate: (r: { from: string; to: string; text: string; html: boolean }) => Promise<{ target: { text: string } }> }> | null = null;
-let backing: { registry: Promise<Registry> } | null = null;
-let registryRead = ""; // registryLangs() when the translator's registry was last read
 
 /** At a custom domain the worker's engine files are blob: URLs, which cannot be a base: the worker gets this one, and its
  * fetch and importScripts map it to them. */
@@ -129,19 +139,14 @@ const missingEngine = (f: string): never => {
 };
 
 function getTranslator() {
-  // at a custom domain the registry lists only the languages downloaded so far: read it again when one is added
-  // (the backing reads `registry` on every model lookup; the translator and its worker stay)
-  const langs = registryLangs().join();
-  if (backing && langs !== registryRead) backing.registry = loadRegistry();
-  registryRead = langs;
   return (translator ??= (async () => {
     const { BatchTranslator, TranslatorBacking } = await import("@browsermt/bergamot-translator/translator.js");
     // The app runs in an opaque-origin iframe: a worker must come from a blob: URL, which then loads the engine by
     // absolute URL (vite.config.ts rewrites the worker to read self.__bergamotBase).
     const boot = URL.createObjectURL(new Blob([`${workerBoot()}importScripts(self.__bergamotBase+"translator-worker.js");`], { type: "text/javascript" }));
     class RadicaBacking extends TranslatorBacking {
-      loadModelRegistery() {
-        return loadRegistry();
+      async loadModelRegistery() {
+        return models;
       }
       loadWorker() {
         const Real = globalThis.Worker;
@@ -158,12 +163,9 @@ function getTranslator() {
       }
     }
     const options = { pivotLanguage: "en", downloadTimeout: 0 };
-    const b = new RadicaBacking(options);
-    backing = b as unknown as { registry: Promise<Registry> };
-    return new BatchTranslator(options, b);
+    return new BatchTranslator(options, new RadicaBacking(options));
   })().catch((err) => {
     translator = null;
-    backing = null;
     throw err;
   }));
 }
@@ -174,6 +176,8 @@ export async function translateText(text: string, from: string, to: string): Pro
   for (const c of ["assets", ...[from, to].filter((l) => l !== "en").map((l) => `lang-${l}`)] as HeavyContainer[]) {
     if (!(await ensureHeavy(c))) throw new Error(`Translation is not available here: ${heavyReason(c)}`);
   }
+  // before the library looks a pair up: it keeps a failed lookup for the page session
+  await Promise.all([from, to].filter((l) => l !== "en" && availableLangs().includes(l)).map(loadLang));
   const t = await getTranslator();
   return (await t.translate({ from, to, text, html: false })).target.text;
 }
