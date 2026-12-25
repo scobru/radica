@@ -138,7 +138,7 @@ group B; group C's calls stay as they are). Group C lists the marker sentences o
 - `t("literal")` or `t(CONST marked with msg())`; whole sentences with placeholders, never glued pieces (`t("Could not save: {error}", { error })`).
 - `t()` does not escape: variables going into HTML keep their `escapeHtml`. An Italian text has `<`, `>` or `"` only if its key has them.
 - `requireIdentity(action)` puts the fragment in a sentence: callers pass `t("follow artists")`, in Italian an infinitive ("seguire artisti").
-- One English word with two Italian meanings: make the English key more precise in the source, no context syntax.
+- One English word with two Italian meanings: `t("Following##state")`, a key of its own that shows "Following" in English.
 - Dates and numbers shown: `uiLocale()`; `messengerFormat.ts:8-12` builds its formatters at import with `en-US`: make them on use,
   keep `en-US` for English. Text that is sent keeps today's format.
 - Search boxes over app-owned lists (`ecosystem.ts:206`, `gifPicker.ts:353`) match both the English and the shown text.
@@ -197,12 +197,12 @@ messages is not translated. "Automatic" gives Italian to existing users with an 
 - [x] [test] **test-1**: `i18n.test.ts`, `e2e/i18n.spec.ts` (static coverage, boot, switch, failed load), storage key test; `npm test`, build, CLI build (after: core-2, ui-2).
 
 **Phase 2: text made in TypeScript** (all after test-1; six at once, one worktree each)
-- [ ] [ui] **ui-3 (A)**: `main.ts`, `notifText.ts`.
-- [ ] [core] **core-3 (B)**: chat drawer, media, rooms, `freenet.ts`; `code` on refused-media errors.
-- [ ] [core] **core-4 (C)**: messenger, secret chat, calls; `lang` in `open`/`setup`, call window queue, `call.rs`.
-- [ ] [core] **core-5 (D)**: communities, posts, articles, shortcuts.
-- [ ] [core] **core-6 (E)**: identity, fediverse, mail, supporters, preferences.
-- [ ] [core] **core-7 (F)**: Greenhouse, tree, music, radio, app cards, ecosystem.
+- [x] [ui] **ui-3 (A)**: `main.ts`, `notifText.ts`.
+- [x] [core] **core-3 (B)**: chat drawer, media, rooms, `freenet.ts`; `code` on refused-media errors.
+- [x] [core] **core-4 (C)**: messenger, secret chat, calls; `lang` in `open`/`setup`, call window queue, `call.rs`.
+- [x] [core] **core-5 (D)**: communities, posts, articles, shortcuts.
+- [x] [core] **core-6 (E)**: identity, fediverse, mail, supporters, preferences.
+- [x] [core] **core-7 (F)**: Greenhouse, tree, music, radio, app cards, ecosystem.
 - [ ] [test] **test-2**: merge the six; AST coverage strict for all files; unit tests for `notifLabel` and the refused-media `code`; `calls` messages unchanged without `lang`; `cargo test` for `call.rs`; full `npm test`, build, Playwright; look at the main pages in Italian for cut-off labels, desktop and phone width (after: ui-3, core-3…7).
 
 **Phase 3: Guide, docs, release notes**
