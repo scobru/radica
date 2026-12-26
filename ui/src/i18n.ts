@@ -4,11 +4,25 @@
 export type Catalogue = Record<string, string>;
 type Vars = Record<string, string | number>;
 
+/** All supported interface languages, keyed by 2-letter code (call.rs requires two lowercase ASCII letters). */
+export const UI_LANGS = {
+  en: { label: "English", locale: "en" },
+  de: { label: "Deutsch", locale: "de" },
+  es: { label: "Español", locale: "es" },
+  fr: { label: "Français", locale: "fr" },
+  it: { label: "Italiano", locale: "it" },
+  pt: { label: "Português (Brasil)", locale: "pt-BR" },
+} as const;
+
 // one entry per translated language: lazy chunks, leaves of the import graph (main.ts awaits them at its top level)
 const CATALOGUES = {
+  de: { app: () => import("./locales/de/index.ts"), guide: () => import("./locales/de/guide.ts") },
+  es: { app: () => import("./locales/es/index.ts"), guide: () => import("./locales/es/guide.ts") },
+  fr: { app: () => import("./locales/fr/index.ts"), guide: () => import("./locales/fr/guide.ts") },
   it: { app: () => import("./locales/it/index.ts"), guide: () => import("./locales/it/guide.ts") },
+  pt: { app: () => import("./locales/pt/index.ts"), guide: () => import("./locales/pt/guide.ts") },
 };
-export type UiLang = "en" | keyof typeof CATALOGUES;
+export type UiLang = keyof typeof UI_LANGS;
 /** What Settings stores: a language, or the browser's. */
 export type UiLangChoice = "auto" | UiLang;
 
@@ -19,6 +33,7 @@ let dict: Catalogue = {};
 let lastChoice = 0; // a newer choice wins over a load still running
 let booting = false;
 let guideOpened = false;
+let guideReady: Promise<void> | null = null;
 const hooks: (() => void)[] = [];
 
 const fill = (s: string, vars?: Vars) =>
@@ -39,10 +54,16 @@ export const msg = <S extends string>(en: S): S => en;
 
 export const uiLang = (): UiLang => lang;
 
-const browserLocale = () => globalThis.navigator?.language ?? "";
+const baseOf = (tag: string) => tag.split(/[-_]/)[0].toLowerCase();
 
-/** For Intl and toLocale*: the browser's own locale when its language is the interface language. */
-export const uiLocale = (): string => (browserLocale().split("-")[0] === lang ? browserLocale() : lang);
+const browserLocales = (): readonly string[] => {
+  const nav = globalThis.navigator;
+  if (nav?.languages?.length) return nav.languages;
+  return nav?.language ? [nav.language] : [];
+};
+
+/** For Intl and toLocale*: the browser's own matching locale, else the language's default (e.g. pt-BR for pt). */
+export const uiLocale = (): string => browserLocales().find((tag) => baseOf(tag) === lang) ?? UI_LANGS[lang].locale;
 
 /** Redraw hook: runs after a real change of language, not for the language the page starts in. */
 export const onUiLang = (cb: () => void): void => void hooks.push(cb);
@@ -50,22 +71,34 @@ export const onUiLang = (cb: () => void): void => void hooks.push(cb);
 const isTranslated = (l: string): l is keyof typeof CATALOGUES => Object.hasOwn(CATALOGUES, l);
 
 function resolveChoice(choice: string | null): UiLang {
-  if (choice === "en") return "en";
-  if (choice && isTranslated(choice)) return choice;
-  const own = browserLocale().split("-")[0];
-  return isTranslated(own) ? own : "en";
+  if (choice && choice !== "auto") {
+    const c = baseOf(choice);
+    if (c === "en") return "en";
+    if (isTranslated(c)) return c;
+  }
+  for (const tag of browserLocales()) {
+    const c = baseOf(tag);
+    if (c === "en") return "en";
+    if (isTranslated(c)) return c;
+  }
+  return "en";
 }
 
 async function loadCatalogue(l: UiLang): Promise<Catalogue> {
   const all: Catalogue = Object.create(null); // no prototype: a text like "constructor" is not a key
   if (l === "en") return all;
-  Object.assign(all, (await CATALOGUES[l].app()).default);
-  if (guideOpened)
-    await CATALOGUES[l].guide().then((m) => Object.assign(all, m.default), (e) => console.warn("Guide translation not loaded:", e));
+  const [app, guide] = await Promise.all([
+    CATALOGUES[l].app(),
+    guideOpened
+      ? CATALOGUES[l].guide().catch((e) => (console.warn("Guide translation not loaded:", e), null))
+      : null,
+  ]);
+  Object.assign(all, app.default);
+  if (guide) Object.assign(all, guide.default);
   return all;
 }
 
-/** Applies the stored choice ("auto" | "en" | "it" | null); saving it is the caller's job. A failed load changes nothing. */
+/** Applies the stored choice ("auto" | "en" | "de" | "es" | "fr" | "it" | "pt" | null); saving it is the caller's job. A failed load changes nothing. */
 export async function setUiLang(choice: string | null): Promise<void> {
   const next = resolveChoice(choice);
   const mine = ++lastChoice;
@@ -152,12 +185,17 @@ export function translateDom(root: Element): void {
 /** The catalogue keys of `root` (English page): what the coverage test checks. */
 export const staticUnits = (root: Element): string[] => [...new Set(collect(root).map((u) => keyOf(u.en)))];
 
-/** First opening of the Guide: its texts are a chunk of their own. */
-export async function loadGuide(): Promise<void> {
-  if (guideOpened) return;
+/** First opening of the Guide: its texts are a chunk of their own. Concurrent callers share the same load. */
+export function loadGuide(): Promise<void> {
+  if (guideReady) return guideReady;
   guideOpened = true;
-  const before = lang;
-  const loaded = await loadCatalogue(lang).catch(() => dict);
-  if (lang === before) dict = loaded;
-  translateDom(document.getElementById("guide-modal")!);
+  guideReady = (async () => {
+    const before = lang;
+    if (before !== "en") {
+      const loaded = await loadCatalogue(before).catch(() => dict);
+      if (lang === before) dict = loaded;
+    }
+    translateDom(document.getElementById("guide-modal")!);
+  })();
+  return guideReady;
 }
