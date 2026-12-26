@@ -16,7 +16,7 @@ async function signIn(page: Page) {
   await expect(page.locator("#welcome-modal")).toBeHidden({ timeout: 15_000 });
 }
 
-async function chooseLanguage(page: Page, lang: "auto" | "en" | "it") {
+async function chooseLanguage(page: Page, lang: "auto" | "de" | "en" | "es" | "fr" | "it" | "pt") {
   await page.locator("#settings-open-btn").evaluate((b: HTMLElement) => b.click()); // behind More
   await expect(page.locator("#settings-modal")).toBeVisible();
   await page.selectOption("#ui-lang-select", lang);
@@ -31,32 +31,42 @@ const wording = (page: Page, sel: string) =>
     ]).filter(Boolean),
   );
 
-test("every fixed text of the page, the Messenger shell, call.html and the Guide has its Italian", async ({ page }) => {
+test("every fixed text of the page, the Messenger shell, call.html and the Guide is translated in all UI languages", async ({ page }) => {
   await page.goto("/call.html"); // any page of the dev server: the markup is read from its source, not from a running app
   const result = await page.evaluate(async () => {
     const load = (path: string) => import(/* @vite-ignore */ path);
-    const { staticUnits } = await load("/src/i18n.ts");
+    const { UI_LANGS, staticUnits } = await load("/src/i18n.ts");
     const { messengerShellHtml } = await load("/src/messengerShell.ts");
-    const app: Record<string, string> = (await load("/src/locales/it/index.ts")).default;
+    const langs = Object.keys(UI_LANGS).filter((l) => l !== "en");
     const source = async (url: string) => (await fetch(url)).text();
     const roots = { "index.html": await source("/index.html"), Messenger: messengerShellHtml(), "call.html": await source("/call.html") };
-    const guide: Record<string, string> = (await load("/src/locales/it/guide.ts")).default;
     const body = (markup: string) => new DOMParser().parseFromString(markup, "text/html").body;
     const all: [string, Element][] = Object.entries(roots).map(([name, markup]) => [name, body(markup)]);
     all.push(["Guide", body(roots["index.html"]).querySelector("#guide-modal")!]); // the walk of the page skips it
-    return all.map(([name, root]) => {
-      const it = name === "Guide" ? { ...app, ...guide } : app;
-      const keys: string[] = staticUnits(root);
-      return { name, count: keys.length, missing: keys.filter((k) => !Object.hasOwn(it, k)).map((k) => `${name}: ${k}`) };
-    });
+    const selectValues = [...body(roots["index.html"]).querySelectorAll("#ui-lang-select option")].map((o) => o.getAttribute("value"));
+
+    const missing: string[] = [];
+    const counts: Record<string, number> = {};
+    for (const [name, root] of all) counts[name] = staticUnits(root).length;
+
+    for (const lang of langs) {
+      const app: Record<string, string> = (await load(`/src/locales/${lang}/index.ts`)).default;
+      const guide: Record<string, string> = (await load(`/src/locales/${lang}/guide.ts`)).default;
+      for (const [name, root] of all) {
+        const dict = name === "Guide" ? { ...app, ...guide } : app;
+        for (const k of staticUnits(root)) if (!Object.hasOwn(dict, k)) missing.push(`${lang} ${name}: ${k}`);
+      }
+    }
+    return { missing, counts, selectValues, expectedSelect: ["auto", ...Object.keys(UI_LANGS).sort()] };
   });
-  expect(result.flatMap((r) => r.missing)).toEqual([]);
+  expect(result.selectValues).toEqual(result.expectedSelect);
+  expect(result.missing).toEqual([]);
   // the walk really read them (about 900, 60 and 30 when written)
-  expect(result.find((r) => r.name === "index.html")!.count).toBeGreaterThan(500);
-  for (const r of result) expect(r.count, r.name).toBeGreaterThan(15);
+  expect(result.counts["index.html"]).toBeGreaterThan(500);
+  for (const [name, count] of Object.entries(result.counts)) expect(count, name).toBeGreaterThan(15);
 });
 
-test("the language changes live, both ways, and is kept", async ({ page }) => {
+test("the language changes live across all languages and is kept", async ({ page }) => {
   await signIn(page);
   await page.click("#open-chat-btn"); // builds the Messenger shell in English
   const search = page.locator("#rm-inbox-search");
@@ -68,6 +78,11 @@ test("the language changes live, both ways, and is kept", async ({ page }) => {
   const rail = await wording(page, "#open-chat-btn");
   const shell = await wording(page, ".rm-inbox-header");
 
+  for (const lang of ["it", "fr", "pt", "es", "de"] as const) {
+    await page.selectOption("#ui-lang-select", lang);
+    await expect(html(page)).toHaveAttribute("lang", lang);
+    await expect(page.locator("#settings-modal h3").first()).not.toHaveText("Settings & Preferences");
+  }
   await page.selectOption("#ui-lang-select", "it");
   await expect(html(page)).toHaveAttribute("lang", "it");
   await expect(page.locator("#settings-modal h3").first()).toHaveText("Impostazioni e preferenze");
@@ -99,7 +114,9 @@ test("the Guide, opened in English, follows a switch and comes back", async ({ p
   await page.locator("#guide-open-btn").evaluate((b: HTMLElement) => b.click());
   await expect(title).toContainText("Come funziona Radica");
   await page.click("#guide-close-btn");
-  await chooseLanguage(page, "en");
+  await chooseLanguage(page, "fr");
+  await expect(title).toContainText("Comment fonctionne Radica");
+  await page.selectOption("#ui-lang-select", "en");
   await expect(title).toContainText("How Radica works");
 });
 
@@ -155,5 +172,16 @@ test.describe("with an Italian browser", () => {
     release();
     await expect(html(page)).toHaveAttribute("lang", "it");
     await expect(page.locator("#guest-signin-btn")).toHaveText(/^Accedi/);
+  });
+});
+
+test.describe("with a Brazilian Portuguese browser", () => {
+  test.use({ locale: "pt-BR" });
+
+  test("the page starts in Brazilian Portuguese automatically", async ({ page }) => {
+    await signIn(page);
+    await expect(html(page)).toHaveAttribute("lang", "pt");
+    await expect(page.locator("#ui-lang-select")).toHaveValue("auto");
+    await expect(page.locator("#publish-btn")).toHaveText("Plantar post");
   });
 });

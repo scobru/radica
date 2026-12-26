@@ -93,6 +93,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-111` | Move a Mastodon account's followers to the fedlink handle (aliases) | 🟢 DONE (2026-12-14) | Medium | [`tasks/111-fedlink-aliases.md`](tasks/111-fedlink-aliases.md) |
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
+| `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |
 | `TASK-145` | Saving the profile erases a name, bio or picture that has not loaded | 🟢 DONE (2026-12-26) | High | [`tasks/145-profile-save-wipes-fields.md`](tasks/145-profile-save-wipes-fields.md) |
 | `TASK-144` | Radica's interface in Italian | 🟢 DONE (2026-12-25) | High | [`tasks/144-interface-italian.md`](tasks/144-interface-italian.md) |
 | `TASK-143` | CI Publish to Freenet fails on `wss://` (`fdev` built without TLS) | 🟢 DONE (2026-12-25) | High | [`tasks/143-freenet-publish-wss-tls.md`](tasks/143-freenet-publish-wss-tls.md) |
