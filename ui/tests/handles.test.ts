@@ -605,3 +605,14 @@ test("handles: stateSlotFor and compactLog keep one handle_attest slot per (issu
   assert.equal(`${ORACLE}:s2` in compacted, true);
   assert.equal(`${ORACLE}:s3` in compacted, true);
 });
+
+test("handles: foldHandles ignores future-dated claims when now is provided (FDA-R-08)", () => {
+  const now = 1_700_000_000_000;
+  const entries: LogEntry[] = [
+    entry(A, "fut", now + MAX_LOG_SKEW_MS + 1, { type: "handle_claim", handle: "alice" }, "sig_fut"),
+    entry(B, "ok", now, { type: "handle_claim", handle: "bob" }, "sig_ok"),
+  ];
+  const folded = foldHandles(entries, HANDLE_ISSUERS, now);
+  assert.equal(folded.byHandle.get("alice"), undefined);
+  assert.equal(folded.byHandle.get("bob"), B);
+});

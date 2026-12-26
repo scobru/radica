@@ -1004,7 +1004,7 @@ export class FreenetClient {
   }
 
   public getHandlesFold(): { byHandle: Map<string, string>; byPubkey: Map<string, string> } {
-    return this.logs.memo("handles", "handles", foldHandles);
+    return this.logs.memo("handles", "handles", (e) => foldHandles(e, undefined, Date.now()));
   }
 
   /** Resolves a human-readable Radica handle ("@alice" or "alice") to its 64-hex public key, or null if unclaimed. */

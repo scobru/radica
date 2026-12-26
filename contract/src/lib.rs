@@ -20,12 +20,10 @@
 //!   radica/following/v3|owner,updated_at,<each pubkey, sorted>
 //!   radica/delete/v3|owner,post_id
 //!
-//! Legacy messages (no `v`): what the previous generation signed, accepted unchanged so every record carries forward.
-//! Fields joined by ':':
+//! Legacy messages (no `v`): accepted only for owner-signed records (`post`, `profile`, `following`, `delete`) so
+//! old feeds carry forward. Comments and likes require `v: 3` (owner-bound and PoW-protected). Fields joined by ':':
 //!   radica/post/v2:<id>:<author>:<category>:<caption>:<media_uri>:<community_id>:<location>:<event_date>:<is_nsfw>:<timestamp>
-//!   radica/comment/v2:<id>:<post_id>:<author>:<text>:<timestamp>
-//!   radica/like/v2:<post owner>:<post_id>:<liker>:<liked>:<ts>
-//!   radica/profile/v2:<owner>:<display_name>:<bio>:<avatar_url>:<updated_at>
+//!   radica/profile/v3:<owner>:<display_name>:<bio>:<avatar_url>:<enc_pub>:<updated_at>
 //!   radica/following/v2:<owner>:<updated_at>:<comma-joined sorted pubkeys>
 //!   radica/delete/v2:<owner>:<post_id>
 
@@ -217,7 +215,10 @@ impl Owner {
             Some(c) => {
                 let app = self.app.as_deref().ok_or_else(|| err("this feed takes no delegated signatures"))?;
                 let app_key = whoiam_delegation::check(who, app, c).map_err(|e| err(format!("delegation: {e}")))?;
-                whoiam_delegation::verify(&app_key, msg.as_bytes(), sig).map_err(|_| err("bad signature"))
+                if app_key.is_weak() {
+                    return Err(err("weak delegated key"));
+                }
+                verify(&app_key, msg, sig)
             }
         }
     }
@@ -360,9 +361,21 @@ fn check_comment(o: &Owner, post_id: &str, key: &str, c: &Comment) -> R<()> {
     if c.post_id != post_id || key != format!("{}:{}", c.author, c.id) {
         return Err(err("comment key or post id does not match"));
     }
+    if c.v != Some(3) {
+        return Err(err("comments must use v3"));
+    }
     limit("comment id", &c.id, MAX_ID)?;
     limit("comment", &c.text, MAX_TEXT)?;
     o.signed(&c.author, c.v, &comment_msg3(&o.hex, c), || comment_msg(c), c.author != o.hex, &c.sig, &c.cert)
+}
+
+/// Drop others' comments and likes dated beyond `o.now + MAX_SKEW_MS` so a tainted first PUT heals on update.
+fn prune_future(o: &Owner, state: &mut FeedState) {
+    let max_ts = o.now.saturating_add(MAX_SKEW_MS);
+    for p in state.posts.values_mut() {
+        p.comments.retain(|_, c| c.author == o.hex || c.timestamp <= max_ts);
+        p.likes.retain(|liker, l| *liker == o.hex || l.ts <= max_ts);
+    }
 }
 
 // ---- Merge: one canonical procedure over the union ----
@@ -371,6 +384,7 @@ fn check_comment(o: &Owner, post_id: &str, key: &str, c: &Comment) -> R<()> {
 pub fn merge(o: &Owner, state: &mut FeedState, inc: FeedState) -> R<()> {
     let owner = o.hex.clone();
     state.owner = owner.clone();
+    prune_future(o, state);
 
     if let Some(p) = inc.profile {
         let newer = state.profile.as_ref().map_or(true, |c| (p.updated_at, &p.sig) > (c.updated_at, &c.sig));
@@ -434,6 +448,9 @@ pub fn merge(o: &Owner, state: &mut FeedState, inc: FeedState) -> R<()> {
             }
             let newer = cur.likes.get(&liker).map_or(true, |old| (l.ts, &l.sig) > (old.ts, &old.sig));
             if newer {
+                if l.v != Some(3) {
+                    return Err(err("likes must use v3"));
+                }
                 o.signed(&liker, l.v, &like_msg3(&owner, &id, &liker, &l), || like_msg(&owner, &id, &liker, &l), liker != owner, &l.sig, &l.cert)?;
                 cur.likes.insert(liker, l);
             }
@@ -594,6 +611,7 @@ impl ContractInterface for RadicaFeedContract {
     ) -> Result<UpdateModification<'static>, ContractError> {
         let o = Owner { now: now_ms(), ..Owner::from_params(parameters.as_ref())? };
         let mut cur: FeedState = de(state.as_ref())?;
+        prune_future(&o, &mut cur);
         for item in data {
             let parts: Vec<Vec<u8>> = match item {
                 UpdateData::State(s) => vec![s.as_ref().to_vec()],
@@ -683,6 +701,22 @@ mod tests {
         l.sig = sign(liker, &like_msg(&hx(owner), post_id, &hx(liker), &l));
         (hx(liker), l)
     }
+    fn comment3_text(author: &SigningKey, owner: &SigningKey, id: &str, post_id: &str, text: &str, ts: u64) -> (String, Comment) {
+        let mut c = Comment { id: id.into(), post_id: post_id.into(), author: hx(author), text: text.into(), timestamp: ts, sig: String::new(), cert: None, v: Some(3), nonce: 0 };
+        while hx(author) != hx(owner) && pow_bits(&comment_msg3(&hx(owner), &c)) < POW_BITS {
+            c.nonce += 1;
+        }
+        c.sig = sign(author, &comment_msg3(&hx(owner), &c));
+        (format!("{}:{}", c.author, id), c)
+    }
+    fn like3(liker: &SigningKey, owner: &SigningKey, post_id: &str, liked: bool, ts: u64) -> (String, Like) {
+        let mut l = Like { liked, ts, sig: String::new(), cert: None, v: Some(3), nonce: 0 };
+        while hx(liker) != hx(owner) && pow_bits(&like_msg3(&hx(owner), post_id, &hx(liker), &l)) < POW_BITS {
+            l.nonce += 1;
+        }
+        l.sig = sign(liker, &like_msg3(&hx(owner), post_id, &hx(liker), &l));
+        (hx(liker), l)
+    }
     fn profile(owner: &SigningKey, name: &str, ts: u64) -> ProfileInfo {
         let mut p = ProfileInfo { display_name: name.into(), bio: String::new(), avatar_url: String::new(), enc_pub: String::new(), updated_at: ts, sig: String::new(), cert: None, v: None };
         p.sig = sign(owner, &profile_msg(&hx(owner), &p));
@@ -703,14 +737,14 @@ mod tests {
     fn sample(o: &SigningKey) -> Vec<FeedState> {
         let (a, b) = (sk(2), sk(3));
         let mut p1 = post(o, "p1", "hello", 10);
-        let (k, c) = comment(&a, "c1", "p1", "hi", 11);
+        let (k, c) = comment3_text(&a, o, "c1", "p1", "hi", 11);
         p1.comments.insert(k, c);
-        let (k, l) = like(&a, o, "p1", true, 12);
+        let (k, l) = like3(&a, o, "p1", true, 12);
         p1.likes.insert(k, l);
         let mut p1b = post(o, "p1", "hello", 10);
-        let (k, l) = like(&a, o, "p1", false, 13);
+        let (k, l) = like3(&a, o, "p1", false, 13);
         p1b.likes.insert(k, l);
-        let (k, c) = comment(&b, "c1", "p1", "same id, other author", 11);
+        let (k, c) = comment3_text(&b, o, "c1", "p1", "same id, other author", 11);
         p1b.comments.insert(k, c);
         let mut s1 = with_posts(vec![p1, post(o, "p2", "two", 20)]);
         s1.profile = Some(profile(o, "Alice", 100));
@@ -784,7 +818,7 @@ mod tests {
         assert!(merge(&vk, &mut s, with_posts(vec![p])).is_err());
         // a comment signed for one post cannot be moved under another, nor stored under someone else's key
         merge(&vk, &mut s, with_posts(vec![post(&o, "p1", "hi", 1), post(&o, "p2", "yo", 2)])).unwrap();
-        let (k, c) = comment(&x, "c1", "p1", "for p1", 3);
+        let (k, c) = comment3_text(&x, &o, "c1", "p1", "for p1", 3);
         let mut moved = post(&o, "p2", "yo", 2);
         moved.comments.insert(k, c.clone());
         assert!(merge(&vk, &mut s, with_posts(vec![moved])).is_err());
@@ -793,7 +827,7 @@ mod tests {
         assert!(merge(&vk, &mut s, with_posts(vec![stolen])).is_err());
         // a like signed by someone else under my key
         let mut liked = post(&o, "p1", "hi", 1);
-        let (_, l) = like(&x, &o, "p1", true, 4);
+        let (_, l) = like3(&x, &o, "p1", true, 4);
         liked.likes.insert(hx(&sk(2)), l);
         assert!(merge(&vk, &mut s, with_posts(vec![liked])).is_err());
     }
@@ -848,13 +882,19 @@ mod tests {
         r.sig = sign(&x_key, &post_msg(&r));
         r.cert = Some(x_cert.clone());
         assert!(merge(&own(&o), &mut s, with_posts(vec![r])).is_err());
-        // but a Viso user can comment and like with their own delegation
+        // but a Viso user can comment and like (v3 + PoW) with their own delegation
         let mut liked = p.clone();
-        let mut c = Comment { id: "c1".into(), post_id: "p1".into(), author: hx(&x), text: "hi".into(), timestamp: 4, sig: String::new(), cert: Some(x_cert.clone()), v: None, nonce: 0 };
-        c.sig = sign(&x_key, &comment_msg(&c));
+        let mut c = Comment { id: "c1".into(), post_id: "p1".into(), author: hx(&x), text: "hi".into(), timestamp: 4, sig: String::new(), cert: Some(x_cert.clone()), v: Some(3), nonce: 0 };
+        while pow_bits(&comment_msg3(&hx(&o), &c)) < POW_BITS {
+            c.nonce += 1;
+        }
+        c.sig = sign(&x_key, &comment_msg3(&hx(&o), &c));
         liked.comments.insert(format!("{}:c1", hx(&x)), c);
-        let mut l = Like { liked: true, ts: 5, sig: String::new(), cert: Some(x_cert), v: None, nonce: 0 };
-        l.sig = sign(&x_key, &like_msg(&hx(&o), "p1", &hx(&x), &l));
+        let mut l = Like { liked: true, ts: 5, sig: String::new(), cert: Some(x_cert), v: Some(3), nonce: 0 };
+        while pow_bits(&like_msg3(&hx(&o), "p1", &hx(&x), &l)) < POW_BITS {
+            l.nonce += 1;
+        }
+        l.sig = sign(&x_key, &like_msg3(&hx(&o), "p1", &hx(&x), &l));
         liked.likes.insert(hx(&x), l);
         merge(&own(&o), &mut s, with_posts(vec![liked])).unwrap();
         assert_eq!(s.posts["p1"].comments.len(), 1);
@@ -866,24 +906,24 @@ mod tests {
     fn an_author_takes_back_a_comment_with_an_empty_version() {
         // the UI's "delete comment": same author and id, empty text, a timestamp chosen so the signature sorts higher
         let (o, a) = (sk(1), sk(2));
-        let mut p = post(&o, "p1", "hello", 10);
-        let (k, c) = comment(&a, "c1", "p1", "oops, a duplicate", 11);
+        let mut p = post3(&o, "p1", "hello", 10);
+        let (k, c) = comment3_text(&a, &o, "c1", "p1", "oops, a duplicate", 11);
         p.comments.insert(k.clone(), c.clone());
         let before = with_posts(vec![p]);
         let mut ts = 12;
         let gone = loop {
-            let (_, g) = comment(&a, "c1", "p1", "", ts);
+            let (_, g) = comment3_text(&a, &o, "c1", "p1", "", ts);
             if g.sig > c.sig { break g; }
             ts += 1;
         };
-        let mut p2 = post(&o, "p1", "hello", 10);
+        let mut p2 = post3(&o, "p1", "hello", 10);
         p2.comments.insert(k.clone(), gone.clone());
         let after = with_posts(vec![p2]);
         for order in [[before.clone(), after.clone()], [after.clone(), before.clone()]] {
             assert_eq!(merged(&o, &order).posts["p1"].comments[&k].text, "", "every node keeps the empty version");
         }
         // someone else cannot take it back: their version would sit under their own key
-        let (k2, _) = comment(&sk(3), "c1", "p1", "", 99);
+        let (k2, _) = comment3_text(&sk(3), &o, "c1", "p1", "", 99);
         assert_ne!(k2, k);
     }
 
@@ -897,12 +937,7 @@ mod tests {
     }
     /// A v3 comment; by someone else it grinds the nonce for the proof of work.
     fn comment3(author: &SigningKey, owner: &SigningKey, id: &str, post_id: &str, ts: u64) -> (String, Comment) {
-        let mut c = Comment { id: id.into(), post_id: post_id.into(), author: hx(author), text: "hi".into(), timestamp: ts, sig: String::new(), cert: None, v: Some(3), nonce: 0 };
-        while hx(author) != hx(owner) && pow_bits(&comment_msg3(&hx(owner), &c)) < POW_BITS {
-            c.nonce += 1;
-        }
-        c.sig = sign(author, &comment_msg3(&hx(owner), &c));
-        (format!("{}:{}", c.author, id), c)
+        comment3_text(author, owner, id, post_id, "hi", ts)
     }
     #[test]
     fn an_author_edits_a_comment_keeping_its_id_and_timestamp() {
@@ -961,6 +996,33 @@ mod tests {
     }
 
     #[test]
+    fn legacy_comments_and_likes_are_rejected() {
+        let (feed_a, feed_b, commenter) = (sk(1), sk(2), sk(7));
+        let (ck, leg_c) = comment(&commenter, "c1", "p1", "replayed?", 1);
+        let mut pa = post3(&feed_a, "p1", "a", 10);
+        pa.comments.insert(ck.clone(), leg_c.clone());
+        assert!(merge(&own(&feed_a), &mut FeedState::default(), with_posts(vec![pa])).is_err());
+        // Cross-feed replay into feed_b is also rejected
+        let mut pb = post3(&feed_b, "p1", "b", 10);
+        pb.comments.insert(ck, leg_c);
+        assert!(merge(&own(&feed_b), &mut FeedState::default(), with_posts(vec![pb])).is_err());
+        // Legacy like rejected
+        let (lk, leg_l) = like(&commenter, &feed_a, "p1", true, 2);
+        let mut pl = post3(&feed_a, "p1", "a", 10);
+        pl.likes.insert(lk, leg_l);
+        assert!(merge(&own(&feed_a), &mut FeedState::default(), with_posts(vec![pl])).is_err());
+        // Owner legacy records (post, profile, following, delete) remain accepted for carry-forward
+        let mut s = FeedState { profile: Some(profile(&feed_a, "Alice", 5)), ..Default::default() };
+        let list: BTreeSet<String> = [hx(&commenter)].into();
+        s.following = list.clone();
+        s.following_updated_at = 6;
+        s.following_sig = sign(&feed_a, &following_msg(&hx(&feed_a), 6, &list));
+        s.deleted.insert("old".into(), Deletion { sig: sign(&feed_a, &delete_msg(&hx(&feed_a), "old")), cert: None, v: None });
+        s.posts.insert("p_leg".into(), post(&feed_a, "p_leg", "legacy post", 7));
+        assert!(merge(&own(&feed_a), &mut FeedState::default(), s).is_ok());
+    }
+
+    #[test]
     fn others_need_proof_of_work_and_lowercase_keys() {
         let (o, a) = (sk(1), sk(2));
         let mut p = post3(&o, "p1", "x", 10);
@@ -1004,17 +1066,11 @@ mod tests {
         assert_eq!(ab, merged(&o, &[b.clone(), a.clone()]));
         assert_eq!(ab.posts["p1"].comments.len(), MAX_COMMENTS_PER_POST);
         assert!(validate(&own(&o), &ab));
-        // a legacy comment costs nothing to sign, so it never pushes out a v3 one with proof of work
+        // a legacy comment is now refused outright
         let (k, old) = comment(&sk(7), "old", "p1", "free", 1);
         let mut c = post3(&o, "p1", "x", 10);
-        c.comments.insert(k.clone(), old);
-        let with_old = merged(&o, &[ab.clone(), with_posts(vec![c.clone()])]);
-        assert!(!with_old.posts["p1"].comments.contains_key(&k));
-        assert_eq!(with_old, ab);
-        // under the cap it is kept: carried-forward comments stay
-        let mut small = post3(&o, "p1", "x", 10);
-        small.comments.extend(all[..3].iter().cloned());
-        assert!(merged(&o, &[with_posts(vec![small]), with_posts(vec![c])]).posts["p1"].comments.contains_key(&k));
+        c.comments.insert(k, old);
+        assert!(merge(&own(&o), &mut ab.clone(), with_posts(vec![c])).is_err());
     }
 
     #[test]
@@ -1061,17 +1117,25 @@ mod tests {
     }
 
     #[test]
-    fn validity_ignores_the_clock() {
+    fn future_comments_from_first_put_are_pruned_on_update_and_cannot_lock_cap() {
         let o = sk(1);
+        let keys = others(MAX_COMMENTS_PER_POST);
         let mut p = post3(&o, "p1", "x", 10);
-        let (k, c) = comment3(&sk(2), &o, "c1", "p1", 1 << 60);
-        p.comments.insert(k, c);
-        let state = with_posts(vec![p]);
+        let future_ts = 1 << 60;
+        p.comments.extend(keys.iter().enumerate().map(|(i, k)| comment3(k, &o, &format!("f{i}"), "p1", future_ts)));
+        let mut cur = with_posts(vec![p]);
         let params: Vec<u8> = [o.verifying_key().as_bytes().as_slice(), APP.as_bytes()].concat();
-        let r = RadicaFeedContract::validate_state(Parameters::from(params), State::from(ser(&state).unwrap()), RelatedContracts::default());
+        // Clock-free validate_state accepts the future comments (TASK-062 invariant)
+        let r = RadicaFeedContract::validate_state(Parameters::from(params), State::from(ser(&cur).unwrap()), RelatedContracts::default());
         assert!(matches!(r, Ok(ValidateResult::Valid)));
-        let mut merged = FeedState::default();
-        merge(&own(&o), &mut merged, state).unwrap();
-        assert!(merged.posts["p1"].comments.is_empty());
+        // Merging a real comment at real `now` prunes all 500 future comments and keeps the real one
+        let (rk, rc) = comment3(&sk(2), &o, "real", "p1", 1_000);
+        let mut inc_p = post3(&o, "p1", "x", 10);
+        inc_p.comments.insert(rk.clone(), rc);
+        let real_now = Owner { hex: hx(&o), app: Some(APP.into()), now: 1_000 };
+        merge(&real_now, &mut cur, with_posts(vec![inc_p])).unwrap();
+        assert_eq!(cur.posts["p1"].comments.len(), 1);
+        assert!(cur.posts["p1"].comments.contains_key(&rk));
+        assert!(validate(&Owner::from_params(&[o.verifying_key().as_bytes().as_slice(), APP.as_bytes()].concat()).unwrap(), &cur));
     }
 }

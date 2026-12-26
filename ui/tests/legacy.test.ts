@@ -33,12 +33,11 @@ test("legacy: which generations each contract is looked up under", () => {
   assert.ok(BEFORE_DM_SPLIT[0].startsWith("004279a5"));
 });
 
-test("legacy: migration notices were born under log v3, so nothing older is probed", () => {
-  assert.deepEqual(legacyFor("log:notices/x"), []);
-});
-
-test("legacy: timed-comment logs are new names, so no old generation is probed", () => {
-  assert.deepEqual(legacyFor("log:ftcomments/x/y"), []);
+test("legacy: logs born under log v3 probe v3 and later only", () => {
+  const v3 = "8fcda219199793fe05925782cd973175af513834eb5b7d18f39dfe81b5508458";
+  assert.deepEqual(legacyFor("log:notices/x"), [v3]);
+  assert.deepEqual(legacyFor("log:ftcomments/x/y"), [v3]);
+  assert.deepEqual(legacyFor("log:people"), [v3]);
   assert.deepEqual(legacyFor("log:dm/a:b"), LEGACY.log); // others unchanged
   assert.deepEqual(legacyFor("feed:a"), LEGACY.feed);
 });

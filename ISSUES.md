@@ -73,7 +73,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-063` | Rooms and DMs not carried forward after re-key | 🟢 DONE (2026-12-07) | High | [`tasks/063-legacy-carry-forward.md`](tasks/063-legacy-carry-forward.md) |
 | `TASK-064` | Sidebar slots lost after refresh | 🟢 DONE (2026-12-07) | Medium | [`tasks/064-sidebar-slots-restore.md`](tasks/064-sidebar-slots-restore.md) |
 | `TASK-065` | FreePolls inline voting fails with `originator missing contract code/params` | 🟢 DONE (2026-12-07) | High | [`tasks/065-freepolls-vote-missing-code.md`](tasks/065-freepolls-vote-missing-code.md) |
-| `TASK-066` | Write limits in log-contract: DM author check, per-author cap for rooms | ⚪ TODO (deferred: next `log-contract` re-key) | Low | [`tasks/066-log-contract-write-acl.md`](tasks/066-log-contract-write-acl.md) |
+| `TASK-066` | Write limits in log-contract: DM author check, per-author cap for rooms | 🟡 IN_PROGRESS (bundled into `TASK-148`) | Low | [`tasks/066-log-contract-write-acl.md`](tasks/066-log-contract-write-acl.md) |
 | `TASK-067` | User state backup (export/import) and 3-day pre-migration warning banner | 🟢 DONE (2026-12-08) | High | [`tasks/067-state-backup-and-migration-banner.md`](tasks/067-state-backup-and-migration-banner.md) |
 | `TASK-068` | AI helper also scans images of public posts | 🟢 DONE | High | [`tasks/068-attester-image-scan.md`](tasks/068-attester-image-scan.md) |
 | `TASK-069` | List maplesyrup Matrix bridge in Apps and Ecosystem | 🟢 DONE (2026-12-08) | Low | [`tasks/069-ecosystem-maplesyrup.md`](tasks/069-ecosystem-maplesyrup.md) |
@@ -92,6 +92,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-108` | Testnet personas claim their @handles | 🟢 DONE (2026-12-14) | Low | [`tasks/108-testnet-handles.md`](tasks/108-testnet-handles.md) |
 | `TASK-111` | Move a Mastodon account's followers to the fedlink handle (aliases) | 🟢 DONE (2026-12-14) | Medium | [`tasks/111-fedlink-aliases.md`](tasks/111-fedlink-aliases.md) |
 | `TASK-109` | Update notes show raw markdown | 🟢 DONE (2026-12-14) | Low | [`tasks/109-updates-markdown.md`](tasks/109-updates-markdown.md) |
+| `TASK-148` | WASM contract re-key security migration (`FDA-R-02`, `FDA-R-03`, `FDA-R-05`, `FDA-R-06`/`TASK-066`, `FDA-R-08`, `FDA-R-04` doc) | 🟡 IN_PROGRESS (awaiting external `clover-extract`/`fedlink` bump) | High | [`tasks/148-contract-rekey-security-migration.md`](tasks/148-contract-rekey-security-migration.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
 | `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |
 | `TASK-145` | Saving the profile erases a name, bio or picture that has not loaded | 🟢 DONE (2026-12-26) | High | [`tasks/145-profile-save-wipes-fields.md`](tasks/145-profile-save-wipes-fields.md) |

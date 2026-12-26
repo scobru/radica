@@ -312,7 +312,7 @@ describe("feedVerify record verifiers", () => {
     assert.equal(await verifyFeedPost(alice.pubkey, "p2", postLeg), true);
     assert.equal(await verifyFeedPost(aliceViso.pubkey, "p3", postViso), true);
 
-    // 5. Comment (non-owner v3 with PoW, owner v3 without PoW, legacy, Viso)
+    // 5. Comment (non-owner v3 with PoW, owner v3 without PoW, legacy rejected, Viso)
     const cNonOwner = await signCommentV3(alice.pubkey, bob, "p1", "c1", "nice!");
     assert.ok(powBits(commentMsg3(alice.pubkey, cNonOwner)) >= FEED_POW_BITS);
     const cOwnerNoPow = await signCommentV3(alice.pubkey, alice, "p1", "c2", "owner reply", 1_101, false);
@@ -320,10 +320,11 @@ describe("feedVerify record verifiers", () => {
     const cViso = await signCommentV3(alice.pubkey, bobViso, "p1", "c4", "viso reply");
     assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bob.pubkey}:c1`, cNonOwner), true);
     assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${alice.pubkey}:c2`, cOwnerNoPow), true);
-    assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bob.pubkey}:c3`, cLeg), true);
+    assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bob.pubkey}:c3`, cLeg), false);
+    assert.equal(await verifyFeedComment(bob.pubkey, "p1", `${bob.pubkey}:c3`, cLeg), false); // cross-feed replay also rejected
     assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bobViso.pubkey}:c4`, cViso), true);
 
-    // 6. Like (non-owner v3 with PoW, owner v3 without PoW, legacy, Viso)
+    // 6. Like (non-owner v3 with PoW, owner v3 without PoW, legacy rejected, Viso)
     const lNonOwner = await signLikeV3(alice.pubkey, bob, "p1");
     assert.ok(powBits(likeMsg3(alice.pubkey, "p1", bob.pubkey, lNonOwner)) >= FEED_POW_BITS);
     const lOwnerNoPow = await signLikeV3(alice.pubkey, alice, "p1", true, 1_201, false);
@@ -331,7 +332,7 @@ describe("feedVerify record verifiers", () => {
     const lViso = await signLikeV3(alice.pubkey, bobViso, "p1");
     assert.equal(await verifyFeedLike(alice.pubkey, "p1", bob.pubkey, lNonOwner), true);
     assert.equal(await verifyFeedLike(alice.pubkey, "p1", alice.pubkey, lOwnerNoPow), true);
-    assert.equal(await verifyFeedLike(alice.pubkey, "p1", bob.pubkey, lLeg), true);
+    assert.equal(await verifyFeedLike(alice.pubkey, "p1", bob.pubkey, lLeg), false);
     assert.equal(await verifyFeedLike(alice.pubkey, "p1", bobViso.pubkey, lViso), true);
   });
 

@@ -481,4 +481,45 @@ describe("LogStore: a replaced state slot is a change", () => {
     assert.equal(pushedFired, 1, "onPushed does not fire when net.push rejects");
     store.dispose();
   });
+
+  it("take drops DM non-participants and non-owner legacy v1 entries instead of pushing them", async () => {
+    const a = "a".repeat(64);
+    const b = "b".repeat(64);
+    const c = "c".repeat(64);
+    const dmLog = `dm/${a}:${b}`;
+    const pushed: Record<string, LogEntry>[] = [];
+    const store = new LogStore({
+      storage: makeMemoryStorage(),
+      net: { get: async () => null, push: async (_id, v) => void pushed.push((v as { entries: Record<string, LogEntry> }).entries), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => null,
+      onApplied: () => {},
+      onChanged: () => {},
+      verify: async () => true,
+    });
+
+    const goodA = entry(a, "ok", 10, "{}", "sig-a", 2);
+    const localV1 = { author: a, id: "v1", ts: 5, body: "{}", sig: "sig-v1" } as LogEntry;
+    const localIntruder = entry(c, "int", 20, "{}", "sig-c", 2);
+    const remoteIntruder = entry(c, "rint", 30, "{}", "sig-rc", 2);
+    const remoteV1 = { author: b, id: "rv1", ts: 40, body: "{}", sig: "sig-rv1" } as LogEntry;
+    const goodB = entry(b, "okb", 50, "{}", "sig-b", 2);
+
+    store.save(dmLog, [goodA, localV1, localIntruder]);
+    await store.take(dmLog, {
+      [`${b}:okb`]: goodB,
+      [`${c}:rint`]: remoteIntruder,
+      [`${b}:rv1`]: remoteV1,
+    });
+    assert.deepEqual(store.entries(dmLog).map((e) => `${e.author}:${e.id}`).sort(), [`${a}:ok`, `${b}:okb`].sort());
+    assert.deepEqual(pushed.map((p) => Object.keys(p)), [[`${a}:ok`]]);
+
+    // Owned log still preserves owner legacy v1, drops stranger legacy v1
+    const inbox = `inbox/${a}`;
+    const ownV1 = { author: a, id: "own", ts: 1, body: "{}", sig: "sig-own" } as LogEntry;
+    const strangerV1 = { author: b, id: "str", ts: 2, body: "{}", sig: "sig-str" } as LogEntry;
+    await store.take(inbox, { [`${a}:own`]: ownV1, [`${b}:str`]: strangerV1 });
+    assert.deepEqual(store.entries(inbox).map((e) => `${e.author}:${e.id}`), [`${a}:own`]);
+    store.dispose();
+  });
 });

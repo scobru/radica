@@ -4,6 +4,7 @@
 import { formatLogEntryMessage, grindNonce, logMsg2, logMsg2Of, verifyAuthorSignature } from "./crypto.ts";
 import { stateSlotFor, type LogEntry } from "./logfold.ts";
 import { REFRESH_EVERY_MS, shouldFetch, type Change } from "./refresh.ts";
+import { dmParticipants, logOwner } from "../../shared/legacyFilter.js";
 import type { UserIdentity } from "./types.ts";
 import type { Cert } from "./whoiam.ts";
 
@@ -244,6 +245,11 @@ export class LogStore {
 
   /** Verify local & remote entries, merge newer state, fire `onChanged` when stored text changes, and push `missing`. */
   public async take(name: string, remote: Record<string, LogEntry>): Promise<void> {
+    const owner = logOwner(name);
+    const dm = dmParticipants(name);
+    const admissible = (e: LogEntry) =>
+      (!dm || e.author === dm[0] || e.author === dm[1]) &&
+      ((owner !== null && e.author === owner) || e.v === 2);
     const entryMsg = (e: LogEntry) =>
       e.v === 2 ? logMsg2(name, e.author, e.id, e.ts, e.body, e.nonce ?? 0) : formatLogEntryMessage(name, e.author, e.id, e.ts, e.body);
     const local = this.entries(name);
@@ -251,6 +257,7 @@ export class LogStore {
     const localByKey = new Map<string, LogEntry>();
     for (const e of local) {
       if (!e || typeof e.author !== "string" || typeof e.id !== "string" || typeof e.ts !== "number" || typeof e.body !== "string") continue;
+      if (!admissible(e)) continue;
       // Verify local entries too (cached per object+log) so unverified storage never overrides verified remote state.
       const ok = this.verifiedEntries.get(e) === name || (await this.verify(entryMsg(e), e.sig, e.author, e.cert));
       if (ok) {
@@ -262,6 +269,7 @@ export class LogStore {
     const checkedRemote: Record<string, LogEntry> = {};
     for (const [k, e] of Object.entries(remote)) {
       if (!e || k !== `${e.author}:${e.id}` || typeof e.ts !== "number" || typeof e.body !== "string") continue;
+      if (!admissible(e)) continue;
       const cur = localByKey.get(k);
       if (cur && cur.sig === e.sig && cur.ts === e.ts && cur.body === e.body && cur.v === e.v && cur.nonce === e.nonce) {
         checkedRemote[k] = e;

@@ -113,7 +113,7 @@ Running one is optional: Radica uses `freenet-fedlink.com` by default (`DEFAULT_
    subdomains also need wildcard DNS and a wildcard certificate for `*.<domain>`.
 4. **Add Radica**: with the bridge running, `npm ci --prefix ui && npm run fedlink:setup` (`-- --admin-port <port>` if
    not 8081) adds Radica's `directory` log as the bridge's `radica` source and prints the values for step 6. The log is
-   `96nKb99ypu3A9qRF8r2DKhUzpMSpDsFaULZc2SUbMwCe` today; the id changes when `log.wasm` changes (`CURRENT.log` in
+   `C1YAvpMCrMzAwKYdzFyaVF5nZTuGF1Y2nt1kgXPGgUP2` today; the id changes when `log.wasm` changes (`CURRENT.log` in
    `ui/src/legacy.ts`), so run it again after such a change, with a fedlink whose clover-extract knows
    the new hash (`LOG_CODE_HASH` in its `radica.rs`). fedlink's README cites the id of an earlier `log.wasm`, which
    today's extractor does not read.

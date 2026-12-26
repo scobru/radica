@@ -143,6 +143,16 @@ export async function verifyLogEntry(log, app, entry, key = null) {
   if (enc.encode(entry.body).length > MAX_LOG_BODY) return false;
   if (!HEX128_ANY_RE.test(entry.sig)) return false;
 
+  const lastSeg = log.includes("/") ? log.split("/").pop() : "";
+  const isOwner = HEX64_LOWER_RE.test(lastSeg) && lastSeg === entry.author;
+  if (log.startsWith("dm/")) {
+    const rest = log.slice(3);
+    const pair = rest.startsWith("secret_") ? rest.slice(7).split("_") : rest.split(":");
+    if (pair.length === 2 && HEX64_LOWER_RE.test(pair[0]) && HEX64_LOWER_RE.test(pair[1])) {
+      if (entry.author !== pair[0] && entry.author !== pair[1]) return false;
+    }
+  }
+
   let msg;
   if (entry.v === 2) {
     if (!HEX64_LOWER_RE.test(entry.author)) return false;
@@ -151,11 +161,9 @@ export async function verifyLogEntry(log, app, entry, key = null) {
     }
     const nonce = entry.nonce ?? 0;
     msg = logEntryMessage2(log, app, entry.author, entry.id, entry.ts, entry.body, nonce);
-    const lastSeg = log.includes("/") ? log.split("/").pop() : "";
-    const isOwner = HEX64_LOWER_RE.test(lastSeg) && lastSeg === entry.author;
     if (!isOwner && powBits(msg) < POW_BITS) return false;
   } else if (entry.v === undefined || entry.v === null) {
-    if (!HEX64_ANY_RE.test(entry.author)) return false;
+    if (!isOwner || !HEX64_ANY_RE.test(entry.author)) return false;
     msg = logEntryMessage(log, app, entry.author, entry.id, entry.ts, entry.body);
   } else {
     return false;
