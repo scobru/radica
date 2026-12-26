@@ -5,6 +5,7 @@ export interface FoldRoomOptions {
   maintainerPk?: string;
   aiReporters?: readonly string[];
   gardenerPk?: string;
+  expectedCreator?: string;
   /** Called with the in-progress room after every entry the fold applied. */
   onStep?: (room: PrivateRoom) => void;
 }

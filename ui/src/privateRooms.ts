@@ -142,6 +142,9 @@ export class PrivateRoomManager {
     const existing = list.find((r) => r.id === id);
     const me = this.deps.me();
     const isRiverRoom = !!(room.river || existing?.river);
+    if (existing && !isRiverRoom && existing.creator && room.creator && existing.creator.toLowerCase() !== room.creator.toLowerCase()) {
+      return;
+    }
     const myMembership =
       isRiverRoom &&
       me &&
@@ -178,6 +181,9 @@ export class PrivateRoomManager {
       const idx = list.findIndex((r) => r.id === room.id);
       if (idx >= 0) {
         const existing = list[idx];
+        if (existing.creator && room.creator && existing.creator.toLowerCase() !== room.creator.toLowerCase()) {
+          continue;
+        }
         const mergedMembers = Array.from(new Set([...(existing.members || []), ...(room.members || [])]));
         const mergedKeys = { ...(existing.encrypted_keys || {}), ...(room.encrypted_keys || {}) };
         list[idx] = {

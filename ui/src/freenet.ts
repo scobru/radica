@@ -1991,7 +1991,8 @@ export class FreenetClient {
       this.applyDm(name.slice("dm/".length));
     } else if (name.startsWith("room/")) {
       const id = name.slice("room/".length);
-      const room = foldRoom(entries, id);
+      const expectedCreator = this.privateRooms.readRooms().find((r) => r.id === id)?.creator;
+      const room = foldRoom(entries, id, undefined, expectedCreator);
       if (room) this.privateRooms.mergeFoldedRoom(id, room);
       const isRoomMod = (pk: string) => !!room && (pk === room.creator || (room.moderators ?? []).includes(pk));
       this.writeChat(id, foldChat(entries, id, (a, m) => a === m.sender || isRoomMod(a), (sender) => this.isBlocked(sender)), entries);

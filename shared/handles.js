@@ -233,7 +233,6 @@ export function planHandleAttestations({
   const sorted = prepareEntries(entries, maxTs);
   const { latestSelf, latestAttest } = analyzeEntries(sorted, allIssuers);
 
-  const bootstrapped = Boolean(state?.bootstrapped);
   const prevFirstSeen = state?.firstSeen && typeof state.firstSeen === "object" ? state.firstSeen : {};
   const nextFirstSeen = {};
 
@@ -241,12 +240,9 @@ export function planHandleAttestations({
     if (action.kind !== "claim" || !action.sig) continue;
     const seenKey = `${owner}:${action.sig}`;
     const prev = prevFirstSeen[seenKey];
+    // Always record oracle observation time `now` (never self-reported `action.ts`, even at bootstrap).
     nextFirstSeen[seenKey] =
-      typeof prev === "number" && Number.isFinite(prev)
-        ? prev
-        : !bootstrapped
-          ? Math.min(action.ts, now)
-          : now;
+      typeof prev === "number" && Number.isFinite(prev) ? prev : now;
   }
 
   const folded = foldFromAnalyzed(sorted, latestSelf, latestAttest);
@@ -274,12 +270,6 @@ export function planHandleAttestations({
     if (action.kind !== "claim" || !action.sig) continue;
     if (takenOwners.has(owner) || takenHandles.has(action.handle)) continue;
     const seenAt = nextFirstSeen[`${owner}:${action.sig}`];
-    // Post-bootstrap back-dated claims (< seenAt - MAX_LOG_SKEW_MS) are clamped to seenAt so an in-window claim
-    // arriving in the same poll beats a ts=1 hijack while an unclaimed handle still receives observed_at = seenAt.
-    const effectiveTs =
-      action.ts >= seenAt - MAX_LOG_SKEW_MS && action.ts <= seenAt + MAX_LOG_SKEW_MS
-        ? action.ts
-        : seenAt;
     unattested.push({
       owner,
       handle: action.handle,
@@ -287,19 +277,27 @@ export function planHandleAttestations({
       claim_sig: action.sig,
       id: action.id,
       seenAt,
-      effectiveTs,
     });
   }
 
+  // Order strictly by oracle observation time; never let self-reported claim_ts or pubkey grinding win a same-poll race.
   unattested.sort(
     (a, b) =>
-      a.effectiveTs - b.effectiveTs ||
+      a.seenAt - b.seenAt ||
       cmp(a.owner + a.id, b.owner + b.id) ||
       cmp(a.claim_sig, b.claim_sig),
   );
 
-  for (const c of unattested) {
+  for (let i = 0; i < unattested.length; i++) {
+    const c = unattested[i];
     if (takenHandles.has(c.handle) || takenOwners.has(c.owner)) continue;
+    const hasSameSeenCollision = unattested.some(
+      (other, j) => j !== i && other.handle === c.handle && other.seenAt === c.seenAt && other.owner !== c.owner && !takenOwners.has(other.owner),
+    );
+    if (hasSameSeenCollision) {
+      takenHandles.add(c.handle);
+      continue;
+    }
     takenHandles.add(c.handle);
     takenOwners.add(c.owner);
     winners.set(c.owner, {
