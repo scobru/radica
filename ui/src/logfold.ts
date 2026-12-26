@@ -293,8 +293,8 @@ export function foldChat(
  * A moderator the creator named can kick (`room_kick`, with the rotated keys): never the creator, never another moderator.
  * A kicked member cannot come back through an invite link (`room_join`); only the creator listing them again lets them in.
  */
-export function foldRoom(entries: LogEntry[], roomId: string, onStep?: (room: PrivateRoom) => void): PrivateRoom | null {
-  return sharedFoldRoom(entries, roomId, { maintainerPk: RADICA_MAINTAINER, aiReporters: AI_REPORTERS, onStep });
+export function foldRoom(entries: LogEntry[], roomId: string, onStep?: (room: PrivateRoom) => void, expectedCreator?: string): PrivateRoom | null {
+  return sharedFoldRoom(entries, roomId, { maintainerPk: RADICA_MAINTAINER, aiReporters: AI_REPORTERS, onStep, expectedCreator });
 }
 
 /** Creator-authorized members vs link-join proofs (`room_join.key_proof`) so a kick never rotates keys to spoofed joiners. */

@@ -399,7 +399,7 @@ test("handles: replay defense prevents stale claim_sig attestation from displaci
   assert.equal(folded.attested.has("alice"), true);
 });
 
-test("handles: planHandleAttestations bootstrap trusts historical claim.ts ordering and sets bootstrapped", () => {
+test("handles: planHandleAttestations bootstrap uses observation time now (blocks ts=1 hijack) and refuses same-poll collisions", () => {
   const now = 500_000_000;
   const entries: LogEntry[] = [
     entry(A, "a1", 20_000, { type: "handle_claim", handle: "alice" }, "sig_a"),
@@ -417,15 +417,8 @@ test("handles: planHandleAttestations bootstrap trusts historical claim.ts order
   });
 
   assert.equal(plan.nextState.bootstrapped, true);
+  // Same-poll collision on "alice" attests neither; uncontested "carol" is attested with observed_at = now
   assert.deepEqual(plan.toPublish, [
-    {
-      type: "handle_attest",
-      owner: B,
-      handle: "alice",
-      claim_ts: 10_000,
-      claim_sig: "sig_b",
-      observed_at: 10_000,
-    },
     {
       type: "handle_attest",
       owner: C,
@@ -436,17 +429,17 @@ test("handles: planHandleAttestations bootstrap trusts historical claim.ts order
     },
   ]);
   assert.deepEqual(plan.nextState.firstSeen, {
-    [`${B}:sig_b`]: 10_000,
-    [`${A}:sig_a`]: 20_000,
+    [`${B}:sig_b`]: now,
+    [`${A}:sig_a`]: now,
     [`${C}:sig_c`]: now,
   });
 });
 
-test("handles: planHandleAttestations post-bootstrap defeats ts=1 hijack in same poll and attests late-unclaimed", () => {
+test("handles: planHandleAttestations post-bootstrap defeats ts=victim-1 and pubkey-grind hijacks in same poll", () => {
   const now = 1_700_000_000_000;
   const entries: LogEntry[] = [
-    // Attacker uses smaller pubkey A and back-dated ts = 1 in the same poll as honest user B (now - 5_000)
-    entry(A, "hijack", 1, { type: "handle_claim", handle: "alice" }, "sig_hijack"),
+    // Attacker uses smaller pubkey A and back-dated ts (both ts=1 and ts=victim-1) in the same poll as honest user B
+    entry(A, "hijack", now - 5_001, { type: "handle_claim", handle: "alice" }, "sig_hijack"),
     entry(B, "honest", now - 5_000, { type: "handle_claim", handle: "alice" }, "sig_honest"),
     // Unclaimed handle claimed with ts = 1 still gets attested with observed_at = now
     entry(C, "late", 1, { type: "handle_claim", handle: "lonely" }, "sig_late"),
@@ -460,15 +453,8 @@ test("handles: planHandleAttestations post-bootstrap defeats ts=1 hijack in same
   });
 
   assert.equal(plan.nextState.bootstrapped, true);
+  // Same-poll collision on "alice" attests neither (prevents ts=victim-1 and pubkey-grind hijack); lonely is attested
   assert.deepEqual(plan.toPublish, [
-    {
-      type: "handle_attest",
-      owner: B,
-      handle: "alice",
-      claim_ts: now - 5_000,
-      claim_sig: "sig_honest",
-      observed_at: now,
-    },
     {
       type: "handle_attest",
       owner: C,
@@ -479,19 +465,29 @@ test("handles: planHandleAttestations post-bootstrap defeats ts=1 hijack in same
     },
   ]);
 
-  // Next poll: once B's attestation is in the log, a later ts=1 claim cannot displace B
+  // Cross-poll: B was seen alone at `now`, then A arrives at `later` with ts=1 -> B wins
   const later = now + 30_000;
+  const firstSeenB = planHandleAttestations({
+    entries: [entry(B, "honest", now - 5_000, { type: "handle_claim", handle: "alice" }, "sig_honest")],
+    attesterPk: ORACLE,
+    state: { bootstrapped: true, firstSeen: {} },
+    now,
+  });
+  assert.equal(firstSeenB.toPublish.length, 1);
+  assert.equal(firstSeenB.toPublish[0].owner, B);
+
+  // Next poll: once B's attestation is in the log, a later ts=1 claim cannot displace B
   const afterAttestEntries: LogEntry[] = [
     entry(B, "honest", now - 5_000, { type: "handle_claim", handle: "alice" }, "sig_honest"),
-    entry(ORACLE, "att_b", now + 100, plan.toPublish[0], "sig_att_b"),
+    entry(ORACLE, "att_b", now + 100, firstSeenB.toPublish[0], "sig_att_b"),
     entry(C, "late", 1, { type: "handle_claim", handle: "lonely" }, "sig_late"),
-    entry(ORACLE, "att_c", now + 100, plan.toPublish[1], "sig_att_c"),
+    entry(ORACLE, "att_c", now + 100, plan.toPublish[0], "sig_att_c"),
     entry(D, "hijack2", 1, { type: "handle_claim", handle: "alice" }, "sig_hijack2"),
   ];
   const poll2 = planHandleAttestations({
     entries: afterAttestEntries,
     attesterPk: ORACLE,
-    state: plan.nextState,
+    state: firstSeenB.nextState,
     now: later,
   });
   assert.deepEqual(poll2.toPublish, []);
@@ -503,7 +499,7 @@ test("handles: planHandleAttestations post-bootstrap defeats ts=1 hijack in same
       entry(A, "hijack_late", 1, { type: "handle_claim", handle: "alice" }, "sig_hijack_late"),
     ],
     attesterPk: ORACLE,
-    state: plan.nextState,
+    state: firstSeenB.nextState,
     now: later,
   });
   assert.deepEqual(unattestedCrossPoll.toPublish, [

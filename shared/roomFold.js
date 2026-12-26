@@ -34,6 +34,7 @@ export function foldRoom(entries, roomId, opts = {}) {
   const kicked = new Set();
   const joined = {};
   const maintNorm = norm(opts.maintainerPk);
+  const expectedCreator = HEX64_RE.test(norm(opts.expectedCreator)) ? norm(opts.expectedCreator) : "";
   const gardenerNorm = norm(opts.gardenerPk);
   const allowedAi = opts.aiReporters ? new Set(opts.aiReporters.map(norm).filter(Boolean)) : null;
   const gardenerSet = new Set([...(HEX64_RE.test(gardenerNorm) ? [gardenerNorm] : []), ...(allowedAi ?? [])]);
@@ -53,6 +54,7 @@ export function foldRoom(entries, roomId, opts = {}) {
   for (const { e, b } of parsedOrdered(entries)) {
     const a = norm(e.author);
     if ((b.type === "private_room" || b.type === "room_invite") && b.room?.id === roomId && norm(b.room.creator) === a) {
+      if ((room && a !== room.creator) || (expectedCreator && a !== expectedCreator)) continue;
       room = structuredClone(b.room);
       room.creator = a;
       delete room.description;
