@@ -78,18 +78,18 @@ No new user content: all 3 moderation layers unchanged. No contract, wire-format
 - [x] [ui] **ui-1**: `ui/index.html` (`#ui-lang-select` options and `#guide-modal` Interface language bullets); `ui/src/locales/it/guide.ts` (update the 2 changed bullets); `ui/src/updates.ts` (2026-12-26 entry).
 
 **Phase 2: translations** (all after `core-1`, `ui-1`; 12 parallel worktrees)
-- [ ] [ui] **ui-fr-1**: `ui/src/locales/fr/{common,static,guide}.ts`.
-- [ ] [core] **core-fr-2**: `ui/src/locales/fr/{main,chat,messenger}.ts`.
-- [ ] [core] **core-fr-3**: `ui/src/locales/fr/{feed,identity,pages,index}.ts`.
-- [ ] [ui] **ui-pt-1**: `ui/src/locales/pt/{common,static,guide}.ts`.
-- [ ] [core] **core-pt-2**: `ui/src/locales/pt/{main,chat,messenger}.ts`.
-- [ ] [core] **core-pt-3**: `ui/src/locales/pt/{feed,identity,pages,index}.ts`.
-- [ ] [ui] **ui-es-1**: `ui/src/locales/es/{common,static,guide}.ts`.
-- [ ] [core] **core-es-2**: `ui/src/locales/es/{main,chat,messenger}.ts`.
-- [ ] [core] **core-es-3**: `ui/src/locales/es/{feed,identity,pages,index}.ts`.
-- [ ] [ui] **ui-de-1**: `ui/src/locales/de/{common,static,guide}.ts`.
-- [ ] [core] **core-de-2**: `ui/src/locales/de/{main,chat,messenger}.ts`.
-- [ ] [core] **core-de-3**: `ui/src/locales/de/{feed,identity,pages,index}.ts`.
+- [~] ui-fr-1 [ui] **ui-fr-1**: `ui/src/locales/fr/{common,static,guide}.ts`.
+- [~] core-fr-2 [core] **core-fr-2**: `ui/src/locales/fr/{main,chat,messenger}.ts`.
+- [~] core-fr-3 [core] **core-fr-3**: `ui/src/locales/fr/{feed,identity,pages,index}.ts`.
+- [~] ui-pt-1 [ui] **ui-pt-1**: `ui/src/locales/pt/{common,static,guide}.ts`.
+- [~] core-pt-2 [core] **core-pt-2**: `ui/src/locales/pt/{main,chat,messenger}.ts`.
+- [~] core-pt-3 [core] **core-pt-3**: `ui/src/locales/pt/{feed,identity,pages,index}.ts`.
+- [~] ui-es-1 [ui] **ui-es-1**: `ui/src/locales/es/{common,static,guide}.ts`.
+- [~] core-es-2 [core] **core-es-2**: `ui/src/locales/es/{main,chat,messenger}.ts`.
+- [~] core-es-3 [core] **core-es-3**: `ui/src/locales/es/{feed,identity,pages,index}.ts`.
+- [~] ui-de-1 [ui] **ui-de-1**: `ui/src/locales/de/{common,static,guide}.ts`.
+- [~] core-de-2 [core] **core-de-2**: `ui/src/locales/de/{main,chat,messenger}.ts`.
+- [~] core-de-3 [core] **core-de-3**: `ui/src/locales/de/{feed,identity,pages,index}.ts`.
 
 **Phase 3: verification, tests, docs** (after Phase 2 merged)
 - [ ] [test] **test-1**: update `ui/tests/i18n.test.ts`, `ui/tests/i18nSentText.test.ts`, `ui/e2e/i18n.spec.ts`; add `ui/tests/i18nBuild.test.ts`.
