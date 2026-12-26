@@ -3,6 +3,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { UPDATES } from "./src/updates.ts";
 import zlib from "node:zlib";
+import ts from "typescript";
 import { testnetDefine } from "./scripts/testnet-define.mjs";
 
 const PKG = JSON.parse(fs.readFileSync(path.resolve("../package.json"), "utf8"));
@@ -25,6 +26,124 @@ function versionFilePlugin(): Plugin {
     name: "radica-version-file",
     generateBundle() {
       this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ build: BUILD, updates: UPDATES.slice(0, 20) }) });
+    },
+  };
+}
+
+// Source files in src/locales/<lang>/*.ts stay readable "English": "Translation" maps for Node tests and dev.
+// At build time, English keys are hoisted into two pure-leaf shared chunks (locale-keys-app, locale-keys-guide)
+// so adding languages does not repeat ~194 KiB of English keys in every language chunk.
+function localeCompactPlugin(): Plugin {
+  const LOCALE_KEY_IDS = {
+    app: "\0radica-locale-keys:app",
+    guide: "\0radica-locale-keys:guide",
+  } as const;
+  const LOCALE_ENTRY_RE = /\/src\/locales\/([a-z]{2})\/(index|guide)\.ts$/;
+
+  type Kind = keyof typeof LOCALE_KEY_IDS;
+  let state: {
+    keys: Record<Kind, string[]>;
+    entries: Record<Kind, Map<string, Record<string, string>>>;
+  } | null = null;
+
+  const strLit = (n: ts.Node | undefined): string | undefined => (n && ts.isStringLiteralLike(n) ? n.text : undefined);
+
+  const readObjectMap = (filePath: string): Record<string, string> => {
+    const src = fs.readFileSync(filePath, "utf8");
+    const sf = ts.createSourceFile(filePath, src, ts.ScriptTarget.Latest, true);
+    const out: Record<string, string> = Object.create(null);
+    const visit = (n: ts.Node): void => {
+      if (!ts.isObjectLiteralExpression(n)) return ts.forEachChild(n, visit);
+      for (const p of n.properties) {
+        const key = p.name && (ts.isIdentifier(p.name) ? p.name.text : strLit(p.name));
+        const val = ts.isPropertyAssignment(p) ? strLit(p.initializer) : undefined;
+        if (key === undefined || val === undefined) {
+          throw new Error(`localeCompactPlugin: non-literal entry in ${filePath}: ${p.getText()}`);
+        }
+        out[key] = val;
+      }
+    };
+    visit(sf);
+    return out;
+  };
+
+  const readIndexMap = (indexPath: string): Record<string, string> => {
+    const src = fs.readFileSync(indexPath, "utf8");
+    const sf = ts.createSourceFile(indexPath, src, ts.ScriptTarget.Latest, true);
+    const dir = path.dirname(indexPath);
+    const out: Record<string, string> = Object.create(null);
+    for (const stmt of sf.statements) {
+      if (ts.isImportDeclaration(stmt)) {
+        const spec = strLit(stmt.moduleSpecifier);
+        if (spec && spec.startsWith("./") && spec.endsWith(".ts")) {
+          Object.assign(out, readObjectMap(path.join(dir, spec)));
+        }
+      }
+    }
+    return out;
+  };
+
+  const ensureState = () => {
+    if (state) return state;
+    const localesDir = path.resolve("src/locales");
+    const appKeys = new Set<string>();
+    const guideKeys = new Set<string>();
+    const appEntries = new Map<string, Record<string, string>>();
+    const guideEntries = new Map<string, Record<string, string>>();
+    const langs = fs
+      .readdirSync(localesDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^[a-z]{2}$/.test(e.name))
+      .map((e) => e.name)
+      .sort();
+
+    for (const lang of langs) {
+      const indexPath = path.join(localesDir, lang, "index.ts");
+      if (fs.existsSync(indexPath)) {
+        const map = readIndexMap(indexPath);
+        appEntries.set(lang, map);
+        for (const k of Object.keys(map)) appKeys.add(k);
+      }
+      const guidePath = path.join(localesDir, lang, "guide.ts");
+      if (fs.existsSync(guidePath)) {
+        const map = readObjectMap(guidePath);
+        guideEntries.set(lang, map);
+        for (const k of Object.keys(map)) guideKeys.add(k);
+      }
+    }
+
+    state = {
+      keys: { app: [...appKeys].sort(), guide: [...guideKeys].sort() },
+      entries: { app: appEntries, guide: guideEntries },
+    };
+    return state;
+  };
+
+  return {
+    name: "radica-locale-compact",
+    apply: "build",
+    buildStart() {
+      state = null;
+    },
+    resolveId(id) {
+      if (id === LOCALE_KEY_IDS.app || id === LOCALE_KEY_IDS.guide) return id;
+      return null;
+    },
+    load(id) {
+      if (id === LOCALE_KEY_IDS.app || id === LOCALE_KEY_IDS.guide) {
+        const kind: Kind = id === LOCALE_KEY_IDS.app ? "app" : "guide";
+        const { keys } = ensureState();
+        return `const K=${JSON.stringify(keys[kind])};export function pack(v){const o=Object.create(null);for(let i=0;i<K.length;i++)if(v[i]!=="")o[K[i]]=v[i];return o;}`;
+      }
+      const clean = id.split("?")[0].replaceAll("\\", "/");
+      const m = LOCALE_ENTRY_RE.exec(clean);
+      if (!m) return null;
+      const [, lang, kindRaw] = m;
+      const kind: Kind = kindRaw === "guide" ? "guide" : "app";
+      const { keys, entries } = ensureState();
+      const map = entries[kind].get(lang);
+      if (!map) return null;
+      const values = keys[kind].map((k) => (Object.hasOwn(map, k) ? map[k] : ""));
+      return `import{pack}from"${LOCALE_KEY_IDS[kind]}";export default pack(${JSON.stringify(values)});`;
     },
   };
 }
@@ -239,6 +358,12 @@ export default defineConfig({
       input: { index: "index.html", call: "call.html" },
       output: {
         manualChunks(id) {
+          if (id === "\0radica-locale-keys:app") {
+            return "locale-keys-app";
+          }
+          if (id === "\0radica-locale-keys:guide") {
+            return "locale-keys-guide";
+          }
           if (id.includes("node_modules/@noble")) {
             return "vendor-crypto";
           }
@@ -271,5 +396,5 @@ export default defineConfig({
     // the testnet runner's settings (mock Viso key, test PoH issuer); "null" in every other build
     __RADICA_TESTNET__: testnetDefine(process.env, fs.readFileSync),
   },
-  plugins: [desertAntWasmPlugin(), moderatorWasmPlugin(), litertWasmPlugin(), bergamotPlugin(), peerSyncPlugin(), versionFilePlugin()],
+  plugins: [desertAntWasmPlugin(), moderatorWasmPlugin(), litertWasmPlugin(), bergamotPlugin(), peerSyncPlugin(), versionFilePlugin(), localeCompactPlugin()],
 });
