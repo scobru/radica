@@ -1,5 +1,6 @@
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { t } from "./i18n.ts";
 
 export const NOSTR_IMPORT_SALT = "radica-nostr-import-v1";
 export const NOSTR_IMPORT_INFO = "radica:identity:ed25519-seed:v1";
@@ -35,24 +36,24 @@ function hrpExpand(hrp: string): number[] {
 /** Decode a BIP-173 Bech32 string (rejects Bech32m, mixed case, and invalid checksums). */
 export function decodeBech32(str: string): { hrp: string; words: number[] } {
   if (!str || str.length < 8 || str.length > 90) {
-    throw new Error("Invalid Bech32 key length.");
+    throw new Error(t("Invalid Bech32 key length."));
   }
   let hasLower = false;
   let hasUpper = false;
   for (let i = 0; i < str.length; i++) {
     const c = str.charCodeAt(i);
-    if (c < 33 || c > 126) throw new Error("Invalid character in Bech32 key.");
+    if (c < 33 || c > 126) throw new Error(t("Invalid character in Bech32 key."));
     if (c >= 97 && c <= 122) hasLower = true;
     if (c >= 65 && c <= 90) hasUpper = true;
   }
   if (hasLower && hasUpper) {
-    throw new Error("Mixed-case Bech32 key is invalid.");
+    throw new Error(t("Mixed-case Bech32 key is invalid."));
   }
 
   const lower = str.toLowerCase();
   const sep = lower.lastIndexOf("1");
   if (sep < 1 || sep + 7 > lower.length) {
-    throw new Error("Invalid Bech32 separator.");
+    throw new Error(t("Invalid Bech32 separator."));
   }
 
   const hrp = lower.slice(0, sep);
@@ -60,12 +61,12 @@ export function decodeBech32(str: string): { hrp: string; words: number[] } {
   const data: number[] = [];
   for (let i = 0; i < dataPart.length; i++) {
     const v = BECH32_CHAR_MAP[dataPart[i]];
-    if (v === undefined) throw new Error("Invalid Bech32 character.");
+    if (v === undefined) throw new Error(t("Invalid Bech32 character."));
     data.push(v);
   }
 
   if (polymod([...hrpExpand(hrp), ...data]) !== 1) {
-    throw new Error("Invalid Bech32 checksum.");
+    throw new Error(t("Invalid Bech32 checksum."));
   }
   return { hrp, words: data.slice(0, -6) };
 }
@@ -75,7 +76,7 @@ function convert5To8(words: number[]): Uint8Array {
   let bits = 0;
   const out: number[] = [];
   for (const v of words) {
-    if (v < 0 || v >> 5) throw new Error("Invalid 5-bit Bech32 word.");
+    if (v < 0 || v >> 5) throw new Error(t("Invalid 5-bit Bech32 word."));
     acc = (acc << 5) | v;
     bits += 5;
     while (bits >= 8) {
@@ -84,7 +85,7 @@ function convert5To8(words: number[]): Uint8Array {
     }
   }
   if (bits >= 5 || ((acc << (8 - bits)) & 0xff) !== 0) {
-    throw new Error("Invalid Bech32 padding.");
+    throw new Error(t("Invalid Bech32 padding."));
   }
   return new Uint8Array(out);
 }
@@ -101,16 +102,16 @@ function bytesToHex(bytes: Uint8Array): string {
 export function decodeNsec(input: string): Uint8Array {
   const trimmed = input.trim();
   if (/^npub1/i.test(trimmed)) {
-    throw new Error("That is a public Nostr key (npub). Paste your private nsec1… key or a 64-character hex seed.");
+    throw new Error(t("That is a public Nostr key (npub). Paste your private nsec1… key or a 64-character hex seed."));
   }
   const { hrp, words } = decodeBech32(trimmed);
   if (hrp !== "nsec") {
-    throw new Error("Unsupported Bech32 prefix; expected a Nostr nsec1… key.");
+    throw new Error(t("Unsupported Bech32 prefix; expected a Nostr nsec1… key."));
   }
   const bytes = convert5To8(words);
   if (bytes.length !== 32) {
     bytes.fill(0);
-    throw new Error("Nostr nsec key must decode to 32 bytes.");
+    throw new Error(t("Nostr nsec key must decode to 32 bytes."));
   }
 
   let scalar = 0n;
@@ -119,7 +120,7 @@ export function decodeNsec(input: string): Uint8Array {
   }
   if (scalar < 1n || scalar >= SECP256K1_N) {
     bytes.fill(0);
-    throw new Error("Invalid Nostr private key scalar.");
+    throw new Error(t("Invalid Nostr private key scalar."));
   }
   return bytes;
 }
@@ -144,10 +145,10 @@ export function deriveRadicaSeedFromNostr(nsecInput: string): string {
 export function resolveLocalSeedInput(raw: string): { seedHex: string; source: "hex" | "nostr" } {
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new Error("Enter a 64-character hex key or a Nostr nsec1… key.");
+    throw new Error(t("Enter a 64-character hex key or a Nostr nsec1… key."));
   }
   if (/^npub1/i.test(trimmed)) {
-    throw new Error("That is a public Nostr key (npub). Paste your private nsec1… key or a 64-character hex seed.");
+    throw new Error(t("That is a public Nostr key (npub). Paste your private nsec1… key or a 64-character hex seed."));
   }
   if (/^nsec1/i.test(trimmed)) {
     return { seedHex: deriveRadicaSeedFromNostr(trimmed), source: "nostr" };
@@ -156,5 +157,5 @@ export function resolveLocalSeedInput(raw: string): { seedHex: string; source: "
   if (/^[0-9a-f]{64}$/.test(hex)) {
     return { seedHex: hex, source: "hex" };
   }
-  throw new Error("Enter a 64-character hex key or a Nostr nsec1… key.");
+  throw new Error(t("Enter a 64-character hex key or a Nostr nsec1… key."));
 }

@@ -8,6 +8,7 @@ import { safeStorage } from "./storage.ts";
 import { escapeHtml as escape } from "./html.ts";
 import { cleanExcerpt } from "./orto.ts";
 import { nodeOrigin } from "./nodeAddress.ts";
+import { t, tn } from "./i18n.ts";
 
 /** Delta's web app. */
 export const DELTA_WEB = "EqJ5YpEEV3XLqEvKWLQHFhGAac2qXzSUoE6k2zbdnXBr";
@@ -182,11 +183,11 @@ export function deltaCard(caption: string, origin = defaultNodeOrigin()): string
     `<div class="delta-card blog-post-card" data-prefix="${escape(uri.prefix)}" data-page="${uri.pageId !== undefined ? uri.pageId : ""}">` +
       `<div class="blog-embed-card">` +
         `<div class="blog-embed-head">` +
-          `<span class="blog-badge delta-badge">&#x1F4D6; Delta Blog</span>` +
+          `<span class="blog-badge delta-badge">&#x1F4D6; ${t("Delta Blog")}</span>` +
         `</div>` +
-        `<a class="blog-embed-title" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Loading Delta blog&hellip;</a>` +
+        `<a class="blog-embed-title" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Loading Delta blog")}&hellip;</a>` +
         `<div class="blog-embed-footer">` +
-          `<a class="blog-embed-btn btn-secondary btn-sm" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Open on Delta &nearr;</a>` +
+          `<a class="blog-embed-btn btn-secondary btn-sm" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Open on {app}", { app: "Delta" })} &nearr;</a>` +
         `</div>` +
       `</div>` +
     `</div>`
@@ -220,13 +221,13 @@ export function fillDelta(
           card.innerHTML =
             `<div class="blog-embed-card">` +
               `<div class="blog-embed-head">` +
-                `<span class="blog-badge delta-badge">&#x1F4D6; Delta Blog</span>` +
+                `<span class="blog-badge delta-badge">&#x1F4D6; ${t("Delta Blog")}</span>` +
                 `<span class="blog-embed-sitename">${escape(site.name || prefix)}</span>` +
               `</div>` +
-              `<a class="blog-embed-title" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(page.title || "Untitled")}</a>` +
+              `<a class="blog-embed-title" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(page.title || t("Untitled"))}</a>` +
               (excerpt ? `<p class="blog-embed-excerpt">${escape(excerpt)}</p>` : "") +
               `<div class="blog-embed-footer">` +
-                `<a class="blog-embed-btn btn-secondary btn-sm" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Read on Delta &nearr;</a>` +
+                `<a class="blog-embed-btn btn-secondary btn-sm" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Read on {app}", { app: "Delta" })} &nearr;</a>` +
               `</div>` +
             `</div>`;
           return;
@@ -240,13 +241,13 @@ export function fillDelta(
       card.innerHTML =
         `<div class="blog-embed-card">` +
           `<div class="blog-embed-head">` +
-            `<span class="blog-badge delta-badge">&#x1F4D6; Delta Blog</span>` +
+            `<span class="blog-badge delta-badge">&#x1F4D6; ${t("Delta Blog")}</span>` +
           `</div>` +
           `<a class="blog-embed-title" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(site.name || prefix)}</a>` +
           (desc ? `<p class="blog-embed-excerpt">${escape(desc)}</p>` : "") +
           `<div class="blog-embed-footer">` +
-            `<span class="blog-embed-meta">${pageCount} ${pageCount === 1 ? "page" : "pages"}</span>` +
-            `<a class="blog-embed-btn btn-secondary btn-sm" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Open Blog &nearr;</a>` +
+            `<span class="blog-embed-meta">${tn(pageCount, "{n} page", "{n} pages")}</span>` +
+            `<a class="blog-embed-btn btn-secondary btn-sm" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${t("Open Blog")} &nearr;</a>` +
           `</div>` +
         `</div>`;
     });

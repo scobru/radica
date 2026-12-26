@@ -2,6 +2,7 @@
 // for a persona and checks the proof it gives (certificate chain to the Freenet master key). Proofs are Viso's format,
 // so one made in Viso holds here. See ghostkey-wasm/src/lib.rs for the calls.
 import { bytesToHex, hexToBytes } from "./crypto.ts";
+import { msg, t } from "./i18n.ts";
 
 type Exports = {
   memory: WebAssembly.Memory;
@@ -50,9 +51,9 @@ export async function checkGhostkey(bundleHex: string, pubkey: string, call?: Js
 
 /** What the ghostkeys delegate said instead of signing, for the person. */
 const REFUSALS: Record<string, string> = {
-  NoIdentityAvailable: "No GhostKey on this node yet. Get one at freenet.org/ghostkey, then try again.",
-  AccessDenied: "You did not allow Radica to use your GhostKey.",
-  PermissionDenied: "You did not allow Radica to use your GhostKey.",
+  NoIdentityAvailable: msg("No GhostKey on this node yet. Get one at freenet.org/ghostkey, then try again."),
+  AccessDenied: msg("You did not allow Radica to use your GhostKey."),
+  PermissionDenied: msg("You did not allow Radica to use your GhostKey."),
 };
 
 /** Ask the node's ghostkeys delegate to vouch for `pubkey` (it may prompt the user), and check the proof it gives:
@@ -64,7 +65,7 @@ export async function requestGhostkeyProof(pubkey: string): Promise<string> {
   const r = call({ op: "reply", payload: bytesToHex(reply) });
   if (!r.bundle) {
     const kind = /^\w+/.exec(String(r.status))?.[0] ?? "";
-    throw new Error(REFUSALS[kind] ?? `GhostKey did not sign (${kind || "no answer"}).`);
+    throw new Error(REFUSALS[kind] ? t(REFUSALS[kind]) : t("GhostKey did not sign ({reason}).", { reason: kind || t("no answer") }));
   }
   await checkGhostkey(r.bundle, pubkey, call);
   return r.bundle;

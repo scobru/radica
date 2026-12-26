@@ -8,6 +8,7 @@ import { renderCommunities } from "./communities.ts";
 import { playPopSound } from "./sound.ts";
 import { nodeOrigin } from "./caption.ts";
 import { shortenKey } from "./html.ts";
+import { onUiLang, t } from "./i18n.ts";
 import { confirmDialog, showToast } from "./dialogs.ts";
 import { initCalls, startCall } from "./callGlue.ts";
 import { maskProfanity } from "./moderation.ts";
@@ -103,6 +104,8 @@ let lastChatSend: { time: number; text: string } | null = null;
 
 let chatOnlineState = false;
 
+const fullscreenTitle = () => (chatModal.classList.contains("fullscreen") ? t("Exit full screen") : t("Full screen"));
+
 export function setChatFullscreen(on: boolean) {
   chatModal.classList.toggle("fullscreen", on);
   const isChatOpen = chatModal.style.display !== "none" && chatModal.style.display !== "";
@@ -111,7 +114,7 @@ export function setChatFullscreen(on: boolean) {
   const rmFs = document.getElementById("rm-btn-fullscreen");
   if (rmFs) {
     rmFs.setAttribute("aria-pressed", String(on));
-    rmFs.title = on ? "Exit full screen" : "Full screen";
+    rmFs.title = fullscreenTitle();
   }
 }
 
@@ -132,7 +135,7 @@ export async function showChat(load: () => Promise<unknown>) {
 }
 
 export function openChatWithPeer(peerPubkey?: string, focusThread = true, isSecret = false) {
-  if (!requireIdentity("use chat")) return;
+  if (!requireIdentity(t("use chat"))) return;
   if (peerPubkey) {
     S.activeChatPeer = peerPubkey;
     S.activeChatPrivateRoom = null;
@@ -157,11 +160,11 @@ export function openChatWithPeer(peerPubkey?: string, focusThread = true, isSecr
 async function clearActiveChat() {
   if (!S.currentIdentity) return;
   if (S.activeChatPrivateRoom) {
-    if (!(await confirmDialog("Clear all messages in this private encrypted room?", { danger: true }))) return;
+    if (!(await confirmDialog(t("Clear all messages in this private encrypted room?"), { danger: true }))) return;
     await freenet.clearChatRoom(S.activeChatPrivateRoom.id);
     await selectPrivateRoom(S.activeChatPrivateRoom);
   } else if (S.activeChatPeer) {
-    if (!(await confirmDialog("Clear this conversation history?", { danger: true }))) return;
+    if (!(await confirmDialog(t("Clear this conversation history?"), { danger: true }))) return;
     const roomId = S.activeChatSecret
       ? freenet.getSecretRoomId(S.currentIdentity.pubkey, S.activeChatPeer)
       : freenet.getRoomId(S.currentIdentity.pubkey, S.activeChatPeer);
@@ -205,7 +208,7 @@ function hideChatAuthor(pk: string): void {
 }
 
 async function reportChatMessage(author: string, msgId: string, reason: string): Promise<void> {
-  if (!requireIdentity("report content")) return;
+  if (!requireIdentity(t("report content"))) return;
   // private-room content: my blocklist only, not the public moderators' queue
   await freenet.reportPost(author, msgId, reason);
   await rerenderChat();
@@ -233,15 +236,15 @@ async function resetSecretSession(peer: string) {
   const label = getAuthorDisplayName(peer);
   if (
     !(await confirmDialog(
-      `Reset the Secret Chat encryption session with ${label} (@${shortenKey(peer)})?\n\nYour next message will start a fresh post-quantum Double Ratchet session. Past unreadable messages cannot be recovered, while late messages from the previous session can still decrypt.`,
-      { okLabel: "Reset session" }
+      t("Reset the Secret Chat encryption session with {name} (@{key})?\n\nYour next message will start a fresh post-quantum Double Ratchet session. Past unreadable messages cannot be recovered, while late messages from the previous session can still decrypt.", { name: label, key: shortenKey(peer) }),
+      { okLabel: t("Reset session") }
     ))
   ) {
     return;
   }
   try {
     await freenet.resetSecretChatSession(peer);
-    showToast("Secret Chat session reset — send a message to start a fresh session.", "info");
+    showToast(t("Secret Chat session reset — send a message to start a fresh session."), "info");
     if (S.activeChatPeer === peer && S.activeChatSecret) {
       await selectChatPeer(peer, true, true);
     } else {
@@ -250,12 +253,12 @@ async function resetSecretSession(peer: string) {
       void messengerChat.refreshInbox(true, true);
     }
   } catch (err: any) {
-    showToast(`Could not reset Secret session: ${err?.message || err}`, "error");
+    showToast(t("Could not reset Secret session: {error}", { error: err?.message || err }), "error");
   }
 }
 
 async function removePeerFromRecent(peer: string, secret = false) {
-  if (!S.currentIdentity || !(await confirmDialog(`Remove ${secret ? "the Secret Chat with " : ""}@${shortenKey(peer)} from recent chats list?`, { danger: true }))) return;
+  if (!S.currentIdentity || !(await confirmDialog(secret ? t("Remove the Secret Chat with @{key} from recent chats list?", { key: shortenKey(peer) }) : t("Remove @{key} from recent chats list?", { key: shortenKey(peer) }), { danger: true }))) return;
   if (secret) freenet.removeSecretChatPeer(S.currentIdentity.pubkey, peer);
   else freenet.removeChatPeer(S.currentIdentity.pubkey, peer);
   if (S.activeChatPeer === peer && !!S.activeChatSecret === secret) {
@@ -270,13 +273,13 @@ async function removePeerFromRecent(peer: string, secret = false) {
 }
 
 export async function toggleBlockAuthor(peer: string): Promise<boolean> {
-  if (!requireIdentity("block users") || !S.currentIdentity) return false;
+  if (!requireIdentity(t("block users")) || !S.currentIdentity) return false;
   const me = S.currentIdentity.pubkey;
   const isBlocked = freenet.blockedBy(me).has(peer);
   const willBlock = !isBlocked;
   if (willBlock) {
     const name = getAuthorDisplayName(peer);
-    if (!(await confirmDialog(`Block @${name} (${shortenKey(peer)})?\n\nThey will be added to your blocklist: their feed posts and comments will be hidden, and direct messages & notifications will be blocked.`, { danger: true }))) return false;
+    if (!(await confirmDialog(t("Block @{name} ({key})?\n\nThey will be added to your blocklist: their feed posts and comments will be hidden, and direct messages & notifications will be blocked.", { name, key: shortenKey(peer) }), { danger: true }))) return false;
   }
   await freenet.setBlocked(peer, willBlock);
   if (willBlock) {
@@ -296,7 +299,7 @@ export async function toggleBlockAuthor(peer: string): Promise<boolean> {
   messengerChat.renderThread();
   messengerChat.refreshDrawer();
   void messengerChat.refreshInbox();
-  showToast(willBlock ? `Contact blocked and added to blocklist 🚫` : `Contact removed from blocklist`, "info");
+  showToast(willBlock ? t("Contact blocked and added to blocklist 🚫") : t("Contact removed from blocklist"), "info");
   return willBlock;
 }
 
@@ -305,13 +308,13 @@ async function leaveActivePrivateRoom(room: PrivateRoom) {
   const roomName = await freenet.getPrivateRoomDecryptedName(S.currentIdentity, room);
   const mine = room.creator === S.currentIdentity.pubkey;
   const text = mine
-    ? `Remove "${roomName}" from your list?\n\nYou made it, so it cannot be deleted from the network: its members keep it and can still chat, but nobody can invite new people. It disappears from your list on all your devices. An invite link brings it back.`
-    : `Leave "${roomName}"?\n\nIt disappears from your list. You can join again with an invite link. Messages you already read stay readable on this device.`;
+    ? t("Remove \"{name}\" from your list?\n\nYou made it, so it cannot be deleted from the network: its members keep it and can still chat, but nobody can invite new people. It disappears from your list on all your devices. An invite link brings it back.", { name: roomName })
+    : t("Leave \"{name}\"?\n\nIt disappears from your list. You can join again with an invite link. Messages you already read stay readable on this device.", { name: roomName });
   if (!(await confirmDialog(text, { danger: true }))) return;
   try {
     await freenet.leavePrivateRoom(S.currentIdentity, room.id);
   } catch (err: any) {
-    showToast(`Could not leave the room: ${err.message || err}`, "error");
+    showToast(t("Could not leave the room: {error}", { error: err.message || err }), "error");
     return;
   }
   S.activeChatPrivateRoom = null;
@@ -399,7 +402,7 @@ async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAc
   if (!S.activeChatPrivateRoom && !S.activeChatPeer) return false;
 
   if (S.activeChatPeer && isHiddenAuthor(S.activeChatPeer)) {
-    showToast("Cannot send message: this contact is blocked.", "warning");
+    showToast(t("Cannot send message: this contact is blocked."), "warning");
     return false;
   }
 
@@ -475,7 +478,7 @@ async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAc
       else resolveOptimistic(optId, sentMsg, roomKey);
     }).catch((err) => {
       console.error("Private room chat error:", err);
-      showToast(`Chat error: ${err.message || err}`, "error");
+      showToast(t("Chat error: {error}", { error: err.message || err }), "error");
       rejectOptimistic(optId, room.river ? undefined : roomKey);
     });
     return true;
@@ -522,7 +525,7 @@ async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAc
       }
     }).catch((err) => {
       console.error(S.activeChatSecret ? "Secret chat error:" : "Direct chat error:", err);
-      showToast(`Could not send message: ${err.message || err}`, "error");
+      showToast(t("Could not send message: {error}", { error: err.message || err }), "error");
       rejectOptimistic(optId, roomKey);
     });
     return true;
@@ -569,7 +572,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
   } = deps);
 
   openChatBtn.addEventListener("click", () => {
-    if (!requireIdentity("use chat")) return;
+    if (!requireIdentity(t("use chat"))) return;
     if (S.activeChatPrivateRoom) {
       messengerChat.showInboxOnMobile(); // phones open on the conversations list, not on the last open room
       void showChat(async () => {
@@ -676,12 +679,12 @@ export function initChatGlue(deps: ChatGlueDeps) {
       try {
         await freenet.reactToChatMessage(roomId, msgId, emoji, peer);
       } catch (err: any) {
-        showToast(`Could not react: ${err.message || err}`, "error");
+        showToast(t("Could not react: {error}", { error: err.message || err }), "error");
       }
       await rerenderChat();
     },
     onDeleteMessage: async (roomId, msgId) => {
-      if (!(await confirmDialog("Delete this message?", { danger: true }))) return;
+      if (!(await confirmDialog(t("Delete this message?"), { danger: true }))) return;
       shownMessages = shownMessages.filter((m) => m.id !== msgId);
       messengerChat.renderThread();
       void messengerChat.refreshInbox();
@@ -689,7 +692,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
         ? freenet.burnSecretMessage(roomId, msgId, S.activeChatPeer ?? undefined)
         : freenet.deleteChatMessage(roomId, msgId);
       deleteAction.catch((err) => {
-        showToast(`Could not delete: ${err.message || err}`, "error");
+        showToast(t("Could not delete: {error}", { error: err.message || err }), "error");
         void rerenderChat();
       });
     },
@@ -697,9 +700,9 @@ export function initChatGlue(deps: ChatGlueDeps) {
       try {
         await freenet.editChatMessage(roomId, msgId, newText);
         await rerenderChat();
-        showToast("Message edited", "info");
+        showToast(t("Message edited"), "info");
       } catch (err: any) {
-        showToast(`Could not edit message: ${err.message || err}`, "error");
+        showToast(t("Could not edit message: {error}", { error: err.message || err }), "error");
       }
     },
     onPinMessage: async (roomId, msgId) => {
@@ -707,9 +710,9 @@ export function initChatGlue(deps: ChatGlueDeps) {
       try {
         await freenet.setRoomPinnedMessage(S.currentIdentity, roomId, msgId);
         await rerenderChat();
-        showToast(msgId ? "Message pinned 📌" : "Message unpinned", "info");
+        showToast(msgId ? t("Message pinned 📌") : t("Message unpinned"), "info");
       } catch (err: any) {
-        showToast(`Could not pin message: ${err.message || err}`, "error");
+        showToast(t("Could not pin message: {error}", { error: err.message || err }), "error");
       }
     },
     onClearActiveChat: clearActiveChat,
@@ -779,4 +782,9 @@ export function initChatGlue(deps: ChatGlueDeps) {
   });
 
   chatBadge = document.getElementById("chat-badge") as HTMLElement;
+
+  onUiLang(() => {
+    const rmFs = document.getElementById("rm-btn-fullscreen");
+    if (rmFs?.title) rmFs.title = fullscreenTitle();
+  });
 }

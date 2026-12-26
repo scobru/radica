@@ -4,9 +4,10 @@
 // and Linfa entries are checked by each reader on their own device.
 import type { LogEntry } from "./logfold.ts";
 import type { SupporterTier } from "./supporter.ts";
+import { msg } from "./i18n.ts";
 
 export type SeedKind = "feature" | "bug";
-export const SEED_STATUSES = { considering: "🔍 Considering", planned: "🗓️ Planned", done: "✅ Done", "not-now": "💤 Not now" } as const;
+export const SEED_STATUSES = { considering: msg("🔍 Considering"), planned: msg("🗓️ Planned"), done: msg("✅ Done"), "not-now": msg("💤 Not now") } as const;
 export type SeedStatus = keyof typeof SEED_STATUSES;
 export type SeedBucket = "voting" | "planned" | "done" | "archive";
 export const SEED_BUCKETS: readonly SeedBucket[] = ["voting", "planned", "done", "archive"];

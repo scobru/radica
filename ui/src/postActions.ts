@@ -5,6 +5,7 @@ import { likers, type Comment, type Community, type Post, type UserIdentity } fr
 import { compressPostImageFile } from "./avatar";
 import { confirmDialog, showToast } from "./dialogs.ts";
 import { dataUrlBytes, keepMedia } from "./media.ts";
+import { t, tn, uiLocale } from "./i18n.ts";
 import { escapeHtml, shortenKey } from "./html.ts";
 import { namesToKeys, withMentionKeys } from "./mentionPicker.ts";
 import { parseCommentReply, withCommentReply } from "./commentThread.ts";
@@ -79,15 +80,15 @@ let sharePostNativeBtn: HTMLButtonElement | null;
 
 function paintCommentLikeButton(btn: HTMLElement, likers: string[], isLiked: boolean) {
   btn.classList.toggle("liked", isLiked);
-  const heart = renderIcon(isLiked ? "heartFilled" : "heart", { className: "icon-xs", ariaLabel: isLiked ? "Liked" : "Like" });
+  const heart = renderIcon(isLiked ? "heartFilled" : "heart", { className: "icon-xs", ariaLabel: isLiked ? t("Liked") : t("Like") });
   const countHtml = likers.length > 0 ? `<span class="comment-like-count">${likers.length}</span>` : "";
   btn.innerHTML = `<span class="comment-heart">${heart}</span>${countHtml}`;
   const names = likers.map(getAuthorDisplayName).join(", ");
-  btn.title = likers.length > 0 ? `Liked by ${names}` : "Like comment";
+  btn.title = likers.length > 0 ? t("Liked by {names}", { names }) : t("Like comment");
 }
 
 export async function toggleCommentLikeFromButton(btn: HTMLElement) {
-  if (!requireIdentity("like comments") || !S.currentIdentity) return;
+  if (!requireIdentity(t("like comments")) || !S.currentIdentity) return;
   const identity = S.currentIdentity;
   const { postId, author, commentKey, commentAuthor } = btn.dataset as {
     postId: string;
@@ -123,7 +124,7 @@ export async function toggleCommentLikeFromButton(btn: HTMLElement) {
     );
   } catch (err) {
     console.error("Failed to toggle comment like:", err);
-    showToast("Could not like comment.", "error");
+    showToast(t("Could not like comment."), "error");
     paintCommentLikeButton(btn, currentLikers, wasLiked);
   }
 }
@@ -155,11 +156,11 @@ export function commentReplyBannerHtml(postId: string): string {
   if (!r) return "";
   const who = escapeHtml(getAuthorDisplayName(r.author));
   const snip = r.snippet ? `: "${escapeHtml(r.snippet)}"` : "";
-  return `<div class="comment-reply-banner" data-post-id="${escapeHtml(postId)}"><span class="comment-reply-banner-text">Replying to <strong>${who}</strong>${snip}</span><button type="button" class="comment-reply-cancel" data-post-id="${escapeHtml(postId)}" title="Cancel reply" aria-label="Cancel reply">✕</button></div>`;
+  return `<div class="comment-reply-banner" data-post-id="${escapeHtml(postId)}"><span class="comment-reply-banner-text">${t("Replying to <strong>{who}</strong>", { who })}${snip}</span><button type="button" class="comment-reply-cancel" data-post-id="${escapeHtml(postId)}" title="${t("Cancel reply")}" aria-label="${t("Cancel reply")}">✕</button></div>`;
 }
 
 export function commentEditBtnHtml(post: Pick<Post, "id" | "author">, commKey: string): string {
-  return `<button type="button" class="comment-edit-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}" title="Edit my comment" aria-label="Edit my comment">${renderIcon("edit", { className: "icon-xs" })}</button>`;
+  return `<button type="button" class="comment-edit-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}" title="${t("Edit my comment")}" aria-label="${t("Edit my comment")}">${renderIcon("edit", { className: "icon-xs" })}</button>`;
 }
 
 /** The editor in place of a comment's text, while I edit it; undefined otherwise. */
@@ -167,7 +168,7 @@ export function commentEditorHtml(post: Post, commKey: string): string | undefin
   const e = editingComments.get(editKeyOf(post.id, commKey));
   if (!e) return undefined;
   const attrs = `data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}"`;
-  return `<span class="comment-editing"><textarea class="comment-edit-input" rows="2" ${attrs} aria-label="Edit your comment">${escapeHtml(e.draft)}</textarea><span class="comment-edit-actions"><button type="button" class="btn-primary btn-sm comment-edit-save" ${attrs}>Save</button><button type="button" class="btn-secondary btn-sm comment-edit-cancel" ${attrs}>Cancel</button></span></span>`;
+  return `<span class="comment-editing"><textarea class="comment-edit-input" rows="2" ${attrs} aria-label="${t("Edit your comment")}">${escapeHtml(e.draft)}</textarea><span class="comment-edit-actions"><button type="button" class="btn-primary btn-sm comment-edit-save" ${attrs}>${t("Save")}</button><button type="button" class="btn-secondary btn-sm comment-edit-cancel" ${attrs}>${t("Cancel")}</button></span></span>`;
 }
 
 function redrawAfterCommentEdit(postId: string): void {
@@ -177,7 +178,7 @@ function redrawAfterCommentEdit(postId: string): void {
 }
 
 export async function deleteCommentFromCard(btn: HTMLElement) {
-  if (!S.currentIdentity || !(await confirmDialog("Delete this comment?", { danger: true }))) return;
+  if (!S.currentIdentity || !(await confirmDialog(t("Delete this comment?"), { danger: true }))) return;
   const { postId, author, key } = btn.dataset as { postId: string; author: string; key: string };
   const idx = S.timelinePosts.findIndex((p) => p.id === postId);
   const post = idx !== -1 ? S.timelinePosts[idx] : undefined;
@@ -190,7 +191,7 @@ export async function deleteCommentFromCard(btn: HTMLElement) {
   }
   const ok = await freenet.deleteComment(S.currentIdentity, author, postId, key).catch(() => false);
   if (!ok) {
-    showToast("Could not delete the comment.", "error");
+    showToast(t("Could not delete the comment."), "error");
     if (post && old && idx !== -1) {
       S.timelinePosts[idx] = post;
       renderTimeline();
@@ -205,10 +206,10 @@ export async function modDeleteFromCard(btn: HTMLElement) {
   if (!S.currentIdentity || !targetComm) return;
   const postId = btn.dataset.postId!;
   const author = btn.dataset.author!;
-  if (!(await confirmDialog(`Moderator Action: Remove this post from r/${targetComm.slug}?`, { danger: true }))) return;
+  if (!(await confirmDialog(t("Moderator Action: Remove this post from r/{slug}?", { slug: targetComm.slug }), { danger: true }))) return;
 
   const res = await freenet.modDeletePost(S.currentIdentity, targetComm.id, postId, author);
-  showToast(res.msg, res.success ? "info" : "error");
+  showToast(t(res.msg), res.success ? "info" : "error");
   if (res.success) {
     if (!targetComm.deleted_post_ids.includes(postId)) {
       targetComm.deleted_post_ids.push(postId);
@@ -220,7 +221,7 @@ export async function modDeleteFromCard(btn: HTMLElement) {
 
 export async function deletePostFromCard(btn: HTMLElement) {
   const postId = btn.dataset.postId!;
-  if (!(await confirmDialog("Are you sure you want to delete this post from Freenet?", { danger: true }))) return;
+  if (!(await confirmDialog(t("Are you sure you want to delete this post from Freenet?"), { danger: true }))) return;
   if (!S.currentIdentity) return;
 
   const prev = [...S.timelinePosts];
@@ -239,7 +240,7 @@ export async function deletePostFromCard(btn: HTMLElement) {
 
   freenet.deletePost(S.currentIdentity, postId).catch((err) => {
     console.error("Failed to delete post:", err);
-    showToast("Could not delete post from Freenet.", "error");
+    showToast(t("Could not delete post from Freenet."), "error");
     S.timelinePosts = prev;
     renderTimeline();
     renderSinglePostIfOpen(postId);
@@ -247,8 +248,8 @@ export async function deletePostFromCard(btn: HTMLElement) {
 }
 
 function paintCardLikeButtons(postId: string, count: number, isLiked: boolean): void {
-  const icon = isLiked ? renderIcon("heartFilled", { className: "icon-sm", ariaLabel: "Liked" }) : renderIcon("heart", { className: "icon-sm", ariaLabel: "Like" });
-  const html = `<span>${icon}</span> <span><span class="action-count">${count}</span><span class="action-label"> ${count === 1 ? "Like" : "Likes"}</span></span>`;
+  const icon = isLiked ? renderIcon("heartFilled", { className: "icon-sm", ariaLabel: t("Liked") }) : renderIcon("heart", { className: "icon-sm", ariaLabel: t("Like") });
+  const html = `<span>${icon}</span> <span><span class="action-count">${count}</span><span class="action-label"> ${tn(count, "Like", "Likes")}</span></span>`;
   document.querySelectorAll<HTMLButtonElement>(`.like-btn[data-post-id="${CSS.escape(postId)}"]`).forEach((b) => {
     b.classList.toggle("liked", isLiked);
     b.innerHTML = html;
@@ -256,8 +257,8 @@ function paintCardLikeButtons(postId: string, count: number, isLiked: boolean): 
 }
 
 function paintCardDislikeButtons(postId: string, count: number, isDisliked: boolean): void {
-  const icon = isDisliked ? renderIcon("thumbsDownFilled", { className: "icon-sm", ariaLabel: "Disliked" }) : renderIcon("thumbsDown", { className: "icon-sm", ariaLabel: "Dislike" });
-  const html = `<span>${icon}</span> <span><span class="action-count">${count}</span><span class="action-label"> ${count === 1 ? "Dislike" : "Dislikes"}</span></span>`;
+  const icon = isDisliked ? renderIcon("thumbsDownFilled", { className: "icon-sm", ariaLabel: t("Disliked") }) : renderIcon("thumbsDown", { className: "icon-sm", ariaLabel: t("Dislike") });
+  const html = `<span>${icon}</span> <span><span class="action-count">${count}</span><span class="action-label"> ${tn(count, "Dislike", "Dislikes")}</span></span>`;
   document.querySelectorAll<HTMLButtonElement>(`.dislike-btn[data-post-id="${CSS.escape(postId)}"]`).forEach((b) => {
     b.classList.toggle("disliked", isDisliked);
     b.innerHTML = html;
@@ -265,7 +266,7 @@ function paintCardDislikeButtons(postId: string, count: number, isDisliked: bool
 }
 
 export async function toggleLikeFromCard(target: HTMLElement) {
-  if (!requireIdentity("like posts") || !S.currentIdentity) return;
+  if (!requireIdentity(t("like posts")) || !S.currentIdentity) return;
   const postId = target.dataset.postId!;
   const author = target.dataset.author!;
   const identity = S.currentIdentity;
@@ -306,7 +307,7 @@ export async function toggleLikeFromCard(target: HTMLElement) {
 }
 
 export async function toggleDislikeFromCard(btn: HTMLElement) {
-  if (!requireIdentity("dislike posts") || !S.currentIdentity) return;
+  if (!requireIdentity(t("dislike posts")) || !S.currentIdentity) return;
   const postId = btn.dataset.postId!;
   const author = btn.dataset.author!;
   const identity = S.currentIdentity;
@@ -354,7 +355,8 @@ export function reactionsByHtml(post: Post): string {
       .slice(0, 3)
       .map((k) => `<span class="author-clickable" data-author="${escapeHtml(k)}">${escapeHtml(getAuthorDisplayName(k))}</span>`)
       .join(", ");
-    parts.push(`Liked by ${names}${likeKeys.length > 3 ? ` and ${likeKeys.length - 3} more` : ""}`);
+    const more = likeKeys.length - 3;
+    parts.push(more > 0 ? tn(more, "Liked by {names} and {n} more", "Liked by {names} and {n} more", { names }) : t("Liked by {names}", { names }));
   }
 
   if (dislikeKeys.length) {
@@ -363,10 +365,11 @@ export function reactionsByHtml(post: Post): string {
       .map((k) => {
         const isTrusted = wot.isTrusted(k);
         const name = escapeHtml(getAuthorDisplayName(k));
-        return `<span class="author-clickable${isTrusted ? " wot-trusted" : ""}" data-author="${escapeHtml(k)}" title="${isTrusted ? "In your Web-of-Trust" : ""}">${name}${isTrusted ? ` ${renderIcon("shield", { className: "icon-xs" })}` : ""}</span>`;
+        return `<span class="author-clickable${isTrusted ? " wot-trusted" : ""}" data-author="${escapeHtml(k)}" title="${isTrusted ? t("In your Web-of-Trust") : ""}">${name}${isTrusted ? ` ${renderIcon("shield", { className: "icon-xs" })}` : ""}</span>`;
       })
       .join(", ");
-    parts.push(`Disliked by ${names}${dislikeKeys.length > 3 ? ` and ${dislikeKeys.length - 3} more` : ""}`);
+    const more = dislikeKeys.length - 3;
+    parts.push(more > 0 ? tn(more, "Disliked by {names} and {n} more", "Disliked by {names} and {n} more", { names }) : t("Disliked by {names}", { names }));
   }
 
   return parts.join(" · ");
@@ -379,7 +382,7 @@ function paintReactionsBy(post: Post): void {
 }
 
 export async function submitCommentFromCard(target: HTMLFormElement) {
-  if (!requireIdentity("comment on posts") || !S.currentIdentity) return;
+  if (!requireIdentity(t("comment on posts")) || !S.currentIdentity) return;
   const postId = target.dataset.postId!;
   const author = target.dataset.author!;
   const input = target.querySelector(".comment-input") as HTMLTextAreaElement;
@@ -395,10 +398,10 @@ export async function submitCommentFromCard(target: HTMLFormElement) {
   }
 
   const submitBtn = target.querySelector<HTMLButtonElement>(".comment-submit-btn");
-  const originalBtnHtml = submitBtn?.innerHTML ?? "Send";
+  const originalBtnHtml = submitBtn?.innerHTML ?? t("Send");
   if (submitBtn) {
     submitBtn.disabled = true;
-    submitBtn.textContent = "Sending…";
+    submitBtn.textContent = t("Sending…");
   }
 
   let mediaMarkdown = "";
@@ -428,7 +431,7 @@ export async function submitCommentFromCard(target: HTMLFormElement) {
     }
   } catch (err: any) {
     console.error("Failed to process comment media:", err);
-    showToast("Failed to upload media: " + (err.message || String(err)), "error");
+    showToast(t("Failed to upload media: {error}", { error: err.message || String(err) }), "error");
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalBtnHtml;
@@ -480,11 +483,11 @@ export async function submitCommentFromCard(target: HTMLFormElement) {
     } else {
       const cards = Array.from(document.querySelectorAll<HTMLElement>(`.gram-card[data-post-id="${CSS.escape(postId)}"]`));
       if (cards.length > 0) {
-        const countHtml = `<span>${renderIcon("messageSquare", { className: "icon-sm" })}</span> <span><span class="action-count">${visibleCommentCount(optimisticPost)}</span><span class="action-label"> ${visibleCommentCount(optimisticPost) === 1 ? "Comment" : "Comments"}</span></span>`;
+        const countHtml = `<span>${renderIcon("messageSquare", { className: "icon-sm" })}</span> <span><span class="action-count">${visibleCommentCount(optimisticPost)}</span><span class="action-label"> ${tn(visibleCommentCount(optimisticPost), "Comment", "Comments")}</span></span>`;
         const commentHtml = `<div class="comment-item" data-temp-comment="${escapeHtml(tempCommentId)}">
-          <span class="comment-author author-clickable" data-author="${escapeHtml(identity.pubkey)}" style="cursor: pointer;" title="Persona: ${identity.pubkey}">${escapeHtml(getAuthorDisplayName(identity.pubkey))}:</span>
+          <span class="comment-author author-clickable" data-author="${escapeHtml(identity.pubkey)}" style="cursor: pointer;" title="${t("Persona: {key}", { key: identity.pubkey })}">${escapeHtml(getAuthorDisplayName(identity.pubkey))}:</span>
           <span class="comment-text">${renderComment(storedText, getAuthorDisplayName)}</span>
-          <span class="comment-time" title="${escapeHtml(new Date(now).toLocaleString())}">${formatTimeAgo(now)}</span>
+          <span class="comment-time" title="${escapeHtml(new Date(now).toLocaleString(uiLocale()))}">${formatTimeAgo(now)}</span>
         </div>`;
         for (const card of cards) {
           const list = card.querySelector<HTMLElement>(".comments-list");
@@ -515,7 +518,7 @@ export async function submitCommentFromCard(target: HTMLFormElement) {
           el.removeAttribute("data-temp-comment");
           el.insertAdjacentHTML(
             "beforeend",
-            `<button type="button" class="comment-reply-btn" data-post-id="${escapeHtml(postId)}" data-author="${escapeHtml(author)}" data-reply-to="${escapeHtml(realKey)}" data-reply-author="${escapeHtml(realComment.author)}" title="Reply to this comment">Reply</button>${commentEditBtnHtml({ id: postId, author }, realKey)}<button type="button" class="comment-del-btn" data-post-id="${escapeHtml(postId)}" data-author="${escapeHtml(author)}" data-key="${escapeHtml(realKey)}" title="Delete my comment" aria-label="Delete my comment">✕</button>`
+            `<button type="button" class="comment-reply-btn" data-post-id="${escapeHtml(postId)}" data-author="${escapeHtml(author)}" data-reply-to="${escapeHtml(realKey)}" data-reply-author="${escapeHtml(realComment.author)}" title="${t("Reply to this comment")}">${t("Reply")}</button>${commentEditBtnHtml({ id: postId, author }, realKey)}<button type="button" class="comment-del-btn" data-post-id="${escapeHtml(postId)}" data-author="${escapeHtml(author)}" data-key="${escapeHtml(realKey)}" title="${t("Delete my comment")}" aria-label="${t("Delete my comment")}">✕</button>`
           );
         });
         if (communitiesModal && isOpen(communitiesModal)) renderCommunitiesPage();
@@ -523,14 +526,14 @@ export async function submitCommentFromCard(target: HTMLFormElement) {
     }
   }).catch((err) => {
     console.error("Failed to add comment:", err);
-    showToast("Could not post comment to Freenet.", "error");
+    showToast(t("Could not post comment to Freenet."), "error");
     if (optimisticPost) {
       delete optimisticPost.comments[tempKey];
       if (replyTarget) {
         redrawAfterCommentEdit(postId);
       } else {
         document.querySelectorAll(`.comment-item[data-temp-comment="${CSS.escape(tempCommentId)}"]`).forEach((el) => el.remove());
-        const countHtml = `<span>${renderIcon("messageSquare", { className: "icon-sm" })}</span> <span><span class="action-count">${visibleCommentCount(optimisticPost)}</span><span class="action-label"> ${visibleCommentCount(optimisticPost) === 1 ? "Comment" : "Comments"}</span></span>`;
+        const countHtml = `<span>${renderIcon("messageSquare", { className: "icon-sm" })}</span> <span><span class="action-count">${visibleCommentCount(optimisticPost)}</span><span class="action-label"> ${tn(visibleCommentCount(optimisticPost), "Comment", "Comments")}</span></span>`;
         document.querySelectorAll<HTMLElement>(`.gram-card[data-post-id="${CSS.escape(postId)}"] .comment-count-btn`).forEach((countBtn) => {
           countBtn.innerHTML = countHtml;
         });
@@ -553,7 +556,7 @@ export async function openSharePostModal(postId: string, authorPubkey: string) {
 
   if (sharePostSnippet) {
     const postCaption = post ? (freenet.postEdit(authorPubkey, postId)?.caption ?? post.caption) : "";
-    const previewText = postCaption ? (postCaption.length > 140 ? postCaption.slice(0, 140) + "…" : postCaption) : "(No text caption)";
+    const previewText = postCaption ? (postCaption.length > 140 ? postCaption.slice(0, 140) + "…" : postCaption) : t("(No text caption)");
     sharePostSnippet.innerHTML = `<strong>${escapeHtml(getAuthorDisplayName(authorPubkey))}</strong>: <span>${escapeHtml(previewText)}</span>`;
   }
 
@@ -570,7 +573,7 @@ export async function openSharePostModal(postId: string, authorPubkey: string) {
   }
 
   if (sharePostFreenetUri) {
-    sharePostFreenetUri.textContent = "Deriving ContractKey…";
+    sharePostFreenetUri.textContent = t("Deriving ContractKey…");
     freenet.getContractUri(`feed:${authorPubkey}`)
       .then((uri) => {
         if (sharePostFreenetUri) sharePostFreenetUri.textContent = uri;
@@ -597,7 +600,7 @@ export async function openSharePostModal(postId: string, authorPubkey: string) {
   try {
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(permalink);
-      showToast("Post link copied to clipboard!", "info");
+      showToast(t("Post link copied to clipboard!"), "info");
     }
   } catch {}
 
@@ -633,7 +636,7 @@ export function initPostActions(deps: PostActionsDeps): void {
   document.addEventListener("click", (e) => {
     const replyBtn = (e.target as Element).closest<HTMLElement>(".comment-reply-btn");
     if (replyBtn) {
-      if (!requireIdentity("reply to comments")) return;
+      if (!requireIdentity(t("reply to comments"))) return;
       const postId = replyBtn.dataset.postId;
       const author = replyBtn.dataset.author;
       const replyTo = replyBtn.dataset.replyTo;
@@ -700,19 +703,19 @@ export function initPostActions(deps: PostActionsDeps): void {
     const box = btn.closest(".comment-editing")?.querySelector<HTMLTextAreaElement>("textarea.comment-edit-input");
     if (!ed || !box) return;
     const text = box.value.trim();
-    if (!text) return void showToast("A comment cannot be empty: use ✕ to delete it.", "warning");
+    if (!text) return void showToast(t("A comment cannot be empty: use ✕ to delete it."), "warning");
     if (!(await okToPublish(text))) return;
     const editedBody = namesToKeys(withMentionKeys(box, text), ed.picks);
     const finalText = withCommentReply(editedBody, ed.replyTo);
     try {
-      const ok = await withBusy(btn, "Saving…", () => freenet.editComment(S.currentIdentity!, author, postId, key, finalText));
-      if (!ok) return void showToast("Could not edit the comment.", "error");
+      const ok = await withBusy(btn, t("Saving…"), () => freenet.editComment(S.currentIdentity!, author, postId, key, finalText));
+      if (!ok) return void showToast(t("Could not edit the comment."), "error");
       editingComments.delete(ek);
       const post = S.timelinePosts.find((p) => p.id === postId && p.author === author);
       if (post?.comments[key]) post.comments = { ...post.comments, [key]: { ...post.comments[key], text: finalText } };
       redrawAfterCommentEdit(postId);
     } catch (err: any) {
-      showToast(`Could not edit the comment: ${err.message || err}`, "error");
+      showToast(t("Could not edit the comment: {error}", { error: err.message || String(err) }), "error");
     }
   });
 
@@ -726,9 +729,9 @@ export function initPostActions(deps: PostActionsDeps): void {
     sharePostCopyBtn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(sharePostLinkInput!.value);
-        showToast("Permalink copied to clipboard!", "info");
+        showToast(t("Permalink copied to clipboard!"), "info");
       } catch {
-        showToast("Could not copy link to clipboard.", "error");
+        showToast(t("Could not copy link to clipboard."), "error");
       }
     });
   }
@@ -736,7 +739,7 @@ export function initPostActions(deps: PostActionsDeps): void {
     sharePostCopyAuthor.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(sharePostAuthor!.textContent || "");
-        showToast("Author pubkey copied!", "info");
+        showToast(t("Author pubkey copied!"), "info");
       } catch {}
     });
   }
@@ -744,7 +747,7 @@ export function initPostActions(deps: PostActionsDeps): void {
     sharePostCopyFreenetUri.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(sharePostFreenetUri!.textContent || "");
-        showToast("Freenet URI copied!", "info");
+        showToast(t("Freenet URI copied!"), "info");
       } catch {}
     });
   }
@@ -752,7 +755,7 @@ export function initPostActions(deps: PostActionsDeps): void {
     sharePostCopyMedia.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(sharePostMediaUri!.textContent || "");
-        showToast("Media URI copied!", "info");
+        showToast(t("Media URI copied!"), "info");
       } catch {}
     });
   }

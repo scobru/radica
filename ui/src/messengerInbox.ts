@@ -9,7 +9,8 @@ import {
   type PreviewItem,
   type RoomMeta,
 } from "./messengerLogic.ts";
-import { formatInboxTime, makeMonogram } from "./messengerFormat.ts";
+import { msg, t, tn } from "./i18n.ts";
+import { formatInboxTime, makeMonogram, shownMarker } from "./messengerFormat.ts";
 import { plainMentions } from "./caption.ts";
 import { safeStorage } from "./storage.ts";
 import { durable } from "./durable.ts";
@@ -21,6 +22,9 @@ import { escapeHtml, safeUrl } from "./html.ts";
 import { renderIcon } from "./icons.ts";
 import { type PrivateRoom } from "./types.ts";
 import type { MessengerDeps } from "./messengerChat.ts";
+
+/** Preview of a join event: stored in English, shown with `t()`. */
+const JOINED = msg("joined the room");
 
 export interface UnifiedConversation {
   key: string; // "dm:<pk>" | "priv:<roomId>" | "secret:<pk>"
@@ -153,12 +157,12 @@ export function createInbox(ctx: InboxCtx) {
 
   function formatPreviewLine(rawText: string, sender: string, me: string, type: "dm" | "priv", room?: PrivateRoom): string {
     const relay = relayOf({ sender, text: rawText }, room);
-    const text = relay ? relay.text : rawText;
+    const text = shownMarker(relay ? relay.text : rawText);
     const clean = summarizeChatMediaText(text, (t) => plainMentions(t, deps.getAuthorDisplayName));
-    if (!clean) return "Encrypted message";
+    if (!clean) return t("Encrypted message");
     if (sender === me) return clean;
     if (type !== "dm" && sender) {
-      const who = relay ? relay.name : sender === "system" ? "System" : deps.getAuthorDisplayName(sender);
+      const who = relay ? relay.name : sender === "system" ? t("System") : deps.getAuthorDisplayName(sender);
       return `${who}: ${clean}`;
     }
     return clean;
@@ -179,7 +183,7 @@ export function createInbox(ctx: InboxCtx) {
       const realMsgs = st.shownMessages.filter((m) => !m.system_event);
       const last = realMsgs.length > 0 ? realMsgs[realMsgs.length - 1] : st.shownMessages[st.shownMessages.length - 1];
       setCachedPreview(openId, {
-        text: last.text || (last.system_event === "join" ? "joined the room" : ""),
+        text: last.text || (last.system_event === "join" ? JOINED : ""),
         sender: last.sender,
         timestamp: last.timestamp,
         optimistic: last.id.startsWith("msg_opt_"),
@@ -199,7 +203,7 @@ export function createInbox(ctx: InboxCtx) {
       rooms.map(async (r) => {
         const name = await freenet
           .getPrivateRoomDecryptedName(identity, r)
-          .catch(() => roomNameCache.get(r.id) || `Private Room (${r.id.slice(9, 15)})`);
+          .catch(() => roomNameCache.get(r.id) || t("Private Room ({id})", { id: r.id.slice(9, 15) }));
         roomNameCache.set(r.id, name);
 
         const unread = seenId === r.id ? 0 : deps.conversation.unread(r.id, read);
@@ -214,21 +218,21 @@ export function createInbox(ctx: InboxCtx) {
         }
         const lastTs = Math.max(cached?.timestamp ?? 0, meta.lastTs, r.created_at || 0);
 
-        let previewText = "No messages · E2EE encrypted room";
+        let previewText = t("No messages · E2EE encrypted room");
         let previewMine = false;
         let previewOptimistic = false;
         if (cached) {
           previewMine = cached.sender === me;
           previewOptimistic = !!cached.optimistic;
-          previewText = formatPreviewLine(cached.text, cached.sender, me, "priv", r);
+          previewText = formatPreviewLine(cached.id?.startsWith("join_") ? t(JOINED) : cached.text, cached.sender, me, "priv", r);
         } else if (meta.lastId && hide(meta.lastSender, meta.lastId)) {
-          previewText = "Hidden message";
+          previewText = t("Hidden message");
         } else if (meta.count > 0) {
           previewMine = meta.lastSender === me;
           previewOptimistic = meta.optimistic;
           previewText = meta.rawText && !meta.rawText.startsWith("sym:")
             ? formatPreviewLine(meta.rawText, meta.lastSender, me, "priv", r)
-            : "Encrypted message…";
+            : t("Encrypted message…");
         }
 
         items.push({
@@ -236,7 +240,7 @@ export function createInbox(ctx: InboxCtx) {
           roomId: r.id,
           type: "priv",
           name,
-          origin: r.is_channel ? (r.river ? "Channel · River" : "Channel") : (r.river ? "River" : undefined),
+          origin: r.is_channel ? (r.river ? t("Channel · River") : t("Channel")) : (r.river ? "River" : undefined),
           avatarUrl: r.avatar_url,
           monogram: makeMonogram(name),
           pinned: pins.has(`priv:${r.id}`),
@@ -272,13 +276,13 @@ export function createInbox(ctx: InboxCtx) {
 
     for (const pk of knownPeers) {
       const roomId = freenet.getRoomId(me, pk);
-      const displayName = pk === me ? NOTES_NAME : deps.getAuthorDisplayName(pk);
+      const displayName = pk === me ? t(NOTES_NAME) : deps.getAuthorDisplayName(pk);
       const unread = seenId === roomId ? 0 : deps.conversation.unread(roomId, read);
       const meta = storedRoomMeta(roomId);
       const cached = getCachedPreview(roomId);
       const lastTs = Math.max(cached?.timestamp ?? 0, meta.lastTs);
 
-      let previewText = pk === me ? "Only you can read these · Tap to write" : "No messages · Tap to start";
+      let previewText = pk === me ? t("Only you can read these · Tap to write") : t("No messages · Tap to start");
       let previewMine = false;
       let previewOptimistic = false;
       if (cached && cached.timestamp >= meta.lastTs) {
@@ -289,7 +293,7 @@ export function createInbox(ctx: InboxCtx) {
         previewMine = meta.lastSender === me;
         previewOptimistic = meta.optimistic;
         const isPlain = meta.rawText && !meta.rawText.startsWith("e2e:") && !meta.rawText.startsWith("sym:");
-        previewText = isPlain ? formatPreviewLine(meta.rawText, meta.lastSender, me, "dm") : "Encrypted message…";
+        previewText = isPlain ? formatPreviewLine(meta.rawText, meta.lastSender, me, "dm") : t("Encrypted message…");
       }
 
       items.push({
@@ -319,7 +323,7 @@ export function createInbox(ctx: InboxCtx) {
       const cached = getCachedPreview(roomId);
       const lastTs = Math.max(cached?.timestamp ?? 0, meta.lastTs);
 
-      let previewText = "Secret Chat · Tap to start";
+      let previewText = t("Secret Chat · Tap to start");
       let previewMine = false;
       let previewOptimistic = false;
       const cachedUsable = cached && cached.timestamp >= meta.lastTs && !/^(secret:v|e2e:|sym:)/.test(cached.text);
@@ -331,7 +335,7 @@ export function createInbox(ctx: InboxCtx) {
         previewMine = meta.lastSender === me;
         previewOptimistic = meta.optimistic;
         const isPlain = meta.rawText && !meta.rawText.startsWith("secret:v") && !meta.rawText.startsWith("e2e:");
-        previewText = isPlain ? formatPreviewLine(meta.rawText, meta.lastSender, me, "dm") : "Secret message…";
+        previewText = isPlain ? formatPreviewLine(meta.rawText, meta.lastSender, me, "dm") : t("Secret message…");
       }
 
       items.push({
@@ -511,8 +515,8 @@ export function createInbox(ctx: InboxCtx) {
           const emptyHtml = `
             <div style="padding: 28px 14px; text-align: center; color: var(--rm-text-muted); font-size: 0.83rem; line-height: 1.5;">
               ${allConvs.length === 0
-                ? `No conversations yet.<br/>Click the compose icon above to start an encrypted chat or create a room.`
-                : `No conversations match this filter.`}
+                ? `${t("No conversations yet.")}<br/>${t("Click the compose icon above to start an encrypted chat or create a room.")}`
+                : t("No conversations match this filter.")}
             </div>
           `;
           if (emptyHtml !== lastConvListHtml) {
@@ -528,7 +532,7 @@ export function createInbox(ctx: InboxCtx) {
               avatarHtml = `
                   <div class="rm-conv-avatar-wrap">
                     <img class="rm-conv-avatar" style="border: 2px solid #10b981;" src="${safeUrl(c.avatarUrl) || fallback}" alt="${escapeHtml(c.name)}" onerror="this.onerror=null;this.src='${fallback}'" />
-                    <span class="rm-avatar-subbadge" style="background: #10b981; color: #fff;" title="Secret Chat (Single-Device Forward Secrecy)">${renderIcon("lock", { size: 9, className: "icon-xs" })}</span>
+                    <span class="rm-avatar-subbadge" style="background: #10b981; color: #fff;" title="${t("Secret Chat (Single-Device Forward Secrecy)")}">${renderIcon("lock", { size: 9, className: "icon-xs" })}</span>
                   </div>
                 `;
             } else if (c.type === "dm") {
@@ -536,7 +540,7 @@ export function createInbox(ctx: InboxCtx) {
               avatarHtml = `
                   <div class="rm-conv-avatar-wrap">
                     <img class="rm-conv-avatar" src="${safeUrl(c.avatarUrl) || fallback}" alt="${escapeHtml(c.name)}" onerror="this.onerror=null;this.src='${fallback}'" />
-                    <span class="rm-avatar-subbadge" title="E2EE Direct Messages">
+                    <span class="rm-avatar-subbadge" title="${t("E2EE Direct Messages")}">
                       <svg viewBox="0 0 24 24" class="svg-icon" style="width:10px;height:10px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                     </span>
                   </div>
@@ -549,7 +553,7 @@ export function createInbox(ctx: InboxCtx) {
               avatarHtml = `
                   <div class="rm-conv-avatar-wrap">
                     ${innerAvatar}
-                    <span class="rm-avatar-subbadge" title="${isChan ? "Broadcast Channel (Read-Only for Subscribers)" : "E2EE Private Group"}">
+                    <span class="rm-avatar-subbadge" title="${isChan ? t("Broadcast Channel (Read-Only for Subscribers)") : t("E2EE Private Group")}">
                       ${isChan ? renderIcon("megaphone", { size: 10, className: "icon-xs" }) : renderIcon("lock", { size: 10, className: "icon-xs" })}
                     </span>
                   </div>
@@ -557,7 +561,7 @@ export function createInbox(ctx: InboxCtx) {
             }
 
             const checkPrefix = c.previewMine
-              ? `<span style="color: var(--rm-accent); font-weight:700;">${c.previewOptimistic ? "✓" : "✓✓"} You:</span> `
+              ? `<span style="color: var(--rm-accent); font-weight:700;">${c.previewOptimistic ? "✓" : "✓✓"} ${t("You:")}</span> `
               : "";
 
             const cls = `rm-conv-item${isActive ? " active" : ""}${c.unread > 0 ? " unread" : ""}`;
@@ -567,7 +571,7 @@ export function createInbox(ctx: InboxCtx) {
                     <div class="rm-conv-top">
                       <div class="rm-conv-name-row">
                         <span class="rm-conv-name">${escapeHtml(c.name)}</span>
-                        ${c.type === "secret" ? `<span class="rm-origin-pill" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);">Secret</span>` : ""}
+                        ${c.type === "secret" ? `<span class="rm-origin-pill" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3);">${t("Secret")}</span>` : ""}
                         ${c.dupSuffix ? `<span class="rm-origin-pill">${escapeHtml(c.dupSuffix)}</span>` : ""}
                         ${c.origin ? `<span class="rm-origin-pill">${escapeHtml(c.origin)}</span>` : ""}
                       </div>
@@ -576,7 +580,7 @@ export function createInbox(ctx: InboxCtx) {
                     <div class="rm-conv-bottom">
                       <span class="rm-conv-preview">${checkPrefix}${escapeHtml(c.previewText)}</span>
                       <div class="rm-conv-meta-right">
-                        ${c.pinned ? `<span class="rm-pin-icon" title="Pinned conversation">${renderIcon("pin", { size: 12, className: "icon-xs" })}</span>` : ""}
+                        ${c.pinned ? `<span class="rm-pin-icon" title="${t("Pinned conversation")}">${renderIcon("pin", { size: 12, className: "icon-xs" })}</span>` : ""}
                         ${c.unread > 0 ? `<span class="rm-unread-pill">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}
                       </div>
                     </div>
@@ -634,8 +638,8 @@ export function createInbox(ctx: InboxCtx) {
     const rootsCount = deps.getFollowingKeys().length;
     nodePillEl.classList.toggle("online", st.online);
     nodeLabelEl.textContent = st.online
-      ? `Freenet connected${rootsCount ? ` · ${rootsCount} roots` : ""}`
-      : hasLanMesh() ? "Offline · Local network on" : "Local archive · Offline";
+      ? (rootsCount ? tn(rootsCount, "Freenet connected · {n} roots", "Freenet connected · {n} roots") : t("Freenet connected"))
+      : hasLanMesh() ? t("Offline · Local network on") : t("Local archive · Offline");
   }
 
   function bindEvents() {

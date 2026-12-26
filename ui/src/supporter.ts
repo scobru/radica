@@ -7,6 +7,7 @@ import { sha512 } from "@noble/hashes/sha2.js";
 import { RECEIPT_ISSUERS, receiptMessageText } from "../../shared/protocol.js";
 import { safeStorage } from "./storage.ts";
 import { appPath, verifyProof, type Cert } from "./whoiam.ts";
+import { msg, t } from "./i18n.ts";
 
 // Ensure noble ed25519 uses sha512
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
@@ -84,7 +85,7 @@ export function serializeReceipt(receipt: SupporterReceipt): string {
 export function parseReceiptToken(token: string): SupporterReceipt {
   const trimmed = token.trim();
   if (!trimmed.startsWith(TOKEN_PREFIX)) {
-    throw new Error(`Invalid receipt token prefix. Expected "${TOKEN_PREFIX}"`);
+    throw new Error(t('Invalid receipt token prefix. Expected "{prefix}"', { prefix: TOKEN_PREFIX }));
   }
   const rawJson = fromBase64(trimmed.slice(TOKEN_PREFIX.length));
   const parsed = JSON.parse(rawJson);
@@ -103,7 +104,7 @@ export function parseReceiptToken(token: string): SupporterReceipt {
         typeof parsed.cert.ts !== "number" ||
         typeof parsed.cert.sig !== "string"))
   ) {
-    throw new Error("Receipt format invalid or missing required fields");
+    throw new Error(msg("Receipt format invalid or missing required fields"));
   }
 
   return {
@@ -186,20 +187,20 @@ export async function verifyReceipt(
         if (app && certApp === app.replace(/\/+$/, ""))
           for (const pk of trusted) if ((delegatedByIssuer = await verifyProof({ ...c, pk }))) break;
         if (!delegatedByIssuer) {
-          return { receipt, sigErr: new Error("Invalid maintainer delegation: receipt was not signed by the Radica maintainer.") };
+          return { receipt, sigErr: new Error(msg("Invalid maintainer delegation: receipt was not signed by the Radica maintainer.")) };
         }
         signers = [c.challenge.split(".")[1] ?? ""];
       }
 
-      const msg = receiptMessage(receipt);
+      const signed = receiptMessage(receipt);
       let isValid = false;
       for (const pk of signers) {
         try {
-          if ((isValid = await ed.verifyAsync(ed.etc.hexToBytes(receipt.sig), msg, ed.etc.hexToBytes(pk)))) break;
+          if ((isValid = await ed.verifyAsync(ed.etc.hexToBytes(receipt.sig), signed, ed.etc.hexToBytes(pk)))) break;
         } catch {}
       }
       if (!isValid) {
-        return { receipt, sigErr: new Error("Invalid cryptographic signature: receipt was not signed by the Radica maintainer.") };
+        return { receipt, sigErr: new Error(msg("Invalid cryptographic signature: receipt was not signed by the Radica maintainer.")) };
       }
 
       return { receipt };
@@ -209,10 +210,10 @@ export async function verifyReceipt(
   }
 
   const { receipt, parseErr, sigErr } = await pending;
-  if (parseErr || !receipt) throw parseErr ?? new Error("Receipt format invalid");
+  if (parseErr || !receipt) throw parseErr ?? new Error(msg("Receipt format invalid"));
   if (expectedDonorPk && receipt.donor_pk !== expectedDonorPk.trim().toLowerCase()) {
     throw new Error(
-      `Receipt belongs to another identity (@${receipt.donor_pk.slice(0, 8)}...), not your current identity.`
+      t("Receipt belongs to another identity (@{key}...), not your current identity.", { key: receipt.donor_pk.slice(0, 8) })
     );
   }
   if (sigErr) throw sigErr;
@@ -285,10 +286,10 @@ export function supporterBadge(receipt: SupporterReceipt): SupporterBadge {
     return {
       tier: "oak",
       chain: receipt.chain,
-      label: "Oak Supporter",
+      label: msg("Oak Supporter"),
       icon: "🌳",
       badgeClass: "badge-supporter-oak",
-      description: "Radica Pillar Sponsor — Verified Development Backer",
+      description: msg("Radica Pillar Sponsor — Verified Development Backer"),
     };
   }
 
@@ -296,19 +297,19 @@ export function supporterBadge(receipt: SupporterReceipt): SupporterBadge {
     return {
       tier: "root",
       chain: receipt.chain,
-      label: "Root Supporter",
+      label: msg("Root Supporter"),
       icon: "🌿",
       badgeClass: "badge-supporter-root",
-      description: "Core Root Supporter — Verified Development Backer",
+      description: msg("Core Root Supporter — Verified Development Backer"),
     };
   }
 
   return {
     tier: "sprout",
     chain: receipt.chain,
-    label: "Sprout Supporter",
+    label: msg("Sprout Supporter"),
     icon: "🌱",
     badgeClass: "badge-supporter-sprout",
-    description: "Community Supporter — Verified Development Backer",
+    description: msg("Community Supporter — Verified Development Backer"),
   };
 }

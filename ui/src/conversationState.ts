@@ -3,6 +3,7 @@
 // read it from here instead of keeping their own copies.
 
 import type { ChatMessage } from "./types.ts";
+import { msg, t } from "./i18n.ts";
 import { renderIcon } from "./icons.ts";
 import { TTL_PRESETS, isSecretRoomId, peerFromSecretRoomId, scheduleMessageBurn } from "./secretChat.ts";
 
@@ -42,16 +43,17 @@ export function deliveryOf(m: Pick<ChatMessage, "id" | "timestamp" | "is_read" |
 }
 
 const DELIVERY_TITLE: Record<Delivery, string> = {
-  sending: "Sending…",
-  queued: "Sent: waiting for your Freenet node to publish it",
-  sent: "Delivered to the network",
-  read: "Read",
+  sending: msg("Sending…"),
+  queued: msg("Sent: waiting for your Freenet node to publish it"),
+  sent: msg("Delivered to the network"),
+  read: msg("Read"),
 };
 
 /** The 🕓 / ✓ / ✓✓ marks of one of my messages; `prefix` is the view's class prefix ("rm" Messenger, "rv" Classic). */
 export function checksHtml(delivery: Delivery, prefix: "rm" | "rv"): string {
   const mark = delivery === "sending" ? renderIcon("clock", { size: 11, className: "icon-xs" }) : delivery === "queued" ? "✓" : "✓✓";
-  return `<span class="${prefix}-checks ${delivery}" title="${DELIVERY_TITLE[delivery]}" aria-label="${DELIVERY_TITLE[delivery]}">${mark}</span>`;
+  const title = t(DELIVERY_TITLE[delivery]);
+  return `<span class="${prefix}-checks ${delivery}" title="${title}" aria-label="${title}">${mark}</span>`;
 }
 
 /** Animate and remove an expired message row with a smooth fade-away effect. */

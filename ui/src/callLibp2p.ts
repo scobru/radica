@@ -4,6 +4,7 @@
 // sends on the channels it opens and plays the ones the other opens, all with `live` framing (rtc-node drops old frames
 // rather than queue them while the peer is behind). Codecs are fixed, so the example's config message is neither sent
 // nor read.
+import { msg } from "./i18n.ts";
 import { changedInputs, openCapture, type CallDevices, type DeviceKind } from "./callDevices.ts";
 import { serialQueue, withoutDevice, type CallMedia, type CallMediaDeps, type CallVideoStats } from "./callMedia.ts";
 import type { CallDescription, CallMediaKind, P2pInfo } from "./calls.ts";
@@ -203,7 +204,7 @@ export function createCallLibp2p(
   const queue = serialQueue("device switch");
 
   const alive = () => {
-    if (closed) throw new Error("The call has ended");
+    if (closed) throw new Error(msg("The call has ended"));
   };
   const fail = (e: unknown) => {
     if (closed) return;
@@ -763,7 +764,7 @@ export function createCallLibp2p(
     },
     /** Call only after Accept: it turns the devices on. */
     async answer(media: CallMediaKind, offer: CallDescription): Promise<CallDescription> {
-      if (!offer.p2p) throw new Error("The call has no offer");
+      if (!offer.p2p) throw new Error(msg("The call has no offer"));
       await capture(media);
       const mine = await connect();
       gate.verify(offer.p2p.peerId);
@@ -772,7 +773,7 @@ export function createCallLibp2p(
     },
     /** `media: "audio"`: the callee took our video call as voice only (video-only mode: no video at all, it releases). */
     async accept(answer: CallDescription & { media?: CallMediaKind }): Promise<void> {
-      if (!node || !answer.p2p) throw new Error("The call has no answer");
+      if (!node || !answer.p2p) throw new Error(msg("The call has no answer"));
       if (videoOnly) {
         if (answer.media === "audio") {
           audioOnly = true;

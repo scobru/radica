@@ -3,6 +3,7 @@
 // `globalThis.__verdict`). No window, camera, microphone or network.
 import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { setUiLang } from "../src/i18n.ts";
 import { registerHooks } from "node:module";
 import * as ed from "@noble/ed25519";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -264,6 +265,20 @@ test("calls: a call event counts only from the page itself or its shell", () => 
 });
 
 // ---- controller ----
+
+test("calls: the interface language goes in `open` only when it is not English (TASK-144)", async (t) => {
+  t.after(() => setUiLang("en"));
+  await setUiLang("it");
+  const r = rig(t);
+  r.calls.start(PEER, "audio");
+  assert.equal((r.host[0] as { lang?: string }).lang, "it");
+  r.calls.onWindowEvent({ v: 1, ev: "error", call: r.callId(), code: "NotFoundError", message: "No microphone or camera was found." });
+  assert.deepEqual(r.notes, ["Nessun microfono o fotocamera trovati."], "the window's English, shown in the page's language");
+  await setUiLang("en");
+  r.host.length = 0;
+  r.calls.start(PEER, "audio");
+  assert.equal("lang" in r.host[0], false);
+});
 
 test("calls: outgoing call from open to connected, with the invite sent once", (t) => {
   const r = rig(t);

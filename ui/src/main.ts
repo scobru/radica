@@ -5,6 +5,7 @@ import { extractLinkedRoomIds, parseRoomInviteParams } from "./nativeRooms.ts";
 import {
   ECOSYSTEM,
   LAUNCHER_APPS,
+  appAuthor,
   hrefOf,
   appId,
   normalizeSiteKey,
@@ -139,6 +140,13 @@ import { getNativeAppMode, hasNativeBridge, openExternalUrl } from "./platformBr
 import { safeStorage } from "./storage";
 import { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, formatBytes, oldestToFree } from "./feedsize";
 import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile } from "./avatar";
+import { initUiLang, loadGuide, msg, onUiLang, t, tn, translateDom, uiLocale } from "./i18n.ts";
+import { notifLabel } from "./notifText.ts";
+
+// Before anything is drawn: the interface language, then the page's own markup while it holds no user content.
+// Top-level await is safe here: nothing imports main.ts, and initUiLang never waits for the node (at most 3 s for the catalogue).
+await initUiLang(safeStorage.getItem("radica_ui_lang"));
+translateDom(document.body);
 
 const isMessengerApp = (() => {
   try {
@@ -162,8 +170,7 @@ const isMessengerMode = (): boolean =>
 if (isMessengerApp) {
   document.documentElement.setAttribute("data-app-mode", "messenger");
   document.title = "Radica Messenger";
-  const bootMsg = document.getElementById("boot-msg");
-  if (bootMsg) bootMsg.textContent = "Starting Radica Messenger…";
+  bootStep(msg("Starting Radica Messenger…"));
 }
 
 function openExternalViaNative(rawUrl: string): boolean {
@@ -240,7 +247,7 @@ let currentIdentity: UserIdentity | null = null;
 
 function requireIdentity(action?: string): boolean {
   if (currentIdentity) return true;
-  showToast(action ? `Sign in or create a key to ${action}.` : "Sign in or create a key first.", "info");
+  showToast(action ? t("Sign in or create a key to {action}.", { action }) : t("Sign in or create a key first."), "info");
   openIdentityModal();
   return false;
 }
@@ -708,7 +715,7 @@ function refreshTrustedBlocklists(seen = new Set<string>()): void {
   }
 }
 function hideButtonHtml(hidden: boolean): string {
-  return `<span class="btn-icon-text">${renderIcon(hidden ? "eye" : "ban", { className: "icon-xs" })} <span>${hidden ? "Unhide" : "Hide user"}</span></span>`;
+  return `<span class="btn-icon-text">${renderIcon(hidden ? "eye" : "ban", { className: "icon-xs" })} <span>${hidden ? t("Unhide") : t("Hide user")}</span></span>`;
 }
 const uviewBlockBtn = document.getElementById("uview-block-btn") as HTMLButtonElement;
 const uviewTrustBtn = document.getElementById("uview-trust-btn") as HTMLButtonElement;
@@ -761,7 +768,7 @@ function renderUpdatesList(all: boolean) {
       updatesLoadMoreBtn.style.display = "none";
     } else {
       updatesLoadMoreBtn.style.display = "";
-      updatesLoadMoreBtn.textContent = `Show older updates (${UPDATES.length - RECENT_UPDATES_LIMIT} more)`;
+      updatesLoadMoreBtn.textContent = t("Show older updates ({n} more)", { n: UPDATES.length - RECENT_UPDATES_LIMIT });
     }
   }
 }
@@ -780,12 +787,16 @@ updatesLoadMoreBtn?.addEventListener("click", () => {
   renderUpdatesList(true);
 });
 
+function paintUpdatesEcoCard() {
+  const ecoCard = document.getElementById("updates-ecosystem-card");
+  if (ecoCard) ecoCard.innerHTML = ecosystemCard(nodeOrigin());
+}
+
 document.getElementById("updates-open-btn")!.addEventListener("click", () => {
   showingAllUpdates = false;
   renderUpdatesList(false);
   setUpdatesTab("news");
-  const ecoCard = document.getElementById("updates-ecosystem-card");
-  if (ecoCard) ecoCard.innerHTML = ecosystemCard(nodeOrigin());
+  paintUpdatesEcoCard();
   updatesModal.style.display = "flex";
 });
 document.getElementById("updates-close-btn")!.addEventListener("click", () => (updatesModal.style.display = "none"));
@@ -858,7 +869,7 @@ function renderAppsLauncher(): void {
   });
 
   if (!visible.length) {
-    appsGridEl.innerHTML = `<div class="apps-empty">No apps match this filter.</div>`;
+    appsGridEl.innerHTML = `<div class="apps-empty">${t("No apps match this filter.")}</div>`;
     return;
   }
 
@@ -868,25 +879,25 @@ function renderAppsLauncher(): void {
       const isPinned = pinned.has(id);
       const url = hrefOf(app, origin);
       const kindBadge = app.custom
-        ? "Custom site"
+        ? t("Custom site")
         : app.web
-          ? "⚠ Outside Freenet"
+          ? t("⚠ Outside Freenet")
         : app.builtInBtn
-          ? "Built-in"
+          ? t("Built-in")
           : app.key
-            ? "On Node"
-            : "Desktop / Repo";
+            ? t("On Node")
+            : t("Desktop / Repo");
       const primaryAction = app.builtInBtn
-        ? `<button type="button" class="btn-primary btn-xs" data-app-builtin="${escapeHtml(app.builtInBtn)}">Open</button>`
-        : `<a class="btn-primary btn-xs" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${app.key ? "Launch ↗" : app.web ? "Open website ↗" : "Repo ↗"}</a>`;
+        ? `<button type="button" class="btn-primary btn-xs" data-app-builtin="${escapeHtml(app.builtInBtn)}">${t("Open")}</button>`
+        : `<a class="btn-primary btn-xs" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${app.key ? t("Launch ↗") : app.web ? t("Open website ↗") : t("Repo ↗")}</a>`;
       const secondaryExternal = app.builtInBtn && app.key
-        ? `<a class="btn-secondary btn-xs" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">External App ↗</a>`
+        ? `<a class="btn-secondary btn-xs" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${t("External App ↗")}</a>`
         : "";
       const copyBtn = !app.builtInBtn || app.key
-        ? `<button type="button" class="btn-secondary btn-xs" data-app-copy="${escapeHtml(url)}" title="Copy URL">Copy</button>`
+        ? `<button type="button" class="btn-secondary btn-xs" data-app-copy="${escapeHtml(url)}" title="${t("Copy URL")}">${t("Copy")}</button>`
         : "";
       const removeBtn = app.custom
-        ? `<button type="button" class="btn-secondary btn-xs" data-app-remove="${escapeHtml(id)}" title="Remove custom site">✕</button>`
+        ? `<button type="button" class="btn-secondary btn-xs" data-app-remove="${escapeHtml(id)}" title="${t("Remove custom site")}">✕</button>`
         : "";
       const iconHtml = renderIcon((app.icon || "globe") as IconName, { className: "icon-md" });
       return `
@@ -895,17 +906,17 @@ function renderAppsLauncher(): void {
             <div class="app-tile-brand">
               <span class="app-tile-icon">${iconHtml}</span>
               <div class="app-tile-title-wrap">
-                <div class="app-tile-name" title="${escapeHtml(app.name)}">${escapeHtml(app.launcherLabel || app.name)}</div>
+                <div class="app-tile-name" title="${escapeHtml(app.builtInBtn ? t(app.name) : app.name)}">${escapeHtml(app.launcherLabel ? t(app.launcherLabel) : app.builtInBtn ? t(app.name) : app.name)}</div>
                 <div class="app-tile-meta">
                   <span class="app-tile-badge">${kindBadge}</span>
                   ${app.launcherLabel ? `<span class="app-tile-badge">${escapeHtml(app.name)}</span>` : ""}
-                  ${app.author ? `<span>${escapeHtml(app.author)}</span>` : ""}
+                  ${app.author ? `<span>${escapeHtml(appAuthor(app.author))}</span>` : ""}
                 </div>
               </div>
             </div>
-            <button type="button" class="app-tile-pin-btn${isPinned ? " active" : ""}" data-app-pin="${escapeHtml(id)}" title="${isPinned ? "Unpin" : "Pin to top"}" aria-label="${isPinned ? "Unpin" : "Pin"}">${isPinned ? "★" : "☆"}</button>
+            <button type="button" class="app-tile-pin-btn${isPinned ? " active" : ""}" data-app-pin="${escapeHtml(id)}" title="${isPinned ? t("Unpin") : t("Pin to top")}" aria-label="${isPinned ? t("Unpin") : t("Pin")}">${isPinned ? "★" : "☆"}</button>
           </div>
-          <p class="app-tile-desc">${escapeHtml(app.what)}</p>
+          <p class="app-tile-desc">${escapeHtml(app.custom ? app.what : t(app.what))}</p>
           <div class="app-tile-actions">
             ${primaryAction}
             ${secondaryExternal}
@@ -949,18 +960,18 @@ appsAddForm?.addEventListener("submit", (e) => {
   const name = (appsAddNameInput?.value || "").trim();
   const key = normalizeSiteKey(appsAddKeyInput?.value || "");
   const what = (appsAddWhatInput?.value || "").trim();
-  if (!name) return showToast("Enter an app name.", "error");
-  if (!key) return showToast("Enter a valid Freenet contract key or /v1/contract/web/<key> URL.", "error");
+  if (!name) return showToast(t("Enter an app name."), "error");
+  if (!key) return showToast(t("Enter a valid Freenet contract key or /v1/contract/web/<key> URL."), "error");
   const existing = loadCustomApps();
   if (existing.some((r) => r.key === key) || ECOSYSTEM.some((a) => a.key === key)) {
-    return showToast("This Freenet site is already in the launcher.", "error");
+    return showToast(t("This Freenet site is already in the launcher."), "error");
   }
   existing.push({ id: key, name, what, key });
   safeStorage.setItem(appsCustomKey(), JSON.stringify(existing));
   appsAddForm.reset();
   appsAddForm.style.display = "none";
   renderAppsLauncher();
-  showToast(`Added ${name} to Apps.`, "info");
+  showToast(t("Added {name} to Apps.", { name }), "info");
 });
 appsGridEl?.addEventListener("click", (e) => {
   const target = e.target as HTMLElement;
@@ -984,7 +995,7 @@ appsGridEl?.addEventListener("click", (e) => {
   const copyBtn = target.closest<HTMLElement>("[data-app-copy]");
   if (copyBtn) {
     const url = copyBtn.dataset.appCopy || "";
-    void navigator.clipboard?.writeText(url).then(() => showToast("Copied app URL.", "info"));
+    void navigator.clipboard?.writeText(url).then(() => showToast(t("Copied app URL."), "info"));
     return;
   }
   const removeBtn = target.closest<HTMLElement>("[data-app-remove]");
@@ -995,7 +1006,7 @@ appsGridEl?.addEventListener("click", (e) => {
     const pinned = loadPinnedApps();
     if (pinned.delete(id)) safeStorage.setItem(appsPinnedKey(), JSON.stringify([...pinned]));
     renderAppsLauncher();
-    showToast("Removed custom site.", "info");
+    showToast(t("Removed custom site."), "info");
   }
 });
 // Translate what I write, before publishing: the post composer here, comments and chat in their own markup
@@ -1018,16 +1029,16 @@ document.addEventListener("keydown", (e) => e.key === "Escape" && setRailMore(fa
 
 // Which 3 of the rail's content pages always show (the rest live behind More): user-chosen, not fixed to Chat/Mail/Activity.
 const DASHBOARD_SLOT_CANDIDATES = [
-  { id: "open-chat-btn", label: "Chat" },
-  { id: "open-mail-btn", label: "Mail" },
-  { id: "open-notifs-btn", label: "Activity" },
-  { id: "open-media-btn", label: "Moments" },
-  { id: "open-tree-btn", label: "Tree" },
-  { id: "open-communities-btn", label: "Communities" },
-  { id: "open-articles-btn", label: "Articles" },
-  { id: "open-music-btn", label: "Music" },
-  { id: "greenhouse-open-btn", label: "Greenhouse" },
-  { id: "open-apps-btn", label: "Apps" },
+  { id: "open-chat-btn", label: msg("Chat") },
+  { id: "open-mail-btn", label: msg("Mail") },
+  { id: "open-notifs-btn", label: msg("Activity") },
+  { id: "open-media-btn", label: msg("Moments") },
+  { id: "open-tree-btn", label: msg("Tree") },
+  { id: "open-communities-btn", label: msg("Communities") },
+  { id: "open-articles-btn", label: msg("Articles") },
+  { id: "open-music-btn", label: msg("Music") },
+  { id: "greenhouse-open-btn", label: msg("Greenhouse") },
+  { id: "open-apps-btn", label: msg("Apps") },
 ] as const;
 const DASHBOARD_SLOTS_DEFAULT: string[] = ["open-chat-btn", "open-mail-btn", "open-notifs-btn"];
 const dashboardSlotsKey = () => `radica_dashboard_slots_${currentIdentity?.pubkey || "anon"}`;
@@ -1061,7 +1072,7 @@ function paintDashboardSlotSelects(ids: string[]) {
   for (let i = 0; i < 3; i++) {
     const sel = document.getElementById(`dashboard-slot-${i}`) as HTMLSelectElement | null;
     if (!sel) continue;
-    sel.innerHTML = DASHBOARD_SLOT_CANDIDATES.map((c) => `<option value="${c.id}"${c.id === ids[i] ? " selected" : ""}>${c.label}</option>`).join("");
+    sel.innerHTML = DASHBOARD_SLOT_CANDIDATES.map((c) => `<option value="${c.id}"${c.id === ids[i] ? " selected" : ""}>${t(c.label)}</option>`).join("");
   }
 }
 
@@ -1152,7 +1163,7 @@ if (fullscreenBtn && document.fullscreenEnabled && matchMedia("(pointer: coarse)
   let wantFull = false;
   const enter = () => document.documentElement.requestFullscreen({ navigationUI: "hide" });
   document.addEventListener("fullscreenchange", () => {
-    label.textContent = document.fullscreenElement ? "Exit full" : "Full screen";
+    label.textContent = document.fullscreenElement ? t("Exit full") : t("Full screen");
     if (!document.fullscreenElement && wantFull && !document.hidden) {
       if (isPickingFile()) {
         const restoreFs = () => {
@@ -1180,7 +1191,7 @@ if (fullscreenBtn && document.fullscreenEnabled && matchMedia("(pointer: coarse)
     wantFull = !document.fullscreenElement;
     (wantFull ? enter() : document.exitFullscreen()).catch((e) => {
       wantFull = false;
-      showToast(`Full screen is not available here: ${e.message || e}`, "warning");
+      showToast(t("Full screen is not available here: {error}", { error: e.message || e }), "warning");
     });
   });
 }
@@ -1196,7 +1207,11 @@ document.getElementById("greenhouse-list")?.addEventListener("click", (e) => {
   if (pk) openUserProfile(pk);
 });
 const guideModal = document.getElementById("guide-modal") as HTMLElement;
-document.getElementById("guide-open-btn")!.addEventListener("click", () => (guideModal.style.display = "flex"));
+// every way in clicks this button: Settings, `#page=guide`, the phone's More menu
+document.getElementById("guide-open-btn")!.addEventListener("click", () => {
+  guideModal.style.display = "flex";
+  void loadGuide().then(paintTitle); // the tab title is the page's aria-label
+});
 document.getElementById("guide-close-btn")!.addEventListener("click", () => (guideModal.style.display = "none"));
 
 const mediaModal = document.getElementById("media-modal") as HTMLElement;
@@ -1295,7 +1310,7 @@ function setQuickScore(score: number, video = false) {
   currentMediaNsfwScore = score;
   currentMediaSensitive = isSensitiveScore(score, video);
   mediaSensitiveMark.checked = true;
-  mediaSensitiveText.textContent = `Mark as sensitive: blurred until clicked. The scanner rated it ${(score * 100).toFixed(0)}%; untick if it is not.`;
+  mediaSensitiveText.textContent = t("Mark as sensitive: blurred until clicked. The scanner rated it {pct}%; untick if it is not.", { pct: (score * 100).toFixed(0) });
   mediaSensitiveRow.style.display = currentMediaSensitive ? "flex" : "none";
 }
 
@@ -1387,7 +1402,7 @@ mediaCameraBtn.addEventListener("click", async () => {
     ) {
       if (triggerNativeCameraCapture()) return;
     }
-    showToast("Impossible to access camera: " + msg, "error");
+    showToast(t("Impossible to access camera: {error}", { error: msg }), "error");
   }
 });
 
@@ -1405,7 +1420,7 @@ mediaFileInput.addEventListener("change", () => {
 async function stageMediaFile(file: File) {
   const kind = classifyMomentFile(file);
   if (!kind) {
-    showToast("Please choose a photo or video.", "warning");
+    showToast(t("Please choose a photo or video."), "warning");
     return;
   }
 
@@ -1418,12 +1433,12 @@ async function stageMediaFile(file: File) {
   try {
     if (kind === "video") {
       mediaUploadProgress.style.display = "block";
-      mediaUploadProgress.textContent = "Scanning video frames…";
+      mediaUploadProgress.textContent = t("Scanning video frames…");
       const { worst, poster, bytes, audioDropped } = await prepareVideo(file, analyzeImageFile, NSFW_BLOCK, (stage, p) => {
         if (token !== mediaQuickStageSeq) return;
         mediaUploadProgress.style.display = "block";
         mediaUploadProgress.textContent =
-          stage === "scan" ? `Scanning video frames… ${Math.round(p * 100)}%` : `Encoding video… ${Math.round(p * 100)}%`;
+          stage === "scan" ? t("Scanning video frames… {pct}%", { pct: Math.round(p * 100) }) : t("Encoding video… {pct}%", { pct: Math.round(p * 100) });
       });
       if (token !== mediaQuickStageSeq) return;
       if (poster) {
@@ -1437,16 +1452,16 @@ async function stageMediaFile(file: File) {
         showToast(scannerOffMsg("video"), "warning");
       } else if (worst.score >= NSFW_BLOCK) {
         currentMediaNsfw = true;
-        showToast("Media blocked: explicit content (" + Math.round(worst.score * 100) + "% confidence).", "error");
+        showToast(t("Media blocked: explicit content ({pct}% confidence).", { pct: Math.round(worst.score * 100) }), "error");
       } else {
         mediaStagedVideo = bytes ?? null;
         mediaStagedVideoPoster = poster;
         setQuickScore(worst.score, true);
-        if (audioDropped) showToast("This browser could not encode the sound: the video will be posted without audio.", "warning");
+        if (audioDropped) showToast(t("This browser could not encode the sound: the video will be posted without audio."), "warning");
       }
     } else {
       mediaUploadProgress.style.display = "block";
-      mediaUploadProgress.textContent = "Optimizing & scanning photo…";
+      mediaUploadProgress.textContent = t("Optimizing & scanning photo…");
       const compressed = await compressPostImageFile(file);
       if (token !== mediaQuickStageSeq) return;
       mediaStagedCompressedDataUrl = compressed;
@@ -1461,7 +1476,7 @@ async function stageMediaFile(file: File) {
         showToast(scannerOffMsg("image"), "warning");
       } else if (res.score >= NSFW_BLOCK) {
         currentMediaNsfw = true;
-        showToast("Media blocked: explicit content (" + Math.round(res.score * 100) + "% confidence).", "error");
+        showToast(t("Media blocked: explicit content ({pct}% confidence).", { pct: Math.round(res.score * 100) }), "error");
       } else {
         setQuickScore(res.score);
       }
@@ -1494,7 +1509,7 @@ mediaPublishBtn.addEventListener("click", async () => {
 
   // Moderation: same checks as the main composer (fail closed on unverified or blocked media)
   if (mediaQuickScanning) {
-    showToast("Moderation scan in progress…", "info");
+    showToast(t("Moderation scan in progress…"), "info");
     return;
   }
   if (mediaQuickUnverified) {
@@ -1502,7 +1517,7 @@ mediaPublishBtn.addEventListener("click", async () => {
     return;
   }
   if (currentMediaNsfw || currentMediaNsfwScore >= NSFW_BLOCK) {
-    showToast("Publishing Prohibited: Media contains explicit or adult content.", "error");
+    showToast(t("Publishing Prohibited: Media contains explicit or adult content."), "error");
     return;
   }
   if (!(await okToPublish(ownWords))) return;
@@ -1513,23 +1528,23 @@ mediaPublishBtn.addEventListener("click", async () => {
   const now = Date.now();
   if (lastPostTime > 0 && now - lastPostTime < requiredCooldownMs) {
     const waitSec = Math.ceil((requiredCooldownMs - (now - lastPostTime)) / 1000);
-    showToast("Please wait " + waitSec + "s before publishing another post.", "warning");
+    showToast(t("Please wait {n}s before publishing another post.", { n: waitSec }), "warning");
     return;
   }
   recentPostTimestamps = recentPostTimestamps.filter((t) => now - t < 60000);
   if (recentPostTimestamps.length >= MAX_POSTS_PER_MINUTE) {
-    showToast("Rate Limit Exceeded: Maximum 10 posts per minute.", "warning");
+    showToast(t("Rate Limit Exceeded: Maximum 10 posts per minute."), "warning");
     return;
   }
   const normalizedCaption = ownWords.toLowerCase().replace(/\s+/g, " ");
   if (recentPostContents.includes(normalizedCaption)) {
-    showToast("Duplicate Post Detected: You recently published this exact message.", "warning");
+    showToast(t("Duplicate Post Detected: You recently published this exact message."), "warning");
     return;
   }
 
   mediaPublishBtn.disabled = true;
   mediaUploadProgress.style.display = "block";
-  mediaUploadProgress.textContent = "Publishing on Freenet…";
+  mediaUploadProgress.textContent = t("Publishing on Freenet…");
   try {
     let mediaUri: string;
     if (mediaStagedVideo) {
@@ -1537,7 +1552,7 @@ mediaPublishBtn.addEventListener("click", async () => {
         mediaStagedVideo,
         (b) => freenet.putMedia(b),
         (done, total) => {
-          mediaUploadProgress.textContent = `Uploading video ${done}/${total}…`;
+          mediaUploadProgress.textContent = t("Uploading video {done}/{total}…", { done, total });
         },
         mediaStagedVideoPoster,
       );
@@ -1564,10 +1579,10 @@ mediaPublishBtn.addEventListener("click", async () => {
     if (recentPostContents.length > 5) recentPostContents.shift();
     hideQuickPost();
     showQuickPost(); // ponytail: a full hide leaves no way to post again until the modal is reopened
-    showToast("Published in Moments", "info");
+    showToast(t("Published in Moments"), "info");
     renderMediaGrid();
   } catch (err: any) {
-    showToast("Errore: " + (err?.message || String(err)), "error");
+    showToast(t("Error: {error}", { error: err?.message || String(err) }), "error");
     updatePublishState();
   }
   mediaUploadProgress.style.display = "none";
@@ -1605,15 +1620,15 @@ async function maybeShowWelcome() {
   const nameBtn = document.getElementById("welcome-name-btn");
 
   if (isMessengerApp) {
-    if (titleEl) titleEl.textContent = "Welcome to Radica Messenger 💬";
-    if (descEl) descEl.textContent = "Choose your display name and register an optional unique @handle so friends and contacts can reach you directly in chat without copying 64-hex keys.";
+    if (titleEl) titleEl.textContent = t("Welcome to Radica Messenger 💬");
+    if (descEl) descEl.textContent = t("Choose your display name and register an optional unique @handle so friends and contacts can reach you directly in chat without copying 64-hex keys.");
     if (stepsOl) stepsOl.style.display = "none";
-    if (nameBtn) nameBtn.textContent = "Start Chatting";
+    if (nameBtn) nameBtn.textContent = t("Start Chatting");
   } else {
-    if (titleEl) titleEl.textContent = "Welcome to Radica 🌱";
-    if (descEl) descEl.textContent = "Pick the name people see. Your identity is a key, so the name can be anything and you can change it later.";
+    if (titleEl) titleEl.textContent = t("Welcome to Radica 🌱");
+    if (descEl) descEl.textContent = t("Pick the name people see. Your identity is a key, so the name can be anything and you can change it later.");
     if (stepsOl) stepsOl.style.display = "";
-    if (nameBtn) nameBtn.textContent = "Next";
+    if (nameBtn) nameBtn.textContent = t("Next");
   }
 
   nameInput.value = "";
@@ -1627,7 +1642,7 @@ async function maybeShowWelcome() {
   void freenet.visoProfile(pk).then((p) => {
     if (p?.name && !nameInput.value && currentIdentity?.pubkey === pk && welcomeModal.style.display !== "none") {
       nameInput.value = p.name;
-      nameInput.title = "Your name in Viso";
+      nameInput.title = t("Your name in Viso");
     }
   });
 }
@@ -1661,19 +1676,19 @@ function renderWelcomeSuggestions() {
   const peopleHtml = people
     .map((pk) => {
       const on = followingKeys.includes(pk);
-      return row(escapeHtml(named(pk) ? getAuthorDisplayName(pk) : "Radica"), pk === RADICA_MAINTAINER ? "Radica's maintainer" : "", `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-follow="${escapeHtml(pk)}">${on ? "Following" : "Follow"}</button>`);
+      return row(escapeHtml(named(pk) ? getAuthorDisplayName(pk) : "Radica"), pk === RADICA_MAINTAINER ? t("Radica's maintainer") : "", `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-follow="${escapeHtml(pk)}">${on ? t("Following##state") : t("Follow")}</button>`);
     })
     .join("");
   const commHtml = comms
     .map((c) => {
       const on = isJoined(c);
-      return row(`r/${escapeHtml(c.slug)}`, `${c.members.length} members`, `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-join="${escapeHtml(c.id)}">${on ? "Joined" : "Join"}</button>`);
+      return row(`r/${escapeHtml(c.slug)}`, t("{n} members", { n: c.members.length }), `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-join="${escapeHtml(c.id)}">${on ? t("Joined") : t("Join")}</button>`);
     })
     .join("");
   document.getElementById("welcome-suggestions")!.innerHTML =
-    `<h4>People</h4>${peopleHtml}` +
-    (commHtml ? `<h4>Communities</h4>${commHtml}` : "") +
-    (people.length < 3 ? `<p class="welcome-note">Your node is still reading the network: more people show up in Discover as it does.</p>` : "");
+    `<h4>${t("People")}</h4>${peopleHtml}` +
+    (commHtml ? `<h4>${t("Communities")}</h4>${commHtml}` : "") +
+    (people.length < 3 ? `<p class="welcome-note">${t("Your node is still reading the network: more people show up in Discover as it does.")}</p>` : "");
 }
 
 document.getElementById("welcome-skip-btn")!.addEventListener("click", finishWelcome);
@@ -1688,11 +1703,11 @@ document.getElementById("welcome-name-btn")!.addEventListener("click", async (e)
     if (handleVal) {
       const res = await freenet.claimHandle(currentIdentity, handleVal);
       if (!res.success) {
-        showToast(res.error || "Could not claim handle", "error");
+        showToast(res.error || t("Could not claim handle"), "error");
         btn.disabled = false;
         return;
       }
-      showToast(`Handle @${normalizeHandle(handleVal)} registered!`, "info");
+      showToast(t("Handle @{handle} registered!", { handle: normalizeHandle(handleVal) ?? "" }), "info");
     }
     if (name) {
       applyProfile(await freenet.updateProfile(currentIdentity, name, currentProfile?.bio ?? "", currentProfile?.avatar_url ?? ""));
@@ -1701,7 +1716,7 @@ document.getElementById("welcome-name-btn")!.addEventListener("click", async (e)
     else if (!name) welcomeStep(2);
     else welcomeStep(2);
   } catch (err) {
-    showToast("Could not save your profile: " + ((err as Error)?.message || String(err)), "error");
+    showToast(t("Could not save your profile: {error}", { error: (err as Error)?.message || String(err) }), "error");
   } finally {
     btn.disabled = false;
   }
@@ -1728,7 +1743,7 @@ document.getElementById("welcome-suggestions")!.addEventListener("click", async 
       renderCommunities();
     }
   } catch (err) {
-    showToast("Could not do that: " + ((err as Error)?.message || String(err)), "error");
+    showToast(t("Could not do that: {error}", { error: (err as Error)?.message || String(err) }), "error");
   }
   renderWelcomeSuggestions();
 });
@@ -1738,7 +1753,7 @@ document.getElementById("welcome-people-btn")!.addEventListener("click", () => {
 });
 document.getElementById("welcome-post-btn")!.addEventListener("click", () => {
   finishWelcome();
-  postCaption.placeholder = "Hello Radica! I'm here because…";
+  postCaption.placeholder = t("Hello Radica! I'm here because…");
   setTimeout(() => postCaption.focus(), 50); // after the page closes and the feed scrolls back
 });
 
@@ -1755,10 +1770,10 @@ function renderMilestones(c: Counts) {
     next
       .map((m) => {
         const pct = Math.min(100, Math.round((c[m.metric] / m.at) * 100));
-        return `<li class="ms next"><span>${c[m.metric].toLocaleString()} / ${m.at.toLocaleString()} ${METRIC_LABELS[m.metric]}</span><span class="ms-bar"><span style="width: ${pct}%"></span></span></li>`;
+        return `<li class="ms next"><span>${c[m.metric].toLocaleString(uiLocale())} / ${m.at.toLocaleString(uiLocale())} ${t(METRIC_LABELS[m.metric])}</span><span class="ms-bar"><span style="width: ${pct}%"></span></span></li>`;
       })
       .join("") +
-    `<li class="ms hidden">??? <span>more roots to grow</span></li>`;
+    `<li class="ms hidden">??? <span>${t("more roots to grow")}</span></li>`;
   document.querySelectorAll<HTMLElement>("#milestones-list .ms").forEach((li, i) => li.style.setProperty("--i", String(i)));
 }
 let titleClicks: number[] = [];
@@ -1783,7 +1798,7 @@ async function checkMilestones(posts: Post[]) {
   } catch {}
   const fresh = ids.filter((id) => !seen?.includes(id));
   if (seen && fresh.length) {
-    showToast("Something grew in the roots… 🌱", "info", 5000);
+    showToast(t("Something grew in the roots… 🌱"), "info", 5000);
     growRoots();
   }
   if (!seen || fresh.length) {
@@ -1806,10 +1821,10 @@ document.addEventListener("click", (e) => {
   box.className = "lightbox";
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
-  box.setAttribute("aria-label", "Photo");
+  box.setAttribute("aria-label", t("Photo"));
   // a post with several photos opens as a carousel here too (Moments shows only its first one), at the photo clicked
   const uris = post?.media_uri && !videoRef(post.media_uri) ? mediaUris(post.media_uri) : [];
-  const media = uris.length > 1 && post?.media_uri ? postImagesHtml(post.media_uri) : `<img src="${safeUrl(img.src)}" alt="Post media" />`;
+  const media = uris.length > 1 && post?.media_uri ? postImagesHtml(post.media_uri) : `<img src="${safeUrl(img.src)}" alt="${t("Post media")}" />`;
   box.innerHTML = `${media}<div class="lightbox-caption">${escapeHtml(caption)}</div>`;
   const track = box.querySelector<HTMLElement>(".carousel-track");
   const count = box.querySelector(".carousel-count");
@@ -1880,12 +1895,20 @@ function renderBlocklists() {
     wotToggle.onchange = () => setWotModerationEnabled(wotToggle.checked);
   }
   const row = (pk: string, note: string, action: string) =>
-    `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;" data-act="profile" data-author="${escapeHtml(pk)}">${escapeHtml(getAuthorDisplayName(pk))} <small style="color: var(--text-muted);">${escapeHtml(note)}</small></span><button class="btn-secondary btn-sm" data-act="${action}" data-pk="${escapeHtml(pk)}">${action === "untrust" ? "Stop" : action === "unhide-user" ? "Unhide" : "Remove"}</button></div>`;
+    `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;" data-act="profile" data-author="${escapeHtml(pk)}">${escapeHtml(getAuthorDisplayName(pk))} <small style="color: var(--text-muted);">${escapeHtml(note)}</small></span><button class="btn-secondary btn-sm" data-act="${action}" data-pk="${escapeHtml(pk)}">${action === "untrust" ? t("Stop##trust") : action === "unhide-user" ? t("Unhide") : t("Remove")}</button></div>`;
+  const listNote = (c: string): string => {
+    const [blocks, reports] = [freenet.blockedBy(c).size, freenet.reportedBy(c).size];
+    if (c !== DEFAULT_CURATOR) return t("blocks {blocks}, reports {reports}", { blocks, reports });
+    const mods = [...freenet.modsOf(c)].map(getAuthorDisplayName).join(", ");
+    return mods
+      ? t("blocks {blocks}, reports {reports} (Radica's default; with its moderators {mods})", { blocks, reports, mods })
+      : t("blocks {blocks}, reports {reports} (Radica's default)", { blocks, reports });
+  };
   const trusted = trustedCurators();
   setHtmlIfChanged(document.getElementById("blocklists-trusted")!,
-    trusted.map((c) => row(c, `blocks ${freenet.blockedBy(c).size}, reports ${freenet.reportedBy(c).size}${c === DEFAULT_CURATOR ? ` (Radica's default${freenet.modsOf(c).size ? `; with its moderators ${[...freenet.modsOf(c)].map(getAuthorDisplayName).join(", ")}` : ""})` : ""}`, "untrust")).join("") || "<small>None yet.</small>");
+    trusted.map((c) => row(c, listNote(c), "untrust")).join("") || `<small>${t("None yet.")}</small>`);
   setHtmlIfChanged(document.getElementById("blocklists-mine")!,
-    [...freenet.blockedBy(me)].map((t) => row(t, "", "unblock")).join("") || "<small>Empty.</small>");
+    [...freenet.blockedBy(me)].map((pk) => row(pk, "", "unblock")).join("") || `<small>${t("Empty.")}</small>`);
 
   // fediverse authors and notes (TASK-105) get DOM rows (handle as text, no profile link) in a slot after the HTML rows
   const fediSlot = (el: HTMLElement, rows: HTMLElement[]) => {
@@ -1903,7 +1926,7 @@ function renderBlocklists() {
     const hidden = hiddenUsers();
     const local = hidden.filter((pk) => !isRemoteKey(pk));
     const remote = hidden.filter(isRemoteKey);
-    setHtmlIfChanged(hiddenEl, local.map((pk) => row(pk, "", "unhide-user")).join("") || (remote.length ? "" : "<small>None.</small>"));
+    setHtmlIfChanged(hiddenEl, local.map((pk) => row(pk, "", "unhide-user")).join("") || (remote.length ? "" : `<small>${t("None.")}</small>`));
     fediSlot(hiddenEl, remote.map(fediHiddenRow));
   }
 
@@ -1914,13 +1937,13 @@ function renderBlocklists() {
     const remoteReports = all.filter(([target]) => isRemoteKey(splitReportTarget(target).author));
     setHtmlIfChanged(reportsEl, myReports.map(([target, reason]) => {
       const { author, id: postId } = splitReportTarget(target);
-      const authorName = getAuthorDisplayName(author);
+      const name = `<b>${escapeHtml(getAuthorDisplayName(author))}</b>`;
       const reasonNote = reason ? `: "${reason.slice(0, 40)}"` : "";
       return `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${postId.startsWith("comm_") ? "Comment" : "Post"} by <b>${escapeHtml(authorName)}</b> <small style="color: var(--text-muted);">${escapeHtml(reasonNote)}</small></span>
-        <button class="btn-secondary btn-sm" data-act="unreport" data-author="${escapeHtml(author)}" data-post-id="${escapeHtml(postId)}">Unreport</button>
+        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${postId.startsWith("comm_") ? t("Comment by {name}", { name }) : t("Post by {name}", { name })} <small style="color: var(--text-muted);">${escapeHtml(reasonNote)}</small></span>
+        <button class="btn-secondary btn-sm" data-act="unreport" data-author="${escapeHtml(author)}" data-post-id="${escapeHtml(postId)}">${t("Unreport")}</button>
       </div>`;
-    }).join("") || (remoteReports.length ? "" : "<small>None yet.</small>"));
+    }).join("") || (remoteReports.length ? "" : `<small>${t("None yet.")}</small>`));
     fediSlot(reportsEl, remoteReports.map(([target, reason]) => {
       const { author, id } = splitReportTarget(target);
       return fediReportRow(author, id, reason);
@@ -1928,7 +1951,7 @@ function renderBlocklists() {
   }
 }
 document.getElementById("blocklists-open-btn")!.addEventListener("click", () => {
-  if (!requireIdentity("manage blocklists")) return;
+  if (!requireIdentity(t("manage blocklists"))) return;
   paintModButton();
   const hasReports = !isMessengerMode() && amGlobalMod() && freenet.reportQueue().length > 0;
   showBlocklistTab(hasReports ? "moderation" : "blocklists");
@@ -1990,22 +2013,22 @@ blocklistsModal.addEventListener("click", async (e) => {
       return;
     }
     await freenet.dismissReport(target);
-    showToast("Report dismissed.", "info");
+    showToast(t("Report dismissed."), "info");
     const { author: dismissedAuthor, id: dismissedId } = splitReportTarget(target); // a fedi: target holds colons of its own
     if (dismissedAuthor && dismissedId) notifyOtherGlobalMods(dismissedAuthor, dismissedId, "dismissed");
   } else if (act === "undo-mod-decision") {
     const decision = btn.dataset.action;
     if (decision === "removed") await freenet.unreportPost(author, postId);
     else if (decision === "dismissed" && target) await freenet.dismissReport(target, false);
-    showToast("Moderation decision undone.", "info");
+    showToast(t("Moderation decision undone."), "info");
   } else if (act === "ban") {
     if (author === currentIdentity!.pubkey || freenet.globalModerators().includes(author)) {
-      showToast("Moderators and owners cannot be banned.", "warning");
+      showToast(t("Moderators and owners cannot be banned."), "warning");
       return;
     }
-    if (!(await confirmDialog(`Ban ${getAuthorDisplayName(author)}? Everything they post is hidden for everyone who follows Radica's moderation.`, { danger: true }))) return;
+    if (!(await confirmDialog(t("Ban {name}? Everything they post is hidden for everyone who follows Radica's moderation.", { name: getAuthorDisplayName(author) }), { danger: true }))) return;
     await freenet.setBlocked(author, true);
-    showToast("Banned.", "info");
+    showToast(t("Banned."), "info");
     notifyOtherGlobalMods(author, postId, "banned");
   } else if (act === "unban") await freenet.setBlocked(author, false);
   else if (act === "unhide-comm") {
@@ -2021,7 +2044,7 @@ document.getElementById("blocklists-add-form")!.addEventListener("submit", (e) =
   e.preventDefault();
   const input = document.getElementById("blocklists-add-input") as HTMLInputElement;
   const pk = input.value.trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(pk)) return showToast("That is not a persona public key.", "warning");
+  if (!/^[0-9a-f]{64}$/.test(pk)) return showToast(t("That is not a persona public key."), "warning");
   setCuratorTrusted(pk, true);
   input.value = "";
   renderBlocklists();
@@ -2045,7 +2068,7 @@ function updateBlocklistsBadge(): void {
   if (!blocklistsBadge) return;
   if (!amGlobalMod()) {
     blocklistsBadge.style.display = "none";
-    if (tabBtnModeration) tabBtnModeration.textContent = "🛡️ Moderation";
+    if (tabBtnModeration) tabBtnModeration.textContent = t("🛡️ Moderation");
     return;
   }
   const queue = freenet.reportQueue();
@@ -2057,7 +2080,7 @@ function updateBlocklistsBadge(): void {
     blocklistsBadge.style.display = "none";
   }
   if (tabBtnModeration) {
-    tabBtnModeration.textContent = count > 0 ? `🛡️ Moderation (${count})` : "🛡️ Moderation";
+    tabBtnModeration.textContent = count > 0 ? `${t("🛡️ Moderation")} (${count})` : t("🛡️ Moderation");
   }
   if (prevReportQueueCount !== -1 && count > prevReportQueueCount) {
     playPopSound();
@@ -2072,7 +2095,7 @@ const paintModButton = () => {
   if (tabBtnModeration) tabBtnModeration.style.display = isMod ? "" : "none";
   if (blocklistsModalTitle) {
     const titleSpan = blocklistsModalTitle.querySelector("span") ?? blocklistsModalTitle;
-    titleSpan.textContent = messenger ? "Blocked Contacts" : isMod ? "Blocklists & Moderation" : "Blocklists";
+    titleSpan.textContent = messenger ? t("Blocked Contacts") : isMod ? t("Blocklists & Moderation") : t("Blocklists");
   }
   if (messenger) return;
   updateBlocklistsBadge();
@@ -2116,21 +2139,28 @@ function notifyOtherGlobalMods(author: string, postId: string, action: "removed"
   }
 }
 
+const alreadyHandledText = (action: "removed" | "dismissed", who: string, when: string): string =>
+  action === "removed" ? t("Already removed by {who} ({when}).", { who, when }) : t("Already dismissed by {who} ({when}).", { who, when });
+
 /** Warn the current moderator if another global moderator already handled `target`; returns false to abort duplicate action. */
 async function guardDuplicateModeration(target: string, desired: "remove" | "dismiss"): Promise<boolean> {
   const me = currentIdentity?.pubkey;
   const existing = freenet.modDecisionFor(target);
   if (!existing || existing.moderator === me) return true;
-  const who = getAuthorDisplayName(existing.moderator);
+  const who = `@${getAuthorDisplayName(existing.moderator)}`;
   const when = formatTimeAgo(existing.ts);
   const sameAction =
     (existing.action === "removed" && desired === "remove") ||
     (existing.action === "dismissed" && desired === "dismiss");
   if (sameAction) {
-    showToast(`Already ${existing.action} by @${who} (${when}).`, "info");
+    showToast(alreadyHandledText(existing.action, who, when), "info");
     return false;
   }
-  return await confirmDialog(`Already ${existing.action} by @${who} (${when}). Override and ${desired} anyway?`);
+  return await confirmDialog(
+    desired === "remove"
+      ? t("Already dismissed by {who} ({when}). Override and remove anyway?", { who, when })
+      : t("Already removed by {who} ({when}). Override and dismiss anyway?", { who, when }),
+  );
 }
 
 function showBlocklistTab(tab: "blocklists" | "moderation", refresh = true) {
@@ -2158,10 +2188,9 @@ tabBtnBlocklists?.addEventListener("click", () => showBlocklistTab("blocklists")
 tabBtnModeration?.addEventListener("click", () => showBlocklistTab("moderation"));
 
 async function refreshBlocklistsAndModeration(triggerBtn?: HTMLButtonElement | null) {
-  const origText = triggerBtn?.textContent ?? "";
   if (triggerBtn) {
     triggerBtn.disabled = true;
-    triggerBtn.textContent = "↻ Refreshing…";
+    triggerBtn.textContent = t("↻ Refreshing…");
   }
   try {
     warmedModPeers.clear();
@@ -2177,14 +2206,14 @@ async function refreshBlocklistsAndModeration(triggerBtn?: HTMLButtonElement | n
         renderBlocklists();
       }
     }
-    showToast("✓ Moderation & blocklists refreshed", "info");
+    showToast(t("✓ Moderation & blocklists refreshed"), "info");
   } catch (e) {
     console.warn("[Blocklists] Refresh error:", e);
-    showToast("Could not refresh from network", "warning");
+    showToast(t("Could not refresh from network"), "warning");
   } finally {
     if (triggerBtn) {
       triggerBtn.disabled = false;
-      triggerBtn.textContent = origText;
+      triggerBtn.textContent = t("↻ Refresh");
     }
   }
 }
@@ -2204,8 +2233,8 @@ const fediModSig = (f: FediModFill): string => fediHash(JSON.stringify([f, fediP
 /** The note's text when this device has it as a card (masked as cards are), else a pointer to the original. */
 function fediPreviewOf(author: string, id: string): string {
   const item = fediItems().find((i) => i.authorKey === author && i.object === id);
-  if (!item) return "(fediverse post: not in your feed here, open the original)";
-  const text = item.summary ? `Content warning: ${item.summary}\n${item.text}` : item.text;
+  if (!item) return t("(fediverse post: not in your feed here, open the original)");
+  const text = item.summary ? `${t("Content warning: {text}", { text: item.summary })}\n${item.text}` : item.text;
   return `${item.attachments.length ? "🖼 " : ""}${text.slice(0, 200)}`;
 }
 /** Fill fediverse moderation rows: remote values by textContent, button targets by dataset (never through HTML). */
@@ -2279,20 +2308,22 @@ function renderModDashboard() {
         const post = remote ? undefined : timelinePosts.find((p) => p.author === author && p.id === postId);
         const media = post ? postMediaHash(post) : null;
         const postCaption = post ? (freenet.postEdit(author, postId)?.caption ?? post.caption) : "";
-        const preview = post ? `${post.media_uri ? "🖼 " : ""}${postCaption.slice(0, 200)}` : "(post not loaded here)";
+        const preview = post ? `${post.media_uri ? "🖼 " : ""}${postCaption.slice(0, 200)}` : t("(post not loaded here)");
         const attrs = `data-author="${escapeHtml(author)}" data-post-id="${escapeHtml(postId)}" data-media="${escapeHtml(media ?? "")}"`;
 
+        const reportsCount = tn(it.reporters, "{n} report", "{n} reports");
+        const reportsHtml = it.trusted ? t("{reports}, {n} from people you trust", { reports: reportsCount, n: it.trusted }) : reportsCount;
         const reportersHtml = (it.reports && it.reports.length)
           ? `<div style="font-size: 0.8rem; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px;">
-              <span style="font-weight: 600; color: var(--text-muted); font-size: 0.75rem;">Reported by:</span>
+              <span style="font-weight: 600; color: var(--text-muted); font-size: 0.75rem;">${t("Reported by:")}</span>
               ${it.reports.map((r) => {
                 const repName = getAuthorDisplayName(r.reporter);
                 const isTrusted = wot.isTrusted(r.reporter);
                 const timeStr = r.ts ? formatTimeAgo(r.ts) : "";
                 return `<div style="display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;">
                   <a href="#" data-act="profile" data-author="${escapeHtml(r.reporter)}" style="font-weight: 600; text-decoration: none; color: var(--primary);">@${escapeHtml(repName)}</a>
-                  ${AI_REPORTERS.includes(r.reporter) ? `<span title="Radica's AI moderation helper: check before you act" style="font-size: 0.75rem; color: var(--text-muted);">(AI helper)</span>` : isTrusted ? `<span title="In your trust network" style="font-size: 0.75rem;">🌿</span>` : `<span title="Outside network" style="font-size: 0.75rem; color: var(--text-muted);">(newcomer)</span>`}
-                  ${r.reason ? `<span style="color: var(--text-main);">“${escapeHtml(r.reason)}”</span>` : `<span style="color: var(--text-muted);">(no reason given)</span>`}
+                  ${AI_REPORTERS.includes(r.reporter) ? `<span title="${t("Radica's AI moderation helper: check before you act")}" style="font-size: 0.75rem; color: var(--text-muted);">${t("(AI helper)")}</span>` : isTrusted ? `<span title="${t("In your trust network")}" style="font-size: 0.75rem;">🌿</span>` : `<span title="${t("Outside network")}" style="font-size: 0.75rem; color: var(--text-muted);">${t("(newcomer)")}</span>`}
+                  ${r.reason ? `<span style="color: var(--text-main);">“${escapeHtml(r.reason)}”</span>` : `<span style="color: var(--text-muted);">${t("(no reason given)")}</span>`}
                   ${timeStr ? `<small style="color: var(--text-muted); margin-left: auto;">${escapeHtml(timeStr)}</small>` : ""}
                 </div>`;
               }).join("")}
@@ -2302,28 +2333,28 @@ function renderModDashboard() {
         if (remote) {
           const n = fediFills.push({ author, id: postId, target: it.target, url: it.url, handle: it.handle }) - 1;
           return `<div data-fedi-mod="${n}" data-fedi-sig="${fediModSig(fediFills[n])}" style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;">
-          <div style="font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">${held.has(it.target) ? `<span title="Hidden on its own: Dismiss shows it again, Remove removes it" style="color: var(--primary); font-weight: 600;">⏸ held by the AI helper</span> · ` : ""}<b data-fedi-slot="who"></b><span class="fedi-badge">${renderIcon("globe", { className: "icon-xs" })}<span>Fediverse</span></span>
-            <small style="color: var(--text-muted);">· ${it.reporters} report${it.reporters === 1 ? "" : "s"}${it.trusted ? `, ${it.trusted} from people you trust` : ""}</small></div>
+          <div style="font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">${held.has(it.target) ? `<span title="${t("Hidden on its own: Dismiss shows it again, Remove removes it")}" style="color: var(--primary); font-weight: 600;">${t("⏸ held by the AI helper")}</span> · ` : ""}<b data-fedi-slot="who"></b><span class="fedi-badge">${renderIcon("globe", { className: "icon-xs" })}<span>${t("Fediverse")}</span></span>
+            <small style="color: var(--text-muted);">· ${reportsHtml}</small></div>
           <div style="font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere;" data-fedi-slot="preview"></div>
           ${reportersHtml}
-          <div style="display: flex; gap: 6px; flex-wrap: wrap;">${btn("remove", "Remove", "", "btn-primary")}${btn("ban", "Ban author", "")}${btn("dismiss", "Dismiss", "")}<a class="btn-secondary btn-sm" data-fedi-slot="open" target="_blank" rel="noopener noreferrer nofollow">Open original</a></div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">${btn("remove", t("Remove"), "", "btn-primary")}${btn("ban", t("Ban author"), "")}${btn("dismiss", t("Dismiss"), "")}<a class="btn-secondary btn-sm" data-fedi-slot="open" target="_blank" rel="noopener noreferrer nofollow">${t("Open original")}</a></div>
         </div>`;
         }
         return `<div style="border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;">
-          <div style="font-size: 0.8rem;">${held.has(it.target) ? `<span title="Hidden on its own: Dismiss shows it again, Remove removes it" style="color: var(--primary); font-weight: 600;">⏸ held by the AI helper</span> · ` : ""}<a href="#" data-act="profile" data-author="${escapeHtml(author)}"><b>${escapeHtml(getAuthorDisplayName(author))}</b></a>
-            <small style="color: var(--text-muted);">· ${it.reporters} report${it.reporters === 1 ? "" : "s"}${it.trusted ? `, ${it.trusted} from people you trust` : ""}${postId.startsWith("comm_") ? " · comment" : ""}</small></div>
+          <div style="font-size: 0.8rem;">${held.has(it.target) ? `<span title="${t("Hidden on its own: Dismiss shows it again, Remove removes it")}" style="color: var(--primary); font-weight: 600;">${t("⏸ held by the AI helper")}</span> · ` : ""}<a href="#" data-act="profile" data-author="${escapeHtml(author)}"><b>${escapeHtml(getAuthorDisplayName(author))}</b></a>
+            <small style="color: var(--text-muted);">· ${reportsHtml}${postId.startsWith("comm_") ? ` · ${t("comment")}` : ""}</small></div>
           <div style="font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere;">${escapeHtml(preview)}</div>
           ${reportersHtml}
-          <div style="display: flex; gap: 6px; flex-wrap: wrap;">${btn("remove", "Remove", attrs, "btn-primary")}${btn("ban", "Ban author", attrs)}${btn("dismiss", "Dismiss", `data-target="${escapeHtml(it.target)}"`)}${btn("view-post", "View post", attrs)}</div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">${btn("remove", t("Remove"), attrs, "btn-primary")}${btn("ban", t("Ban author"), attrs)}${btn("dismiss", t("Dismiss"), `data-target="${escapeHtml(it.target)}"`)}${btn("view-post", t("View post"), attrs)}</div>
         </div>`;
       })
       .join("");
   // skipped when unchanged: a sync redraws this on every update, which would close the open <details> under the reader
   const modQueueEl = document.getElementById("mod-queue")!;
   setHtmlIfChanged(modQueueEl,
-    (itemHtml(heard) || (strangers.length ? "" : "<small>Nothing reported.</small>")) +
+    (itemHtml(heard) || (strangers.length ? "" : `<small>${t("Nothing reported.")}</small>`)) +
     (strangers.length
-      ? `<details style="margin-top: 8px;"><summary style="cursor: pointer; font-size: 0.8rem; color: var(--text-muted);">Reported only by people outside your network (${strangers.length}): anyone can make a key, so these wait here</summary><div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">${itemHtml(strangers)}</div></details>`
+      ? `<details style="margin-top: 8px;"><summary style="cursor: pointer; font-size: 0.8rem; color: var(--text-muted);">${t("Reported only by people outside your network ({n}): anyone can make a key, so these wait here", { n: strangers.length })}</summary><div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">${itemHtml(strangers)}</div></details>`
       : ""));
   fillFediModRows(modQueueEl, fediFills);
 
@@ -2338,38 +2369,39 @@ function renderModDashboard() {
       const remote = isRemoteKey(author);
       const post = remote ? undefined : timelinePosts.find((p) => p.author === author && p.id === postId);
       const postCaption = post ? (freenet.postEdit(author, postId)?.caption ?? post.caption) : "";
-      const preview = post ? `${post.media_uri ? "🖼 " : ""}${postCaption.slice(0, 140)}` : "(post not loaded here)";
+      const preview = post ? `${post.media_uri ? "🖼 " : ""}${postCaption.slice(0, 140)}` : t("(post not loaded here)");
       const isRemoved = h.action === "removed";
-      const modLabel = h.moderator === me ? "me" : `@${getAuthorDisplayName(h.moderator)}`;
+      const modLabel = h.moderator === me ? t("me") : `@${getAuthorDisplayName(h.moderator)}`;
+      const byMod = t("by {who}", { who: `<a href="#" data-act="profile" data-author="${escapeHtml(h.moderator)}" style="font-weight: 600; text-decoration: none;">${escapeHtml(modLabel)}</a>` });
       const attrs = `data-author="${escapeHtml(author)}" data-post-id="${escapeHtml(postId)}" data-target="${escapeHtml(h.target)}"`;
       const reasonLine = [
-        h.reason && h.reason !== "Removed by Radica's moderators" ? `Reason: “${escapeHtml(h.reason)}”` : "",
-        h.reporters ? `${h.reporters} report${h.reporters === 1 ? "" : "s"}${h.reasons.length ? ` (${h.reasons.map((r) => `“${escapeHtml(r)}”`).join(" · ")})` : ""}` : "",
+        h.reason && h.reason !== "Removed by Radica's moderators" ? t("Reason: “{reason}”", { reason: escapeHtml(h.reason) }) : "",
+        h.reporters ? `${tn(h.reporters, "{n} report", "{n} reports")}${h.reasons.length ? ` (${h.reasons.map((r) => `“${escapeHtml(r)}”`).join(" · ")})` : ""}` : "",
       ].filter(Boolean).join(" · ");
       if (remote) {
         const n = fediFills.push({ author, id: postId, target: h.target, url: h.url, handle: h.handle }) - 1;
         return `<div data-fedi-mod="${n}" data-fedi-sig="${fediModSig(fediFills[n])}" style="border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; opacity: 0.9;">
         <div style="font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline;">
-          <span style="font-weight: 600; color: ${isRemoved ? "var(--danger, #c62828)" : "var(--primary)"};">${isRemoved ? "Removed" : "Dismissed"}</span>
-          <span>by <a href="#" data-act="profile" data-author="${escapeHtml(h.moderator)}" style="font-weight: 600; text-decoration: none;">${escapeHtml(modLabel)}</a></span>
+          <span style="font-weight: 600; color: ${isRemoved ? "var(--danger, #c62828)" : "var(--primary)"};">${isRemoved ? t("Removed") : t("Dismissed")}</span>
+          <span>${byMod}</span>
           <small style="color: var(--text-muted);">· ${escapeHtml(formatTimeAgo(h.ts))}</small>
-          <span style="margin-left: auto;"><b data-fedi-slot="who"></b> <small style="color: var(--text-muted);">· fediverse</small></span>
+          <span style="margin-left: auto;"><b data-fedi-slot="who"></b> <small style="color: var(--text-muted);">· ${t("fediverse")}</small></span>
         </div>
         <div style="font-size: 0.82rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted);" data-fedi-slot="preview"></div>
         ${reasonLine ? `<div style="font-size: 0.76rem; color: var(--text-muted);">${reasonLine}</div>` : ""}
-        <div style="display: flex; gap: 6px; flex-wrap: wrap;"><a class="btn-secondary btn-sm" data-fedi-slot="open" target="_blank" rel="noopener noreferrer nofollow">Open original</a>${h.moderator === me ? btn("undo-mod-decision", "Undo", `data-action="${h.action}"`) : ""}</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;"><a class="btn-secondary btn-sm" data-fedi-slot="open" target="_blank" rel="noopener noreferrer nofollow">${t("Open original")}</a>${h.moderator === me ? btn("undo-mod-decision", t("Undo"), `data-action="${h.action}"`) : ""}</div>
       </div>`;
       }
       return `<div style="border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; opacity: 0.9;">
         <div style="font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline;">
-          <span style="font-weight: 600; color: ${isRemoved ? "var(--danger, #c62828)" : "var(--primary)"};">${isRemoved ? "Removed" : "Dismissed"}</span>
-          <span>by <a href="#" data-act="profile" data-author="${escapeHtml(h.moderator)}" style="font-weight: 600; text-decoration: none;">${escapeHtml(modLabel)}</a></span>
+          <span style="font-weight: 600; color: ${isRemoved ? "var(--danger, #c62828)" : "var(--primary)"};">${isRemoved ? t("Removed") : t("Dismissed")}</span>
+          <span>${byMod}</span>
           <small style="color: var(--text-muted);">· ${escapeHtml(formatTimeAgo(h.ts))}</small>
-          <span style="margin-left: auto;"><a href="#" data-act="profile" data-author="${escapeHtml(author)}"><b>${escapeHtml(getAuthorDisplayName(author))}</b></a>${postId.startsWith("comm_") ? " <small style='color: var(--text-muted);'>· comment</small>" : ""}</span>
+          <span style="margin-left: auto;"><a href="#" data-act="profile" data-author="${escapeHtml(author)}"><b>${escapeHtml(getAuthorDisplayName(author))}</b></a>${postId.startsWith("comm_") ? ` <small style='color: var(--text-muted);'>· ${t("comment")}</small>` : ""}</span>
         </div>
         <div style="font-size: 0.82rem; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted);">${escapeHtml(preview)}</div>
         ${reasonLine ? `<div style="font-size: 0.76rem; color: var(--text-muted);">${reasonLine}</div>` : ""}
-        <div style="display: flex; gap: 6px; flex-wrap: wrap;">${btn("view-post", "View post", attrs)}${h.moderator === me ? btn("undo-mod-decision", "Undo", `${attrs} data-action="${h.action}"`) : ""}</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">${btn("view-post", t("View post"), attrs)}${h.moderator === me ? btn("undo-mod-decision", t("Undo"), `${attrs} data-action="${h.action}"`) : ""}</div>
       </div>`;
     };
     const recent = handled.slice(0, 4).map(handledRowHtml).join("");
@@ -2377,7 +2409,7 @@ function renderModDashboard() {
     setHtmlIfChanged(handledEl,
       recent +
       (older.length
-        ? `<details style="margin-top: 4px;"><summary style="cursor: pointer; font-size: 0.8rem; color: var(--text-muted);">Show ${older.length} older decision${older.length === 1 ? "" : "s"}</summary><div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">${older.map(handledRowHtml).join("")}</div></details>`
+        ? `<details style="margin-top: 4px;"><summary style="cursor: pointer; font-size: 0.8rem; color: var(--text-muted);">${tn(older.length, "Show {n} older decision", "Show {n} older decisions")}</summary><div style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;">${older.map(handledRowHtml).join("")}</div></details>`
         : ""));
     fillFediModRows(handledEl, fediFills);
   }
@@ -2386,27 +2418,27 @@ function renderModDashboard() {
   for (const mod of [DEFAULT_CURATOR, ...freenet.modsOf(DEFAULT_CURATOR)]) {
     for (const pk of freenet.blockedBy(mod)) {
       banned.push(
-        `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span>${escapeHtml(getAuthorDisplayName(pk))} <small style="color: var(--text-muted);">by ${escapeHtml(mod === me ? "me" : getAuthorDisplayName(mod))}</small></span>${mod === me ? btn("unban", "Unban", `data-author="${escapeHtml(pk)}"`) : ""}</div>`
+        `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span>${escapeHtml(getAuthorDisplayName(pk))} <small style="color: var(--text-muted);">${t("by {who}", { who: escapeHtml(mod === me ? t("me") : getAuthorDisplayName(mod)) })}</small></span>${mod === me ? btn("unban", t("Unban"), `data-author="${escapeHtml(pk)}"`) : ""}</div>`
       );
     }
   }
-  setHtmlIfChanged(document.getElementById("mod-banned")!, banned.join("") || "<small>Nobody.</small>");
+  setHtmlIfChanged(document.getElementById("mod-banned")!, banned.join("") || `<small>${t("Nobody.")}</small>`);
 
   const hiddenRows: string[] = [];
   for (const mod of [DEFAULT_CURATOR, ...freenet.modsOf(DEFAULT_CURATOR)]) {
     for (const [id, why] of freenet.hiddenCommunitiesBy(mod)) {
       hiddenRows.push(
-        `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span>r/${escapeHtml(id.slice(2))} <small style="color: var(--text-muted);">by ${escapeHtml(mod === me ? "me" : getAuthorDisplayName(mod))}${why ? ` · “${escapeHtml(why)}”` : ""}</small></span>${mod === me ? btn("unhide-comm", "Show again", `data-target="${escapeHtml(id)}"`) : ""}</div>`
+        `<div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span>r/${escapeHtml(id.slice(2))} <small style="color: var(--text-muted);">${t("by {who}", { who: escapeHtml(mod === me ? t("me") : getAuthorDisplayName(mod)) })}${why ? ` · “${escapeHtml(why)}”` : ""}</small></span>${mod === me ? btn("unhide-comm", t("Show again"), `data-target="${escapeHtml(id)}"`) : ""}</div>`
       );
     }
   }
-  setHtmlIfChanged(document.getElementById("mod-comm-list")!, hiddenRows.join("") || "<small>None.</small>");
+  setHtmlIfChanged(document.getElementById("mod-comm-list")!, hiddenRows.join("") || `<small>${t("None.")}</small>`);
 }
 
 /** Hide a community for everyone who follows Radica's moderation (a moderator's act), and redraw what shows it. */
 async function hideCommunityForAll(id: string, reason = ""): Promise<void> {
   if (!amGlobalMod()) return;
-  if (id === "c_radica") return void showToast("r/radica is Radica's home: it cannot be hidden.", "warning");
+  if (id === "c_radica") return void showToast(t("r/radica is Radica's home: it cannot be hidden."), "warning");
   await freenet.setCommunityHidden(id, true, reason);
   hiddenCommsSig = [...hiddenCommunityIds().keys()].sort().join(",");
   allCommunities = await loadCommunities();
@@ -2417,16 +2449,16 @@ async function hideCommunityForAll(id: string, reason = ""): Promise<void> {
 }
 commHideBtn.addEventListener("click", async () => {
   if (!activeCommunity) return;
-  if (!(await confirmDialog(`Hide r/${activeCommunity.slug} for everyone who follows Radica's moderation? It leaves their lists and timelines (it stays on the network). You can undo it in Moderation.`, { danger: true }))) return;
-  await hideCommunityForAll(activeCommunity.id, (await promptDialog("Why? (optional)")) ?? "");
-  showToast("Community hidden.", "info");
+  if (!(await confirmDialog(t("Hide r/{slug} for everyone who follows Radica's moderation? It leaves their lists and timelines (it stays on the network). You can undo it in Moderation.", { slug: activeCommunity.slug }), { danger: true }))) return;
+  await hideCommunityForAll(activeCommunity.id, (await promptDialog(t("Why? (optional)"))) ?? "");
+  showToast(t("Community hidden."), "info");
 });
 document.getElementById("mod-comm-form")!.addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = document.getElementById("mod-comm-input") as HTMLInputElement;
   const reason = document.getElementById("mod-comm-reason") as HTMLInputElement;
   const slug = input.value.trim().toLowerCase().replace(/^r\//, "");
-  if (!/^[a-z0-9_]{1,40}$/.test(slug)) return showToast("That is not a community name.", "warning");
+  if (!/^[a-z0-9_]{1,40}$/.test(slug)) return showToast(t("That is not a community name."), "warning");
   await hideCommunityForAll(`c_${slug}`, reason.value);
   input.value = reason.value = "";
 });
@@ -2435,12 +2467,12 @@ document.getElementById("mod-ban-form")!.addEventListener("submit", async (e) =>
   if (!amGlobalMod()) return;
   const input = document.getElementById("mod-ban-input") as HTMLInputElement;
   const pk = input.value.trim().toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(pk)) return showToast("That is not a persona public key.", "warning");
-  if (pk === currentIdentity!.pubkey || pk === DEFAULT_CURATOR || freenet.modsOf(DEFAULT_CURATOR).has(pk)) return showToast("A moderator cannot be banned from here.", "warning");
-  if (!(await confirmDialog(`Ban ${getAuthorDisplayName(pk)} (${shortenKey(pk)})? Everything they post is hidden for everyone who follows Radica's moderation.`, { danger: true }))) return;
+  if (!/^[0-9a-f]{64}$/.test(pk)) return showToast(t("That is not a persona public key."), "warning");
+  if (pk === currentIdentity!.pubkey || pk === DEFAULT_CURATOR || freenet.modsOf(DEFAULT_CURATOR).has(pk)) return showToast(t("A moderator cannot be banned from here."), "warning");
+  if (!(await confirmDialog(t("Ban {name}? Everything they post is hidden for everyone who follows Radica's moderation.", { name: `${getAuthorDisplayName(pk)} (${shortenKey(pk)})` }), { danger: true }))) return;
   await freenet.setBlocked(pk, true);
   input.value = "";
-  showToast("Banned.", "info");
+  showToast(t("Banned."), "info");
   renderModDashboard();
   renderTimeline();
 });
@@ -2492,12 +2524,12 @@ function getAuthorAvatarUrl(pubkey: string): string {
 function formatTimeAgo(ts: number): string {
   const diff = Date.now() - ts;
   const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1) return t("just now");
+  if (minutes < 60) return t("{n}m ago", { n: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t("{n}h ago", { n: hours });
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t("{n}d ago", { n: days });
 }
 
 const rootsGraph = document.getElementById("roots-graph") as HTMLElement;
@@ -2519,8 +2551,8 @@ function renderRoots() {
     fresh: freshAuthors.has(pk),
   }));
   roots.sort((a, b) => Number(b.fresh) - Number(a.fresh)); // the lively ones first, at the top
-  const more = roots.length > 12 ? `<div class="roots-more">+${roots.length - 12} more</div>` : "";
-  const html = roots.length ? rootsSvg(roots) + more : `<div class="roots-empty">Follow someone and your first root grows here.</div>`;
+  const more = roots.length > 12 ? `<div class="roots-more">${t("+{n} more", { n: roots.length - 12 })}</div>` : "";
+  const html = roots.length ? rootsSvg(roots) + more : `<div class="roots-empty">${t("Follow someone and your first root grows here.")}</div>`;
   setHtmlIfChanged(rootsGraph, html);
   if (rootsGraphBig) setHtmlIfChanged(rootsGraphBig, roots.length ? rootsSvg(roots, 24) : html);
   for (const id of ["roots-count", "pp-roots-count"]) {
@@ -2568,7 +2600,7 @@ function renderFollowingList() {
     scopeFollowingCount.textContent = followingKeys.length.toString();
   }
   if (followingKeys.length === 0) {
-    setHtmlIfChanged(followingList, `<div style="font-size: 0.8rem; color: var(--text-muted);">Not following anyone yet.</div>`);
+    setHtmlIfChanged(followingList, `<div style="font-size: 0.8rem; color: var(--text-muted);">${t("Not following anyone yet.")}</div>`);
     renderRoots();
     return;
   }
@@ -2577,13 +2609,13 @@ function renderFollowingList() {
     .map(
       (pk) => `
     <div class="following-item">
-      <div class="following-info author-clickable" data-author="${escapeHtml(pk)}" style="cursor: pointer;" title="View Profile">
+      <div class="following-info author-clickable" data-author="${escapeHtml(pk)}" style="cursor: pointer;" title="${t("View Profile")}">
         <img src="${safeUrl(getAuthorAvatarUrl(pk))}" loading="lazy" decoding="async" class="following-img" onerror="this.onerror=null; this.src='${generateDefaultAvatar(pk)}'" />
         <span class="following-name">${escapeHtml(getAuthorDisplayName(pk))}</span>
       </div>
       <div style="display: flex; gap: 4px; align-items: center;">
-        <button class="action-btn talk-btn" data-author="${escapeHtml(pk)}" title="Direct Message" style="font-size: 0.75rem; padding: 2px 4px;">${renderIcon("chat", { className: "icon-xs" })}</button>
-        <button class="unfollow-btn" data-pubkey="${escapeHtml(pk)}" title="Unfollow">${renderIcon("x", { className: "icon-xs" })}</button>
+        <button class="action-btn talk-btn" data-author="${escapeHtml(pk)}" title="${t("Direct Message")}" style="font-size: 0.75rem; padding: 2px 4px;">${renderIcon("chat", { className: "icon-xs" })}</button>
+        <button class="unfollow-btn" data-pubkey="${escapeHtml(pk)}" title="${t("Unfollow")}">${renderIcon("x", { className: "icon-xs" })}</button>
       </div>
     </div>
   `
@@ -2626,8 +2658,8 @@ function renderFollowers() {
   setHtmlIfChanged(
     followersList,
     keys
-      .map((pk) => `<div class="following-item"><div class="following-info author-clickable" data-author="${escapeHtml(pk)}" style="cursor: pointer;" title="View Profile"><img src="${safeUrl(getAuthorAvatarUrl(pk))}" loading="lazy" decoding="async" class="following-img" onerror="this.onerror=null; this.src='${generateDefaultAvatar(pk)}'" /><span class="following-name">${escapeHtml(getAuthorDisplayName(pk))}</span></div></div>`)
-      .join("") || `<div style="font-size: 0.8rem; color: var(--text-muted);">Nobody seen yet: only people whose feed your node has read show here.</div>`,
+      .map((pk) => `<div class="following-item"><div class="following-info author-clickable" data-author="${escapeHtml(pk)}" style="cursor: pointer;" title="${t("View Profile")}"><img src="${safeUrl(getAuthorAvatarUrl(pk))}" loading="lazy" decoding="async" class="following-img" onerror="this.onerror=null; this.src='${generateDefaultAvatar(pk)}'" /><span class="following-name">${escapeHtml(getAuthorDisplayName(pk))}</span></div></div>`)
+      .join("") || `<div style="font-size: 0.8rem; color: var(--text-muted);">${t("Nobody seen yet: only people whose feed your node has read show here.")}</div>`,
   );
 }
 
@@ -2643,7 +2675,7 @@ function renderDiscoveredPeers() {
       !freenet.knownPeers[p.pubkey].display_name.startsWith("Persona @")
   );
   if (peers.length === 0) {
-    setHtmlIfChanged(discoveredPeersList, `<div style="font-size: 0.8rem; color: var(--text-muted);">No other peers detected yet. Open another tab to connect!</div>`);
+    setHtmlIfChanged(discoveredPeersList, `<div style="font-size: 0.8rem; color: var(--text-muted);">${t("No other peers detected yet. Open another tab to connect!")}</div>`);
     return;
   }
 
@@ -2652,14 +2684,14 @@ function renderDiscoveredPeers() {
       const isFollowing = followingKeys.includes(p.pubkey);
       return `
       <div class="discovered-item">
-        <div class="discovered-info author-clickable" data-author="${escapeHtml(p.pubkey)}" style="cursor: pointer;" title="View Profile">
+        <div class="discovered-info author-clickable" data-author="${escapeHtml(p.pubkey)}" style="cursor: pointer;" title="${t("View Profile")}">
           <img src="${safeUrl(getAuthorAvatarUrl(p.pubkey))}" loading="lazy" decoding="async" style="width: 24px; height: 24px; border-radius: 50%; object-fit: cover;" onerror="this.onerror=null; this.src='${generateDefaultAvatar(p.pubkey)}'" />
           <span style="font-weight: 600;">${escapeHtml(getAuthorDisplayName(p.pubkey))}</span>
         </div>
         <div style="display: flex; gap: 4px; align-items: center;">
-          <button class="talk-btn action-btn" data-author="${escapeHtml(p.pubkey)}" title="Send Message" style="font-size: 0.75rem; padding: 2px 4px;">${renderIcon("chat", { className: "icon-xs" })}</button>
+          <button class="talk-btn action-btn" data-author="${escapeHtml(p.pubkey)}" title="${t("Send Message")}" style="font-size: 0.75rem; padding: 2px 4px;">${renderIcon("chat", { className: "icon-xs" })}</button>
           <button class="action-btn toggle-follow-peer-btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-icon-text" data-pubkey="${escapeHtml(p.pubkey)}" style="font-size: 0.75rem; padding: 2px 8px;">
-            ${isFollowing ? `${renderIcon("userCheck", { className: "icon-xs" })} <span>Following</span>` : `${renderIcon("userPlus", { className: "icon-xs" })} <span>Follow</span>`}
+            ${isFollowing ? `${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span>` : `${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span>`}
           </button>
         </div>
       </div>
@@ -2670,7 +2702,7 @@ function renderDiscoveredPeers() {
   if (painted) discoveredPeersList.querySelectorAll(".toggle-follow-peer-btn").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
       const targetPk = (e.currentTarget as HTMLElement).dataset.pubkey!;
-      if (!requireIdentity("follow people") || !currentIdentity) return;
+      if (!requireIdentity(t("follow people")) || !currentIdentity) return;
       const isNowFollowing = await freenet.toggleFollow(currentIdentity, targetPk);
       if (isNowFollowing) {
         if (!followingKeys.includes(targetPk)) followingKeys.push(targetPk);
@@ -2693,7 +2725,7 @@ function renderDiscoveredPeers() {
   if (painted) discoveredPeersList.querySelectorAll(".talk-btn").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       const pk = (e.currentTarget as HTMLElement).dataset.author!;
-      if (!requireIdentity("send a direct message")) return;
+      if (!requireIdentity(t("send a direct message"))) return;
       openChatWithPeer(pk);
     });
   });
@@ -2720,7 +2752,7 @@ function renderFeedSize(posts: Post[]) {
     if (!currentIdentity) return;
     const ids = oldestToFree(posts, FEED_TARGET);
     if (!ids.length) return;
-    if (!(await confirmDialog(`Delete your ${ids.length} oldest post(s) to bring the feed down to about ${formatBytes(FEED_TARGET)}?\n\nThis cannot be undone.`, { danger: true }))) return;
+    if (!(await confirmDialog(t("Delete your {n} oldest post(s) to bring the feed down to about {size}?\n\nThis cannot be undone.", { n: ids.length, size: formatBytes(FEED_TARGET) }), { danger: true }))) return;
     for (const id of ids) await freenet.deletePost(currentIdentity, id);
     await reloadPosts();
     await updateMyPostsAndScopeCounts();
@@ -2842,13 +2874,13 @@ function renderCommentStaging(postId: string) {
     stagingEl.style.display = "flex";
     stagingEl.innerHTML = `
       <div class="comment-staging-thumb-wrap">
-        <img src="${safeUrl(staged.previewUrl)}" alt="Preview" class="comment-staging-thumb" />
+        <img src="${safeUrl(staged.previewUrl)}" alt="${t("Preview")}" class="comment-staging-thumb" />
       </div>
       <div class="comment-staging-info">
         <span class="comment-staging-title">${escapeHtml(staged.label)}</span>
-        <span class="comment-staging-sub">${staged.type === "url" ? "GIF Link" : "Image Attachment"}</span>
+        <span class="comment-staging-sub">${staged.type === "url" ? t("GIF Link") : t("Image Attachment")}</span>
       </div>
-      <button type="button" class="comment-staging-remove" data-post-id="${escapeHtml(postId)}" title="Remove attachment" aria-label="Remove attachment">✕</button>
+      <button type="button" class="comment-staging-remove" data-post-id="${escapeHtml(postId)}" title="${t("Remove attachment")}" aria-label="${t("Remove attachment")}">✕</button>
     `;
   });
 }
@@ -2875,11 +2907,11 @@ function stageCommentUrl(postId: string, url: string) {
 
 async function stageCommentFile(postId: string, file: File) {
   if (!file.type.startsWith("image/")) {
-    showToast("Only image files are supported.", "error");
+    showToast(t("Only image files are supported."), "error");
     return;
   }
   if (file.type === "image/gif" && file.size > 768 * 1024) {
-    showToast("GIF is too large (maximum 750 KB for decentralized storage).", "error");
+    showToast(t("GIF is too large (maximum 750 KB for decentralized storage)."), "error");
     return;
   }
   const { block } = await checkUploadImage(file);
@@ -2890,7 +2922,7 @@ async function stageCommentFile(postId: string, file: File) {
     type: "file",
     file,
     previewUrl,
-    label: file.name || "Photo",
+    label: file.name || t("Photo"),
   });
   renderCommentStaging(postId);
 }
@@ -3140,7 +3172,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
     categoryIconHtml:
       post.category === "thought"
         ? undefined
-        : renderIcon(CATEGORY_ICON[post.category] ?? "messageCircle", { className: "icon-xs", ariaLabel: post.category }),
+        : renderIcon(CATEGORY_ICON[post.category] ?? "messageCircle", { className: "icon-xs", ariaLabel: post.category === "event" ? t("event") : post.category }),
     isRepost: Boolean(repostRef(caption)),
     repostIconHtml: repostRef(caption) ? renderIcon("repeat", { className: "icon-xs" }) : undefined,
     isNsfw: Boolean(post.is_nsfw),
@@ -3155,11 +3187,11 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             <div class="wot-shield-info">
               <span class="wot-shield-icon">${renderIcon("shield", { className: "icon-sm" })}</span>
               <div>
-                <div class="wot-shield-title">${noPow ? "Newcomer post without the anti-bot proof" : escapeHtml(wotEval.penaltyReason ?? "Shielded by Web-of-Trust")}</div>
-                <div class="wot-shield-sub">${noPow ? "Radica asks new accounts for a small proof of work; this post was published without it, likely by a script." : `Disliked by ${escapeHtml(wotEval.trustedDislikers.map(getAuthorDisplayName).join(", "))}`}</div>
+                <div class="wot-shield-title">${noPow ? t("Newcomer post without the anti-bot proof") : escapeHtml(wotEval.penaltyReason ?? t("Shielded by Web-of-Trust"))}</div>
+                <div class="wot-shield-sub">${noPow ? t("Radica asks new accounts for a small proof of work; this post was published without it, likely by a script.") : t("Disliked by {names}", { names: escapeHtml(wotEval.trustedDislikers.map(getAuthorDisplayName).join(", ")) })}</div>
               </div>
             </div>
-            <button type="button" class="btn-reveal-wot btn-secondary btn-sm" data-post-id="${escapeHtml(post.id)}">Show post</button>
+            <button type="button" class="btn-reveal-wot btn-secondary btn-sm" data-post-id="${escapeHtml(post.id)}">${t("Show post")}</button>
           </div>
         `
             : ""
@@ -3179,22 +3211,22 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             ${
               singleView
                 ? `<span class="gram-time">${formatTimeAgo(post.timestamp)}</span>`
-                : `<button type="button" class="gram-time open-single-post-trigger" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Open single post view">${formatTimeAgo(post.timestamp)}</button>`
+                : `<button type="button" class="gram-time open-single-post-trigger" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Open single post view")}">${formatTimeAgo(post.timestamp)}</button>`
             }
-            ${edit ? `<span class="gram-edited" title="Edited ${formatTimeAgo(edit.ts)}">edited</span>` : ""}
+            ${edit ? `<span class="gram-edited" title="${t("Edited {when}", { when: formatTimeAgo(edit.ts) })}">${t("edited")}</span>` : ""}
             ${
               mod.globalMod && !isMyPost
-                ? `${freenet.reportQueue().some((r) => r.target === `${post.author}:${post.id}`) ? `<button type="button" class="btn-sm btn-icon-text mod-report-flag" data-act="open-moderation" title="This post was reported - click to view in Moderation" style="background: rgba(239, 68, 68, 0.12); color: var(--danger); border: 1px solid var(--danger); border-radius: 999px; padding: 2px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer;">${renderIcon("alertTriangle", { className: "icon-xs" })} <span>Reported</span></button>` : ""}<button type="button" class="global-remove-btn btn-icon-text" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Radica moderator: remove this post for everyone who follows Radica's moderation">${renderIcon("shield", { className: "icon-xs" })} <span>Remove</span></button>`
+                ? `${freenet.reportQueue().some((r) => r.target === `${post.author}:${post.id}`) ? `<button type="button" class="btn-sm btn-icon-text mod-report-flag" data-act="open-moderation" title="${t("This post was reported - click to view in Moderation")}" style="background: rgba(239, 68, 68, 0.12); color: var(--danger); border: 1px solid var(--danger); border-radius: 999px; padding: 2px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer;">${renderIcon("alertTriangle", { className: "icon-xs" })} <span>${t("Reported")}</span></button>` : ""}<button type="button" class="global-remove-btn btn-icon-text" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Radica moderator: remove this post for everyone who follows Radica's moderation")}">${renderIcon("shield", { className: "icon-xs" })} <span>${t("Remove")}</span></button>`
                 : ""
             }
             ${
               isModOrOwner && !isMyPost
-                ? `<button class="mod-delete-btn btn-icon-text" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comm-id="${escapeHtml(modScopeComm!.id)}" title="Moderator: Delete post from community">${renderIcon("shield", { className: "icon-xs" })} <span>Mod Delete</span></button>`
+                ? `<button class="mod-delete-btn btn-icon-text" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comm-id="${escapeHtml(modScopeComm!.id)}" title="${t("Moderator: Delete post from community")}">${renderIcon("shield", { className: "icon-xs" })} <span>${t("Mod Delete")}</span></button>`
                 : ""
             }
             ${
               isMyPost
-                ? `<button class="edit-post-btn" data-post-id="${escapeHtml(post.id)}" title="Edit this post">${renderIcon("edit", { className: "icon-sm" })}</button><button class="delete-post-btn" data-post-id="${escapeHtml(post.id)}" title="Delete this post">${renderIcon("trash2", { className: "icon-sm" })}</button>`
+                ? `<button class="edit-post-btn" data-post-id="${escapeHtml(post.id)}" title="${t("Edit this post")}">${renderIcon("edit", { className: "icon-sm" })}</button><button class="delete-post-btn" data-post-id="${escapeHtml(post.id)}" title="${t("Delete this post")}">${renderIcon("trash2", { className: "icon-sm" })}</button>`
                 : ""
             }
           </div>
@@ -3206,7 +3238,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           <div class="gram-media ${post.is_nsfw ? "nsfw-shielded" : ""}" id="${domPrefix}media-${post.id}">
             ${
               videoRef(post.media_uri)
-                ? `${videoRef(post.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(post.media_uri)}" alt="Video preview" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(post.media_uri)}">\u25B6 <span>Play video</span></button>`
+                ? `${videoRef(post.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(post.media_uri)}" alt="${t("Video preview")}" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(post.media_uri)}">\u25B6 <span>${t("Play video")}</span></button>`
                 : postImagesHtml(post.media_uri)
             }
             ${
@@ -3215,9 +3247,9 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
               <div class="nsfw-overlay" data-media-id="${domPrefix}media-${post.id}">
                 <div class="nsfw-overlay-card">
                   <div style="font-size: 1.2rem; margin-bottom: 6px; color: #ef4444; display: flex; align-items: center; justify-content: center;">${renderIcon("ban", { className: "icon-lg" })}</div>
-                  <div style="font-weight: 700; font-size: 0.9rem;">Sensitive / Adult Media</div>
-                  <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px;">Scanned on-device by Desert Ant</div>
-                  <button type="button" class="btn-reveal-nsfw btn-icon-text" data-media-id="${domPrefix}media-${post.id}">${renderIcon("eye", { className: "icon-xs" })} <span>Click to View</span></button>
+                  <div style="font-weight: 700; font-size: 0.9rem;">${t("Sensitive / Adult Media")}</div>
+                  <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px;">${t("Scanned on-device by Desert Ant")}</div>
+                  <button type="button" class="btn-reveal-nsfw btn-icon-text" data-media-id="${domPrefix}media-${post.id}">${renderIcon("eye", { className: "icon-xs" })} <span>${t("Click to View")}</span></button>
                 </div>
               </div>
             `
@@ -3243,7 +3275,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             const from = html ? translatableFrom(own) : null;
             const translated = postTranslations.get(`${post.author}:${post.id}`);
             const translate = from
-              ? `<button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${translated === "" ? TRANSLATING : translated ? "Hide translation" : `Translate from ${LANGS[from]}`}</button>` +
+              ? `<button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${translated === "" ? t(TRANSLATING) : translated ? t("Hide translation") : t("Translate from {lang}", { lang: LANGS[from] })}</button>` +
                 (translated ? `<p class="gram-translation">${escapeHtml(translated)}</p>` : "")
               : "";
             return (html ? `<p class="gram-caption">${html}</p>` : "") + translate + card + freetunesCard(caption) + freepollsCard(caption) + freenamesCard(caption) + deltaCard(caption) + ortoCard(caption) + asocialCard(caption) + fhCard(caption, nodeOrigin()) + wormholeCard(caption, nodeOrigin()) + freetreeCard(caption, nodeOrigin()) + sporeRadioCard(caption) + repostCard(caption);
@@ -3253,62 +3285,62 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
         </div>
 
         <div class="gram-actions">
-          <button class="action-btn like-btn ${isLiked ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isLiked ? "Unlike this post" : "Like this post"}">
-            <span>${isLiked ? renderIcon("heartFilled", { className: "icon-sm", ariaLabel: "Liked" }) : renderIcon("heart", { className: "icon-sm", ariaLabel: "Like" })}</span>
-            <span><span class="action-count">${postLikers.length}</span><span class="action-label"> ${postLikers.length === 1 ? "Like" : "Likes"}</span></span>
+          <button class="action-btn like-btn ${isLiked ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isLiked ? t("Unlike this post") : t("Like this post")}">
+            <span>${isLiked ? renderIcon("heartFilled", { className: "icon-sm", ariaLabel: t("Liked") }) : renderIcon("heart", { className: "icon-sm", ariaLabel: t("Like") })}</span>
+            <span><span class="action-count">${postLikers.length}</span><span class="action-label"> ${tn(postLikers.length, "Like", "Likes")}</span></span>
           </button>
-          <button class="action-btn dislike-btn ${isDisliked ? "disliked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isDisliked ? "Remove dislike" : "Dislike this post"}">
-            <span>${isDisliked ? renderIcon("thumbsDownFilled", { className: "icon-sm", ariaLabel: "Disliked" }) : renderIcon("thumbsDown", { className: "icon-sm", ariaLabel: "Dislike" })}</span>
-            <span><span class="action-count">${dislikeCount}</span><span class="action-label"> ${dislikeCount === 1 ? "Dislike" : "Dislikes"}</span></span>
+          <button class="action-btn dislike-btn ${isDisliked ? "disliked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isDisliked ? t("Remove dislike") : t("Dislike this post")}">
+            <span>${isDisliked ? renderIcon("thumbsDownFilled", { className: "icon-sm", ariaLabel: t("Disliked") }) : renderIcon("thumbsDown", { className: "icon-sm", ariaLabel: t("Dislike") })}</span>
+            <span><span class="action-count">${dislikeCount}</span><span class="action-label"> ${tn(dislikeCount, "Dislike", "Dislikes")}</span></span>
           </button>
           <button type="button" class="action-btn comment-count-btn" data-post-id="${escapeHtml(post.id)}">
             <span>${renderIcon("messageSquare", { className: "icon-sm" })}</span>
-            <span><span class="action-count">${commentsArray.length}</span><span class="action-label"> ${commentsArray.length === 1 ? "Comment" : "Comments"}</span></span>
+            <span><span class="action-count">${commentsArray.length}</span><span class="action-label"> ${tn(commentsArray.length, "Comment", "Comments")}</span></span>
           </button>
-          <button class="action-btn repost-btn ${isReposted ? "reposted" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isReposted ? "You reposted this" : "Repost: share this post on your feed"}">
+          <button class="action-btn repost-btn ${isReposted ? "reposted" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isReposted ? t("You reposted this") : t("Repost: share this post on your feed")}">
             <span>${renderIcon("repeat", { className: "icon-sm" })}</span>
-            <span><span class="action-count">${repostCount}</span><span class="action-label"> ${repostCount === 1 ? "Repost" : "Reposts"}</span></span>
+            <span><span class="action-count">${repostCount}</span><span class="action-label"> ${tn(repostCount, "Repost", "Reposts")}</span></span>
           </button>
-          <button class="action-btn share-post-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Share post and view Freenet details">
+          <button class="action-btn share-post-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Share post and view Freenet details")}">
             <span>${renderIcon("share2", { className: "icon-sm" })}</span>
-            <span><span class="action-label"> Share</span></span>
+            <span><span class="action-label"> ${t("Share")}</span></span>
           </button>
           <details class="post-more">
-            <summary class="action-btn" title="More actions" aria-label="More actions">${renderIcon("moreHorizontal", { className: "icon-sm" })}</summary>
+            <summary class="action-btn" title="${t("More actions")}" aria-label="${t("More actions")}">${renderIcon("moreHorizontal", { className: "icon-sm" })}</summary>
             <div class="post-more-menu">
           ${
             !singleView
-              ? `<button type="button" class="action-btn open-single-post-btn btn-icon-text" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Open this post on its own view">
+              ? `<button type="button" class="action-btn open-single-post-btn btn-icon-text" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Open this post on its own view")}">
             ${renderIcon("maximize2", { className: "icon-sm" })}
-            <span class="action-text">Open post</span>
+            <span class="action-text">${t("Open post")}</span>
           </button>`
               : ""
           }
           ${
             !parseBoardPostCaption(caption)
-              ? `<button class="action-btn save-post-btn ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? "Remove from Saved" : "Save this post for later (kept on this device)"}" aria-pressed="${saved}">
+              ? `<button class="action-btn save-post-btn ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-pressed="${saved}">
             <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
-            <span><span class="action-label"> ${saved ? "Saved" : "Save"}</span></span>
+            <span><span class="action-label"> ${saved ? t("Saved") : t("Save")}</span></span>
           </button>
-          <button class="action-btn save-to-board-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Save to Curated Board">
+          <button class="action-btn save-to-board-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Save to Curated Board")}">
             <span>${renderIcon("pin", { className: "icon-sm" })}</span>
-            <span><span class="action-label"> Board</span></span>
+            <span><span class="action-label"> ${t("Board")}</span></span>
           </button>`
               : ""
           }
           ${
             !isMyPost
-              ? `<button class="action-btn talk-btn btn-icon-text" data-author="${escapeHtml(post.author)}" title="Direct Message" aria-label="Talk">
+              ? `<button class="action-btn talk-btn btn-icon-text" data-author="${escapeHtml(post.author)}" title="${t("Direct Message")}" aria-label="${t("Talk")}">
                    ${renderIcon("chat", { className: "icon-sm" })}
-                   <span class="action-text">Talk</span>
+                   <span class="action-text">${t("Talk")}</span>
                  </button>
-                 <button class="action-btn hide-user-btn btn-icon-text" data-author="${escapeHtml(post.author)}" title="Hide all posts from this user on this device" aria-label="Hide user">
+                 <button class="action-btn hide-user-btn btn-icon-text" data-author="${escapeHtml(post.author)}" title="${t("Hide all posts from this user on this device")}" aria-label="${t("Hide user")}">
                    ${renderIcon("ban", { className: "icon-sm" })}
-                   <span class="action-text">Hide</span>
+                   <span class="action-text">${t("Hide")}</span>
                  </button>
-                 <button class="action-btn report-post-btn btn-icon-text" data-author="${escapeHtml(post.author)}" data-post-id="${escapeHtml(post.id)}" title="Report this post" aria-label="Report">
+                 <button class="action-btn report-post-btn btn-icon-text" data-author="${escapeHtml(post.author)}" data-post-id="${escapeHtml(post.id)}" title="${t("Report this post")}" aria-label="${t("Report")}">
                    ${renderIcon("alertTriangle", { className: "icon-sm" })}
-                   <span class="action-text">Report</span>
+                   <span class="action-text">${t("Report")}</span>
                  </button>`
               : ""
           }
@@ -3321,12 +3353,12 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           <div class="comments-list" id="${domPrefix}comments-${post.id}">
             ${
               threadItems.length > shownItems.length
-                ? `<button type="button" class="show-all-comments" data-post-id="${escapeHtml(post.id)}">Show all ${commentsArray.length} comments</button>`
+                ? `<button type="button" class="show-all-comments" data-post-id="${escapeHtml(post.id)}">${t("Show all {n} comments", { n: commentsArray.length })}</button>`
                 : ""
             }
             ${
               unproven.length
-                ? `<button type="button" class="show-unproven-comments" data-post-id="${escapeHtml(post.id)}">${unproven.length} comment${unproven.length === 1 ? "" : "s"} from newcomers without the anti-bot proof hidden: show</button>`
+                ? `<button type="button" class="show-unproven-comments" data-post-id="${escapeHtml(post.id)}">${tn(unproven.length, "{n} comment from newcomers without the anti-bot proof hidden: show", "{n} comments from newcomers without the anti-bot proof hidden: show")}</button>`
                 : ""
             }
             ${shownItems
@@ -3336,30 +3368,30 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
                 const cleanBody = item.node.body;
                 const cLikers = freenet.commentLikers(post.author, post.id, commKey);
                 const isCLiked = me ? cLikers.includes(me) : false;
-                const cTooltip = cLikers.length > 0 ? `Liked by ${cLikers.map(getAuthorDisplayName).join(", ")}` : "Like comment";
+                const cTooltip = cLikers.length > 0 ? t("Liked by {names}", { names: cLikers.map(getAuthorDisplayName).join(", ") }) : t("Like comment");
                 const cFrom = translatableFrom(cleanBody);
                 const cTranslated = postTranslations.get(`${post.author}:${post.id}|${commKey}`);
                 const cTranslate = cFrom
-                  ? `<button type="button" class="translate-btn comment-translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comment-key="${escapeHtml(commKey)}" data-from="${cFrom}" title="Translate from ${LANGS[cFrom]} on this device">${cTranslated === "" ? "Translating…" : cTranslated ? "Hide translation" : "Translate"}</button>`
+                  ? `<button type="button" class="translate-btn comment-translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comment-key="${escapeHtml(commKey)}" data-from="${cFrom}" title="${t("Translate from {lang} on this device", { lang: LANGS[cFrom] })}">${cTranslated === "" ? t("Translating…") : cTranslated ? t("Hide translation") : t("Translate")}</button>`
                   : "";
                 const replyCls = item.node.depth > 0 ? " is-reply" : "";
                 const replyStyle = item.node.depth > 0 ? ` style="--reply-depth:${item.node.depth};"` : "";
                 const toggleBtn = item.node.descendantCount > 0
-                  ? `<button type="button" class="comment-thread-toggle" data-post-id="${escapeHtml(post.id)}" data-key="${escapeHtml(commKey)}" title="${item.collapsed ? "Expand replies" : "Collapse replies"}">${item.collapsed ? `+ ${item.hiddenReplies} ${item.hiddenReplies === 1 ? "reply" : "replies"}` : "−"}</button>`
+                  ? `<button type="button" class="comment-thread-toggle" data-post-id="${escapeHtml(post.id)}" data-key="${escapeHtml(commKey)}" title="${item.collapsed ? t("Expand replies") : t("Collapse replies")}">${item.collapsed ? `+ ${tn(item.hiddenReplies, "{n} reply", "{n} replies")}` : "−"}</button>`
                   : "";
                 return `
               <div class="comment-item${replyCls}"${replyStyle} id="${domPrefix}comment-${escapeHtml(c.id)}"${!c.sig ? ` data-temp-comment="${escapeHtml(c.id)}"` : ""}>
                 <span class="comment-author author-clickable" data-author="${escapeHtml(c.author)}" style="cursor: pointer;" title="Persona: ${c.author}">${escapeHtml(getAuthorDisplayName(c.author))}:</span>
                 ${commentEditorHtml(post, commKey) ?? `<span class="comment-text">${renderComment(c.text, getAuthorDisplayName)}</span>`}
-                <span class="comment-time" title="${escapeHtml(new Date(c.timestamp).toLocaleString())}">${formatTimeAgo(c.timestamp)}</span>
-                <button type="button" class="comment-like-btn${isCLiked ? " liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comment-key="${escapeHtml(commKey)}" data-comment-author="${escapeHtml(c.author)}" title="${escapeHtml(cTooltip)}" aria-label="Like comment">
-                  <span class="comment-heart">${renderIcon(isCLiked ? "heartFilled" : "heart", { className: "icon-xs", ariaLabel: isCLiked ? "Liked" : "Like" })}</span>${cLikers.length > 0 ? `<span class="comment-like-count">${cLikers.length}</span>` : ""}
+                <span class="comment-time" title="${escapeHtml(new Date(c.timestamp).toLocaleString(uiLocale()))}">${formatTimeAgo(c.timestamp)}</span>
+                <button type="button" class="comment-like-btn${isCLiked ? " liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comment-key="${escapeHtml(commKey)}" data-comment-author="${escapeHtml(c.author)}" title="${escapeHtml(cTooltip)}" aria-label="${t("Like comment")}">
+                  <span class="comment-heart">${renderIcon(isCLiked ? "heartFilled" : "heart", { className: "icon-xs", ariaLabel: isCLiked ? t("Liked") : t("Like") })}</span>${cLikers.length > 0 ? `<span class="comment-like-count">${cLikers.length}</span>` : ""}
                 </button>
-                <button type="button" class="comment-reply-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-reply-to="${escapeHtml(commKey)}" data-reply-author="${escapeHtml(c.author)}" title="Reply to this comment">Reply</button>
+                <button type="button" class="comment-reply-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-reply-to="${escapeHtml(commKey)}" data-reply-author="${escapeHtml(c.author)}" title="${t("Reply to this comment")}">${t("Reply")}</button>
                 ${toggleBtn}
                 ${cTranslate}
-                ${mod.globalMod && c.author !== me ? `<button type="button" class="comment-remove-btn" data-comment-author="${escapeHtml(c.author)}" data-comment-id="${escapeHtml(c.id)}" title="Radica moderator: remove this comment for everyone who follows Radica's moderation" aria-label="Remove comment as moderator">${renderIcon("shield", { className: "icon-xs" })}</button>` : ""}
-                ${c.author === me && c.sig ? `${commentEditBtnHtml(post, commKey)}<button type="button" class="comment-del-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}" title="Delete my comment" aria-label="Delete my comment">✕</button>` : ""}
+                ${mod.globalMod && c.author !== me ? `<button type="button" class="comment-remove-btn" data-comment-author="${escapeHtml(c.author)}" data-comment-id="${escapeHtml(c.id)}" title="${t("Radica moderator: remove this comment for everyone who follows Radica's moderation")}" aria-label="${t("Remove comment as moderator")}">${renderIcon("shield", { className: "icon-xs" })}</button>` : ""}
+                ${c.author === me && c.sig ? `${commentEditBtnHtml(post, commKey)}<button type="button" class="comment-del-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}" title="${t("Delete my comment")}" aria-label="${t("Delete my comment")}">✕</button>` : ""}
                 ${cTranslated ? `<div class="comment-translation">${escapeHtml(cTranslated)}</div>` : ""}
               </div>
             `;
@@ -3371,18 +3403,18 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             ${commentReplyBannerHtml(post.id)}
             <div class="comment-form-row">
               <div class="comment-input-wrap">
-                <textarea id="${domPrefix}comment-input-${post.id}" class="comment-input" rows="1" enterkeyhint="send" placeholder="Write a comment..."></textarea>
+                <textarea id="${domPrefix}comment-input-${post.id}" class="comment-input" rows="1" enterkeyhint="send" placeholder="${t("Write a comment...")}"></textarea>
                 <div class="comment-actions">
-                  <button type="button" class="comment-btn-media comment-btn-file" data-post-id="${escapeHtml(post.id)}" title="Attach photo or GIF" aria-label="Attach photo or GIF">
+                  <button type="button" class="comment-btn-media comment-btn-file" data-post-id="${escapeHtml(post.id)}" title="${t("Attach photo or GIF")}" aria-label="${t("Attach photo or GIF")}">
                     ${renderIcon("image", { className: "icon-xs" })}
                   </button>
-                  ${heavyAvailable("assets") ? `<button type="button" class="comment-btn-media comment-btn-gif" data-post-id="${escapeHtml(post.id)}" title="Choose a GIF" aria-label="Choose a GIF">
+                  ${heavyAvailable("assets") ? `<button type="button" class="comment-btn-media comment-btn-gif" data-post-id="${escapeHtml(post.id)}" title="${t("Choose a GIF")}" aria-label="${t("Choose a GIF")}">
                     <span class="comment-gif-badge">GIF</span>
                   </button>` : ""}
                   ${draftTranslateHtml(`${domPrefix}comment-input-${post.id}`)}
                 </div>
               </div>
-              <button type="submit" class="btn-primary comment-submit-btn">Send</button>
+              <button type="submit" class="btn-primary comment-submit-btn">${t("Send")}</button>
             </div>
             <input type="file" id="${domPrefix}comment-file-${post.id}" class="comment-file-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display: none;" />
             <div class="comment-staging" id="${domPrefix}comment-staging-${post.id}" data-post-id="${escapeHtml(post.id)}" style="display: none;"></div>
@@ -3464,10 +3496,10 @@ function renderSinglePostContent(post: Post): void {
 
   if (blockedAuthor || reportedPost || deletedInComm) {
     const reason = blockedAuthor
-      ? "Posts from this author are hidden on this device."
+      ? t("Posts from this author are hidden on this device.")
       : deletedInComm
-        ? "This post was removed by community moderators."
-        : "This post is hidden by active moderation or AI safety hold.";
+        ? t("This post was removed by community moderators.")
+        : t("This post is hidden by active moderation or AI safety hold.");
     releaseSinglePostVideos(); // e.g. Hide author pressed while it plays
     singlePostBody.innerHTML = `<div class="single-post-empty"><p>${escapeHtml(reason)}</p></div>`;
     return;
@@ -3513,7 +3545,7 @@ function renderSinglePostIfOpen(postId?: string): void {
     Object.values(freenet.peerCache).find((p) => p?.id === activeSinglePost!.id && p?.author === activeSinglePost!.author);
   if (!latest) {
     releaseSinglePostVideos();
-    singlePostBody.innerHTML = `<div class="single-post-empty"><p>This post is no longer available.</p></div>`;
+    singlePostBody.innerHTML = `<div class="single-post-empty"><p>${t("This post is no longer available.")}</p></div>`;
     return;
   }
   renderSinglePostContent(latest);
@@ -3524,7 +3556,7 @@ async function openSinglePostModal(postId: string, author: string, opts?: { watc
   if (!singlePostModal || !singlePostBody || !SAFE_ID.test(postId) || !HEX64.test(author)) return;
   if (activeSinglePost && (activeSinglePost.id !== postId || activeSinglePost.author !== author)) releaseSinglePostVideos();
   activeSinglePost = { id: postId, author };
-  if (singlePostContext) singlePostContext.textContent = "Post";
+  if (singlePostContext) singlePostContext.textContent = t("Post");
   singlePostModal.classList.toggle("tube-watch", Boolean(opts?.watch));
   singlePostModal.style.display = "flex";
   // Tube: start playing, unless the post is sensitive or shielded (their overlay asks first, as in the feed)
@@ -3542,16 +3574,16 @@ async function openSinglePostModal(postId: string, author: string, opts?: { watc
     return;
   }
 
-  singlePostBody.innerHTML = `<div class="single-post-empty"><p>Loading post from Freenet...</p></div>`;
+  singlePostBody.innerHTML = `<div class="single-post-empty"><p>${t("Loading post from Freenet...")}</p></div>`;
   try {
     const feed = await freenet.getFeed(author);
     if (!activeSinglePost || activeSinglePost.id !== postId || !isOpen(singlePostModal)) return;
     const remotePost = feed?.posts?.[postId];
     if (remotePost) show(remotePost);
-    else singlePostBody.innerHTML = `<div class="single-post-empty"><p>Post not found on this Freenet node yet.</p></div>`;
+    else singlePostBody.innerHTML = `<div class="single-post-empty"><p>${t("Post not found on this Freenet node yet.")}</p></div>`;
   } catch {
     if (!activeSinglePost || activeSinglePost.id !== postId || !isOpen(singlePostModal)) return;
-    singlePostBody.innerHTML = `<div class="single-post-empty"><p>Could not load this post right now.</p></div>`;
+    singlePostBody.innerHTML = `<div class="single-post-empty"><p>${t("Could not load this post right now.")}</p></div>`;
   }
 }
 
@@ -3591,13 +3623,13 @@ function renderEventsUpcoming(policy: ReturnType<typeof buildModerationSets>["po
   const maskOn = safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0";
   const mask = (t: string) => (maskOn ? maskProfanity(t) : t);
   const dayDate = (k: string) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
-  const plural = (n: number) => `${n} event${n === 1 ? "" : "s"}`;
+  const plural = (n: number) => tn(n, "{n} event", "{n} events");
 
   eventsMonth.hidden = eventsView !== "month";
   if (eventsView === "month") {
     const y = eventsMonthStart.getFullYear();
     const m = eventsMonthStart.getMonth();
-    eventsMonthLabel.textContent = eventsMonthStart.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    eventsMonthLabel.textContent = eventsMonthStart.toLocaleDateString(uiLocale(), { month: "long", year: "numeric" });
     const first = new Date(y, m, 1 - ((eventsMonthStart.getDay() + 6) % 7)); // weeks start on Monday
     const cells: string[] = [];
     for (let i = 0; i < 42; i++) {
@@ -3606,24 +3638,24 @@ function renderEventsUpcoming(policy: ReturnType<typeof buildModerationSets>["po
       const k = dayKey(d);
       const n = byDay.get(k)?.length ?? 0;
       const cls = ["events-day", d.getMonth() !== m && "is-other-month", k === today && "is-today", n && "has-events", k === eventsSelectedDay && "is-selected"].filter(Boolean).join(" ");
-      const label = `${d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}: ${n ? plural(n) : "no events"}`;
+      const label = `${d.toLocaleDateString(uiLocale(), { weekday: "long", month: "long", day: "numeric" })}: ${n ? plural(n) : t("no events")}`;
       cells.push(`<button type="button" class="${cls}" data-day="${k}" aria-label="${escapeHtml(label)}" aria-pressed="${k === eventsSelectedDay}">${d.getDate()}</button>`);
     }
     eventsMonthGrid.innerHTML = cells.join("");
   }
 
   const days = [...byDay.entries()].filter(([k]) => eventsView === "list" || !eventsSelectedDay || k === eventsSelectedDay);
-  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", timeZone: readerTz });
+  const time = new Intl.DateTimeFormat(uiLocale(), { hour: "2-digit", minute: "2-digit", timeZone: readerTz });
   eventsUpcomingList.innerHTML = days
     .map(([k, evs]) => {
-      const head = k === today ? "Today" : dayDate(k).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+      const head = k === today ? t("Today") : dayDate(k).toLocaleDateString(uiLocale(), { weekday: "long", month: "short", day: "numeric" });
       const rows = evs.map(({ post, window: w }) => {
         const caption = freenet.postEdit(post.author, post.id)?.caption ?? post.caption;
-        const title = mask(parseEventLine(caption).text.split("\n")[0].trim()) || "Untitled event";
+        const title = mask(parseEventLine(caption).text.split("\n")[0].trim()) || t("Untitled event");
         const going = eventRsvpSummary(post, w.cap).going;
-        const meta = [post.location ? mask(post.location) : "", going ? `${going} going` : ""].filter(Boolean).join(" · ");
-        const when = w.allDay ? "All day" : w.start.getTime() < Date.now() ? "Now" : time.format(w.start);
-        return `<button type="button" class="events-row" role="listitem" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" aria-label="${escapeHtml(`${head} ${when}: ${title}. Open event`)}">
+        const meta = [post.location ? mask(post.location) : "", going ? t("{n} going", { n: going }) : ""].filter(Boolean).join(" · ");
+        const when = w.allDay ? t("All day") : w.start.getTime() < Date.now() ? t("Now") : time.format(w.start);
+        return `<button type="button" class="events-row" role="listitem" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" aria-label="${escapeHtml(t("{when}: {title}. Open event", { when: `${head} ${when}`, title }))}">
           <span class="events-row-when">${escapeHtml(when)}</span>
           <span class="events-row-title">${escapeHtml(title)}</span>
           ${meta ? `<span class="events-row-meta">${escapeHtml(meta)}</span>` : ""}
@@ -3633,7 +3665,7 @@ function renderEventsUpcoming(policy: ReturnType<typeof buildModerationSets>["po
     })
     .join("");
   eventsUpcomingEmpty.hidden = days.length > 0;
-  eventsUpcomingEmpty.textContent = eventsSelectedDay && eventsView === "month" ? "No events on this day." : "No upcoming events.";
+  eventsUpcomingEmpty.textContent = eventsSelectedDay && eventsView === "month" ? t("No events on this day.") : t("No upcoming events.");
 }
 
 const rerenderEvents = () => lastEventsPolicy && renderEventsUpcoming(lastEventsPolicy);
@@ -3740,7 +3772,7 @@ function renderTimeline() {
     // ponytail: Instagram-style grid of post media (images/videos)
     const mediaPosts = visible.filter((p) => p.media_uri);
     if (mediaPosts.length === 0) {
-      postsContainer.innerHTML = `<div class="empty-state"><p>No images or videos yet. Share one from the composer or explore more posts.</p></div>`;
+      postsContainer.innerHTML = `<div class="empty-state"><p>${t("No images or videos yet. Share one from the composer or explore more posts.")}</p></div>`;
       return;
     }
     const items = mediaPosts
@@ -3749,7 +3781,7 @@ function renderTimeline() {
         const thumb = mediaUris(p.media_uri)[0];
         const isVideo = !!videoRef(p.media_uri);
         const thumbInner = isVideo
-          ? `${videoRef(p.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(p.media_uri)}" alt="Video preview" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(p.media_uri)}">▶ <span>Play video</span></button>`
+          ? `${videoRef(p.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(p.media_uri)}" alt="${t("Video preview")}" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(p.media_uri)}">▶ <span>${t("Play video")}</span></button>`
           : `<img ${mediaAttr(thumb)} alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover"/>`;
         return {
           key: `${p.author}:${p.id}`,
@@ -3789,15 +3821,15 @@ function renderTimeline() {
       // nothing to show at all (not signed in, no handle, no follows, or no posts yet): explain the setup
       postsContainer.innerHTML = `
         <div class="empty-state fedi-scope-empty">
-          <p style="font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;">No fediverse posts yet</p>
-          <p style="font-size: 0.85rem; color: var(--text-muted);">Follow people on Mastodon and the rest of the fediverse, and their public posts show here:</p>
+          <p style="font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;">${t("No fediverse posts yet")}</p>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">${t("Follow people on Mastodon and the rest of the fediverse, and their public posts show here:")}</p>
           <ol style="font-size: 0.85rem; color: var(--text-muted); text-align: left; display: inline-block; margin: 8px auto; padding-left: 1.4em;">
-            ${signedIn ? "" : "<li>Sign in or create a key in <b>Identity → Access &amp; backup</b>.</li>"}
-            <li>Claim your fediverse handle in <b>Identity → Fediverse</b>.</li>
-            <li>Follow someone there, such as <code>user@mastodon.social</code>.</li>
-            <li>Their public posts then show here, newest first.</li>
+            ${signedIn ? "" : `<li>${t("Sign in or create a key in <b>Identity → Access &amp; backup</b>.")}</li>`}
+            <li>${t("Claim your fediverse handle in <b>Identity → Fediverse</b>.")}</li>
+            <li>${t("Follow someone there, such as <code>user@mastodon.social</code>.")}</li>
+            <li>${t("Their public posts then show here, newest first.")}</li>
           </ol>
-          <div><button type="button" class="btn-primary" id="feed-fedi-setup-btn">Set up Fediverse</button></div>
+          <div><button type="button" class="btn-primary" id="feed-fedi-setup-btn">${t("Set up Fediverse")}</button></div>
         </div>
       `;
     } else if (currentFeedScope === "fediverse") {
@@ -3810,12 +3842,12 @@ function renderTimeline() {
         </div>
       `;
     } else if (currentFeedScope === "saved") {
-      postsContainer.innerHTML = `<div class="empty-state"><p>Nothing saved yet. Press Save under a post to keep it here.</p></div>`;
+      postsContainer.innerHTML = `<div class="empty-state"><p>${t("Nothing saved yet. Press Save under a post to keep it here.")}</p></div>`;
     } else if (currentFeedScope === "myposts" && !feedAuthor) {
       postsContainer.innerHTML = `
         <div class="empty-state">
-          <p style="font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;">You haven't published any posts yet.</p>
-          <p style="font-size: 0.85rem; color: var(--text-muted);">Share your first thought, moment, or event using the composer above!</p>
+          <p style="font-size: 1.1rem; font-weight: 700; margin-bottom: 6px;">${t("You haven't published any posts yet.")}</p>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">${t("Share your first thought, moment, or event using the composer above!")}</p>
         </div>
       `;
     } else {
@@ -3843,7 +3875,7 @@ function renderTimeline() {
   }
   const moreHtml =
     timeline.length > visiblePosts
-      ? `<div class="load-more"><button type="button" class="btn-secondary" id="load-more-btn">Show more (${timeline.length - visiblePosts} left)</button></div>`
+      ? `<div class="load-more"><button type="button" class="btn-secondary" id="load-more-btn">${t("Show more ({n} left)", { n: timeline.length - visiblePosts })}</button></div>`
       : "";
 
   const { allKnownPosts, repostCounts } = collectKnownPosts();
@@ -3985,16 +4017,16 @@ function playVideoFullscreen(uri: string) {
   box.className = "lightbox video-lightbox";
   box.setAttribute("role", "dialog");
   box.setAttribute("aria-modal", "true");
-  box.setAttribute("aria-label", "Video");
+  box.setAttribute("aria-label", t("Video"));
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "video-lightbox-close";
-  closeBtn.title = "Close video";
-  closeBtn.setAttribute("aria-label", "Close video");
+  closeBtn.title = t("Close video");
+  closeBtn.setAttribute("aria-label", t("Close video"));
   closeBtn.textContent = "✕";
   const loading = document.createElement("div");
   loading.className = "lightbox-caption";
-  loading.textContent = "Loading video…";
+  loading.textContent = t("Loading video…");
   box.appendChild(closeBtn);
   box.appendChild(loading);
   let closed = false;
@@ -4044,7 +4076,7 @@ function playVideoFullscreen(uri: string) {
   void done.then((ok) => {
     if (closed || !box.isConnected) return;
     if (!ok) {
-      loading.textContent = "Video not found on this node yet. Try again.";
+      loading.textContent = t("Video not found on this node yet. Try again.");
     }
   });
   activeVideoLightboxClose = close;
@@ -4104,7 +4136,7 @@ function renderMediaGrid() {
 
   const countPill = document.getElementById("moments-count-pill");
   if (countPill) {
-    countPill.textContent = `${mediaPosts.length} ${mediaPosts.length === 1 ? "moment" : "moments"}`;
+    countPill.textContent = tn(mediaPosts.length, "{n} moment", "{n} moments");
   }
 
   if (mediaPosts.length === 0) {
@@ -4112,15 +4144,15 @@ function renderMediaGrid() {
     emptyMsg.className = "media-empty";
     const emptyTitle =
       currentMomentsFilter === "videos"
-        ? "No videos shared yet"
+        ? t("No videos shared yet")
         : currentMomentsFilter === "photos"
-          ? "No photos shared yet"
+          ? t("No photos shared yet")
           : currentMomentsFilter === "following"
-            ? "No moments from people you follow yet"
-            : "No moments shared yet";
+            ? t("No moments from people you follow yet")
+            : t("No moments shared yet");
     emptyMsg.innerHTML = `${renderIcon("image", { size: 32, className: "media-empty-icon" })}
       <div class="media-empty-title">${escapeHtml(emptyTitle)}</div>
-      <div class="media-empty-sub">Share a photo above or switch filter to explore more visual stories on Freenet.</div>`;
+      <div class="media-empty-sub">${t("Share a photo above or switch filter to explore more visual stories on Freenet.")}</div>`;
     gridContainer.appendChild(emptyMsg);
     return;
   }
@@ -4160,14 +4192,14 @@ function renderMediaGrid() {
       if (vid.posterHash) {
         const posterImg = document.createElement("img");
         posterImg.className = "video-poster";
-        posterImg.alt = "Video preview";
+        posterImg.alt = t("Video preview");
         posterImg.dataset.vposter = post.media_uri;
         thumbWrap.appendChild(posterImg);
       }
       const playBtn = document.createElement("button");
       playBtn.type = "button";
       playBtn.className = "video-load btn-icon-text";
-      playBtn.innerHTML = "▶ <span>Play video</span>";
+      playBtn.innerHTML = `▶ <span>${t("Play video")}</span>`;
       playBtn.dataset.video = post.media_uri;
       thumbWrap.appendChild(playBtn);
     } else if (uris.length > 1) {
@@ -4183,7 +4215,7 @@ function renderMediaGrid() {
     const likeBtn = document.createElement("button");
     likeBtn.className = "media-like-overlay" + (isLiked ? " liked" : "");
     likeBtn.type = "button";
-    likeBtn.title = isLiked ? "Unlike this post" : "Like this post";
+    likeBtn.title = isLiked ? t("Unlike this post") : t("Like this post");
     likeBtn.innerHTML = `<svg class="icon-md" aria-hidden="true" viewBox="0 0 24 24" fill="${isLiked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
     <span class="like-count">${likeCount}</span>`;
     likeBtn.addEventListener("click", (e) => {
@@ -4203,7 +4235,7 @@ function renderMediaGrid() {
     const authorBtn = document.createElement("button");
     authorBtn.type = "button";
     authorBtn.className = "media-author-trigger";
-    authorBtn.title = `View ${getAuthorDisplayName(post.author)}'s profile`;
+    authorBtn.title = t("View {name}'s profile", { name: getAuthorDisplayName(post.author) });
     authorBtn.innerHTML = `<img class="media-author-avatar" src="${escapeHtml(getAuthorAvatarUrl(post.author))}" alt="" loading="lazy" decoding="async" /><span class="media-author-name">${escapeHtml(getAuthorDisplayName(post.author))}</span>`;
     authorBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -4241,7 +4273,7 @@ function renderMediaGrid() {
     const action = document.createElement("button");
     action.type = "button";
     action.className = "media-actions";
-    action.innerHTML = `${commentCount > 0 ? `<span class="media-comment-count">${renderIcon("messageCircle", { size: 12 })} ${commentCount}</span>` : ""}<span>View →</span>`;
+    action.innerHTML = `${commentCount > 0 ? `<span class="media-comment-count">${renderIcon("messageCircle", { size: 12 })} ${commentCount}</span>` : ""}<span>${t("View →")}</span>`;
     action.addEventListener("click", (e) => {
       e.stopPropagation();
       void showMyPost(post.id, post.author);
@@ -4259,7 +4291,7 @@ function renderMediaGrid() {
 
 /** Toggle a like from the Moments grid without leaving the grid. */
 async function toggleLikeInGrid(btn: HTMLElement, post: Post) {
-  if (!requireIdentity("like posts") || !currentIdentity) return;
+  if (!requireIdentity(t("like posts")) || !currentIdentity) return;
   const identity = currentIdentity;
   const currentPost = timelinePosts.find((p) => p.id === post.id && p.author === post.author);
   const currentlyLiked = !!currentPost?.likes?.[identity.pubkey]?.liked;
@@ -4272,7 +4304,7 @@ async function toggleLikeInGrid(btn: HTMLElement, post: Post) {
   heartIcon.setAttribute("fill", newLiked ? "currentColor" : "none");
   countSpan.textContent = String(newCount);
   btn.classList.toggle("liked", newLiked);
-  btn.title = newLiked ? "Unlike this post" : "Like this post";
+  btn.title = newLiked ? t("Unlike this post") : t("Like this post");
   try {
     await freenet.toggleLike(identity, post.author, post.id);
     // Update the post in timelinePosts so the count stays correct
@@ -4286,7 +4318,7 @@ async function toggleLikeInGrid(btn: HTMLElement, post: Post) {
     heartIcon.setAttribute("fill", currentlyLiked ? "currentColor" : "none");
     countSpan.textContent = String(likers(post).length);
     btn.classList.toggle("liked", currentlyLiked);
-    btn.title = currentlyLiked ? "Unlike this post" : "Like this post";
+    btn.title = currentlyLiked ? t("Unlike this post") : t("Like this post");
     console.error("Failed to toggle like in grid:", err);
   }
 }
@@ -4308,7 +4340,7 @@ function cacheCard(id: string, entry: { sig: unknown[]; html: string }): void {
 
 // ---- Events (TASK-009): formatted time, capacity and the RSVP bar on feed and Communities cards ----
 
-const RSVP_LABELS: [RsvpStatus, string][] = [["going", "Going"], ["interested", "Interested"], ["not_going", "Not going"]];
+const RSVP_LABELS: [RsvpStatus, string][] = [["going", msg("Going")], ["interested", msg("Interested")], ["not_going", msg("Not going")]];
 
 function eventRsvpSummary(post: Post, cap?: number) {
   return rsvpSummary(freenet.eventRsvps(post.author, post.id), {
@@ -4331,7 +4363,7 @@ function eventDetailsHtml(post: Post, caption: string, cls: string): string {
   if (post.category !== "event" || (!post.event_date && !post.location)) return "";
   const w = eventWindow(post, caption);
   const s = eventRsvpSummary(post, w?.cap);
-  const when = w ? formatEventWhen(w, w.tz, readerTz) : post.event_date ?? "";
+  const when = w ? formatEventWhen(w, w.tz, readerTz, uiLocale()) : post.event_date ?? "";
   const maskOn = safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0";
   const location = post.location ? (maskOn ? maskProfanity(post.location) : post.location) : "";
   const pid = escapeHtml(post.id);
@@ -4346,16 +4378,16 @@ function eventDetailsHtml(post: Post, caption: string, cls: string): string {
     <div class="${cls} event-details">
       ${when ? `<div class="btn-icon-text">${renderIcon("calendar", { className: "icon-xs" })} <span>${escapeHtml(when)}</span></div>` : ""}
       ${location ? `<div class="btn-icon-text">${renderIcon("mapPin", { className: "icon-xs" })} <span>${escapeHtml(location)}</span></div>` : ""}
-      ${w?.cap ? `<div class="event-cap${s.full ? " is-full" : ""}">${s.full ? "Full" : "Capacity"}: ${s.going} / ${w.cap} going</div>` : ""}
+      ${w?.cap ? `<div class="event-cap${s.full ? " is-full" : ""}">${s.full ? t("Full: {n} / {cap} going", { n: s.going, cap: w.cap }) : t("Capacity: {n} / {cap} going", { n: s.going, cap: w.cap })}</div>` : ""}
       ${
         currentIdentity && !ended
-          ? `<div class="event-rsvp" role="group" aria-label="RSVP">${RSVP_LABELS.map(
+          ? `<div class="event-rsvp" role="group" aria-label="${t("RSVP")}">${RSVP_LABELS.map(
               ([st, label]) =>
-                `<button type="button" class="btn-secondary btn-sm event-rsvp-btn${s.mine === st ? " active" : ""}" data-status="${st}" data-post-id="${pid}" data-author="${author}" aria-pressed="${s.mine === st}">${label} <span class="action-count">${counts[st]}</span></button>`,
+                `<button type="button" class="btn-secondary btn-sm event-rsvp-btn${s.mine === st ? " active" : ""}" data-status="${st}" data-post-id="${pid}" data-author="${author}" aria-pressed="${s.mine === st}">${t(label)} <span class="action-count">${counts[st]}</span></button>`,
             ).join("")}</div>`
           : ""
       }
-      ${avatars ? `<div class="event-rsvp-avatars" aria-label="Attendees you trust">${avatars}</div>` : ""}
+      ${avatars ? `<div class="event-rsvp-avatars" aria-label="${t("Attendees you trust")}">${avatars}</div>` : ""}
     </div>`;
 }
 
@@ -4365,13 +4397,13 @@ document.addEventListener("click", (e) => {
   if (!btn || !currentIdentity) return;
   const { postId, author, status } = btn.dataset;
   if (!postId || !author || !status || btn.classList.contains("active")) return;
-  void withBusy(btn, "Saving…", async () => {
+  void withBusy(btn, t("Saving…"), async () => {
     try {
       await freenet.setRsvp(currentIdentity!, author, postId, status as RsvpStatus);
       redrawCard(postId);
       renderCommunitiesPage(); // no-op when Communities is closed
     } catch (err: any) {
-      showToast("Could not save your RSVP: " + (err?.message || String(err)), "error");
+      showToast(t("Could not save your RSVP: {error}", { error: err?.message || String(err) }), "error");
     }
   });
 });
@@ -4386,7 +4418,7 @@ function redrawCard(postId: string) {
 
 /** Post translations made on this device this session, by "author:id"; shown under the original. */
 const postTranslations = new Map<string, string>();
-const TRANSLATING = "Translating on this device… (the first time downloads the language model)";
+const TRANSLATING = msg("Translating on this device… (the first time downloads the language model)");
 
 /** Translate a post's (or one of its comments') text on this device and show it under the original; pressed again, hide it. */
 async function translatePostFromCard(btn: HTMLButtonElement) {
@@ -4403,7 +4435,7 @@ async function translatePostFromCard(btn: HTMLButtonElement) {
     postTranslations.set(key, await translateText(text, from, readerLang()));
   } catch (err: any) {
     postTranslations.delete(key);
-    showToast("Could not translate: " + (err?.message || String(err)), "error");
+    showToast(t("Could not translate: {error}", { error: err?.message || String(err) }), "error");
   }
   redrawCard(post.id);
 }
@@ -4411,7 +4443,7 @@ async function translatePostFromCard(btn: HTMLButtonElement) {
 /** Personal data in what I am about to publish is asked about, not silently removed. False: I go back and edit. */
 async function okToPublish(text: string): Promise<boolean> {
   const found = personalDataIn(text);
-  return !found.length || await confirmDialog(`This contains: ${found.join(", ")}.\n\nEveryone who can read it will see it. Publish it as written?`);
+  return !found.length || await confirmDialog(t("This contains: {list}.\n\nEveryone who can read it will see it. Publish it as written?", { list: found.map((d) => t(d)).join(", ") }));
 }
 
 /** Turn my post's caption into an editor: what it says now (the newest edit, or the original). */
@@ -4430,9 +4462,9 @@ function startEditPost(postId: string, cardEl?: HTMLElement | null) {
   if (!content || content.querySelector(".edit-post-box")) return;
   const box = document.createElement("div");
   box.className = "edit-post-box";
-  box.innerHTML = `<textarea class="composer-input edit-post-input" maxlength="4000" aria-label="Edit post"></textarea>
-    <div class="edit-post-actions"><button type="button" class="btn-secondary btn-sm edit-post-cancel" data-post-id="${escapeHtml(postId)}">Cancel</button>
-    <button type="button" class="btn-primary btn-sm edit-post-save" data-post-id="${escapeHtml(postId)}">Save</button></div>`;
+  box.innerHTML = `<textarea class="composer-input edit-post-input" maxlength="4000" aria-label="${t("Edit post")}"></textarea>
+    <div class="edit-post-actions"><button type="button" class="btn-secondary btn-sm edit-post-cancel" data-post-id="${escapeHtml(postId)}">${t("Cancel")}</button>
+    <button type="button" class="btn-primary btn-sm edit-post-save" data-post-id="${escapeHtml(postId)}">${t("Save")}</button></div>`;
   const input = box.querySelector("textarea")!;
   input.value = currentCaption;
   const shown = content.querySelector(".gram-caption");
@@ -4444,7 +4476,7 @@ function startEditPost(postId: string, cardEl?: HTMLElement | null) {
 async function saveEditPost(postId: string, cardEl?: HTMLElement | null) {
   const input = (cardEl ?? document.getElementById(`card-${postId}`))?.querySelector<HTMLTextAreaElement>(".edit-post-input");
   const text = input?.value.trim();
-  if (!input || !text) return showToast("A post cannot be empty: delete it instead.", "warning");
+  if (!input || !text) return showToast(t("A post cannot be empty: delete it instead."), "warning");
   if (!(await okToPublish(text))) return;
   input.disabled = true;
   try {
@@ -4452,7 +4484,7 @@ async function saveEditPost(postId: string, cardEl?: HTMLElement | null) {
     redrawCard(postId);
   } catch (err: any) {
     input.disabled = false;
-    showToast("Could not save the edit: " + (err?.message || String(err)), "error");
+    showToast(t("Could not save the edit: {error}", { error: err?.message || String(err) }), "error");
   }
 }
 
@@ -4469,9 +4501,9 @@ const SAFE_ID = /^[\w-]{1,100}$/;
 /** A post's image, or a swipeable carousel of its images. */
 function postImagesHtml(uri: string): string {
   const list = mediaUris(uri);
-  const imgs = list.map((u) => `<img ${mediaAttr(u)} alt="Post media" loading="lazy" decoding="async" onerror="this.style.display='none'" />`).join("");
+  const imgs = list.map((u) => `<img ${mediaAttr(u)} alt="${t("Post media")}" loading="lazy" decoding="async" onerror="this.style.display='none'" />`).join("");
   if (list.length < 2) return imgs;
-  return `<div class="carousel"><div class="carousel-track">${imgs}</div><button type="button" class="carousel-nav prev" aria-label="Previous photo">\u2039</button><button type="button" class="carousel-nav next" aria-label="Next photo">\u203A</button><span class="carousel-count">1/${list.length}</span></div>`;
+  return `<div class="carousel"><div class="carousel-track">${imgs}</div><button type="button" class="carousel-nav prev" aria-label="${t("Previous photo")}">\u2039</button><button type="button" class="carousel-nav next" aria-label="${t("Next photo")}">\u203A</button><span class="carousel-count">1/${list.length}</span></div>`;
 }
 
 function mediaAttr(uri: string | undefined): string {
@@ -4519,8 +4551,8 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
   const me = currentIdentity?.pubkey;
   const policy = getModerationPolicy();
   // what the reader hid stays hidden: a repost is no way around a blocklist or a report
-  if (ref.author !== me && policy.isAuthorHidden(ref.author)) return "A post by someone hidden on this device.";
-  if (ref.author !== me && policy.isTargetReported(`${ref.author}:${ref.id}`)) return "This post was reported and is hidden.";
+  if (ref.author !== me && policy.isAuthorHidden(ref.author)) return t("A post by someone hidden on this device.");
+  if (ref.author !== me && policy.isTargetReported(`${ref.author}:${ref.id}`)) return t("This post was reported and is hidden.");
   let post = timelinePosts.find((p) => p.id === ref.id && p.author === ref.author);
   if (!post) {
     post = (await freenet.getFeed(ref.author).catch(() => null))?.posts?.[ref.id];
@@ -4534,8 +4566,8 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
     return GONE_MESSAGE[whyGone(stored ? await freenet.getFeed(ref.author) : null, ref.id)];
   }
   const hiddenReason = policy.isPostHidden(post);
-  if (hiddenReason === "author") return "A post by someone hidden on this device.";
-  if (hiddenReason === "reported") return "This post was reported and is hidden.";
+  if (hiddenReason === "author") return t("A post by someone hidden on this device.");
+  if (hiddenReason === "reported") return t("This post was reported and is hidden.");
   const caption = freenet.postEdit(ref.author, ref.id)?.caption ?? post.caption;
   const picture = post.media_uri && !videoRef(post.media_uri) ? mediaUris(post.media_uri)[0] : undefined;
   const inner = repostRef(caption);
@@ -4544,16 +4576,16 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
     avatar: safeUrl(getAuthorAvatarUrl(ref.author)),
     time: formatTimeAgo(post.timestamp),
     // a repost of a repost names the inner one and goes no deeper
-    textHtml: renderCaption(inner ? repostText(caption) : caption, getAuthorDisplayName) + (inner ? `<span class="repost-note repost-inner">\u21AA shares a post by ${escapeHtml(getAuthorDisplayName(inner.author))}</span>` : ""),
+    textHtml: renderCaption(inner ? repostText(caption) : caption, getAuthorDisplayName) + (inner ? `<span class="repost-note repost-inner">\u21AA ${t("shares a post by {name}", { name: escapeHtml(getAuthorDisplayName(inner.author)) })}</span>` : ""),
     mediaHtml:
       freetunesCard(caption) +
       (!post.media_uri
         ? ""
         : post.is_nsfw
-          ? `<span class="repost-note">Sensitive media: open the post to see it.</span>`
+          ? `<span class="repost-note">${t("Sensitive media: open the post to see it.")}</span>`
           : picture
-            ? `<img ${mediaAttr(picture)} alt="Post media" loading="lazy" decoding="async" onerror="this.style.display='none'" />`
-            : `<span class="repost-note">\u25B6 Video: open the post to play it.</span>`),
+            ? `<img ${mediaAttr(picture)} alt="${t("Post media")}" loading="lazy" decoding="async" onerror="this.style.display='none'" />`
+            : `<span class="repost-note">\u25B6 ${t("Video: open the post to play it.")}</span>`),
   };
 }
 
@@ -4592,14 +4624,14 @@ const openRepost = (card: HTMLElement) => void checkUrlPostHash(`#post=${card.da
 let stagedRepost: RepostRef | null = null;
 const composerRepost = document.getElementById("composer-repost") as HTMLElement;
 function stageRepost(ref: RepostRef | null) {
-  if (ref && !requireIdentity("repost")) return;
+  if (ref && !requireIdentity(t("repost"))) return;
   // reposting a plain repost shares the post itself, not the repost of it
   const inner = ref && timelinePosts.find((p) => p.id === ref.id && p.author === ref.author);
   const innerCaption = inner ? (freenet.postEdit(inner.author, inner.id)?.caption ?? inner.caption) : "";
   stagedRepost = ref && innerCaption && !repostText(innerCaption) ? (repostRef(innerCaption) ?? ref) : ref;
   composerRepost.hidden = !stagedRepost;
   composerRepost.innerHTML = stagedRepost
-    ? `<div class="composer-repost-head"><span>${renderIcon("repeat", { className: "icon-xs" })} Reposting: add your words above, or plant it as it is</span><button type="button" class="btn-secondary btn-sm" id="composer-repost-remove" aria-label="Do not repost">\u2715</button></div>${repostCard(repostLink("", stagedRepost))}`
+    ? `<div class="composer-repost-head"><span>${renderIcon("repeat", { className: "icon-xs" })} ${t("Reposting: add your words above, or plant it as it is")}</span><button type="button" class="btn-secondary btn-sm" id="composer-repost-remove" aria-label="${t("Do not repost")}">\u2715</button></div>${repostCard(repostLink("", stagedRepost))}`
     : "";
   if (!stagedRepost) return;
   fillReposts(composerRepost);
@@ -4624,7 +4656,7 @@ async function handleFreenameLink(a: HTMLAnchorElement, e: Event): Promise<boole
       if (card) {
         card.dataset.resolved = "true";
         const titleEl = card.querySelector<HTMLElement>(".fn-card-title");
-        if (titleEl) titleEl.textContent = `Open site (${res.target.slice(0, 6)}\u2026${res.target.slice(-4)})`;
+        if (titleEl) titleEl.textContent = t("Open site ({id})", { id: `${res.target.slice(0, 6)}\u2026${res.target.slice(-4)}` });
       }
       const origin = nodeOrigin();
       const subpath = (a.dataset.subpath || card?.dataset.subpath || "").replace(/^\//, "");
@@ -4767,11 +4799,11 @@ function bindPostCardListeners(container: HTMLElement) {
     true
   );
   container.addEventListener("click", async (e) => {
-    const t = e.target as Element;
-    const hit = <T extends HTMLElement = HTMLElement>(sel: string) => t.closest<T>(sel);
+    const target = e.target as Element;
+    const hit = <T extends HTMLElement = HTMLElement>(sel: string) => target.closest<T>(sel);
     let el: HTMLElement | null;
-    if (t.closest(".post-more-menu button")) {
-      const d = t.closest<HTMLDetailsElement>("details.post-more");
+    if (target.closest(".post-more-menu button")) {
+      const d = target.closest<HTMLDetailsElement>("details.post-more");
       if (d) {
         d.open = false;
         d.closest(".gram-card")?.classList.remove("menu-open");
@@ -4798,7 +4830,7 @@ function bindPostCardListeners(container: HTMLElement) {
       const btn = el as HTMLButtonElement;
       const host = btn.closest<HTMLElement>("#feed-view, #single-post-body, #communities-modal, #user-profile-modal");
       btn.disabled = true;
-      btn.textContent = "Loading video…";
+      btn.textContent = t("Loading video…");
       let got = { done: 0, total: 0, missing: 0 };
       let entryCancelled = false;
       const onProgress = (done: number, total: number, missing: number, whole: boolean) => {
@@ -4808,7 +4840,7 @@ function bindPostCardListeners(container: HTMLElement) {
       };
       const missingText = () =>
         // total 0: not even the list of pieces (the manifest) arrived
-        got.total ? `${got.missing} of ${got.total} pieces not found on this node yet. Try again` : "Video not found on this node yet. Try again";
+        got.total ? t("{n} of {total} pieces not found on this node yet. Try again", { n: got.missing, total: got.total }) : t("Video not found on this node yet. Try again");
       const poster = btn.parentElement?.querySelector<HTMLImageElement>(".video-poster");
       let entryRef: ActiveInlineVideo | null = null;
       const { video, done, cancel } = playVideo(btn.dataset.video!, (h) => freenet.getMedia(h), onProgress, (v) => {
@@ -4833,7 +4865,7 @@ function bindPostCardListeners(container: HTMLElement) {
         restore: () => {
           if (btn.isConnected) {
             btn.disabled = false;
-            btn.innerHTML = "\u25B6 <span>Play video</span>";
+            btn.innerHTML = `\u25B6 <span>${t("Play video")}</span>`;
           }
         },
       };
@@ -4851,7 +4883,7 @@ function bindPostCardListeners(container: HTMLElement) {
         if (btn.isConnected) {
           btn.disabled = false;
           btn.textContent = missingText();
-        } else showToast(`The video stopped: ${missingText()}`, "warning"); // it streamed, then pieces were missing
+        } else showToast(t("The video stopped: {why}", { why: missingText() }), "warning"); // it streamed, then pieces were missing
       });
     } else if ((el = hit(".gram-author-badges .gram-trust-badge[title], .gram-author-sub .gram-trust-badge[title]"))) {
       e.stopPropagation();
@@ -4873,12 +4905,12 @@ function bindPostCardListeners(container: HTMLElement) {
       // links in posts: open in a new tab; the sandboxed page may not be allowed to, so fall back to the shell
       openPostLink.call(el as HTMLAnchorElement, e);
     } else if ((el = hit(".talk-btn"))) {
-      if (!requireIdentity("send a direct message")) return;
+      if (!requireIdentity(t("send a direct message"))) return;
       closeSinglePostModal();
       openChatWithPeer(el.dataset.author!);
     } else if ((el = hit(".hide-user-btn"))) {
       const author = el.dataset.author!;
-      if (!(await confirmDialog(`Hide all posts from ${getAuthorDisplayName(author)} on this device?\n\nYou can unhide them from Blocklists or from their profile.`, { danger: true }))) return;
+      if (!(await confirmDialog(t("Hide all posts from {name} on this device?\n\nYou can unhide them from Blocklists or from their profile.", { name: getAuthorDisplayName(author) }), { danger: true }))) return;
       setUserHidden(author, true);
       renderTimeline();
       if (blocklistsModal.style.display === "flex") renderBlocklists();
@@ -4903,10 +4935,10 @@ function bindPostCardListeners(container: HTMLElement) {
       void modDeleteFromCard(el);
     } else if ((el = hit(".global-remove-btn"))) {
       const post = timelinePosts.find((p) => p.id === el!.dataset.postId && p.author === el!.dataset.author);
-      if (post && (await confirmDialog("Remove this post for everyone who follows Radica's moderation? Its picture or video is hidden wherever it is posted again. You can undo it in Blocklists.", { danger: true })))
+      if (post && (await confirmDialog(t("Remove this post for everyone who follows Radica's moderation? Its picture or video is hidden wherever it is posted again. You can undo it in Blocklists."), { danger: true })))
         void globalRemove(post.author, post.id, postMediaHash(post));
     } else if ((el = hit(".comment-remove-btn"))) {
-      if (await confirmDialog("Remove this comment for everyone who follows Radica's moderation? You can undo it in Blocklists.", { danger: true }))
+      if (await confirmDialog(t("Remove this comment for everyone who follows Radica's moderation? You can undo it in Blocklists."), { danger: true }))
         void globalRemove(el.dataset.commentAuthor!, el.dataset.commentId!);
     } else if ((el = hit(".btn-reveal-wot"))) {
       const pid = el.dataset.postId;
@@ -4929,15 +4961,15 @@ function bindPostCardListeners(container: HTMLElement) {
       if (bid && own) {
         const url = `${window.location.origin}${window.location.pathname}${boardPermalink(own, bid)}`;
         void navigator.clipboard.writeText(url).then(
-          () => showToast("Board link copied!", "info"),
-          () => showToast("Copy failed", "error"),
+          () => showToast(t("Board link copied!"), "info"),
+          () => showToast(t("Copy failed"), "error"),
         );
       }
     } else if ((el = hit(".save-post-btn"))) {
-      if (!requireIdentity("save posts")) return;
+      if (!requireIdentity(t("save posts"))) return;
       const post = timelinePosts.find((p) => p.id === el!.dataset.postId && p.author === el!.dataset.author);
       if (post && currentIdentity) {
-        showToast(toggleSaved(currentIdentity.pubkey, post) ? "Saved: find it under Saved." : "Removed from Saved.", "info");
+        showToast(toggleSaved(currentIdentity.pubkey, post) ? t("Saved: find it under Saved.") : t("Removed from Saved."), "info");
         if (currentFeedScope === "saved") void reloadPosts();
         else redrawCard(post.id);
         void updateMyPostsAndScopeCounts();
@@ -4969,11 +5001,11 @@ function bindPostCardListeners(container: HTMLElement) {
     } else if ((el = hit(".author-clickable"))) {
       openUserProfile(el.dataset.author!);
     } else if ((el = hit(".comment-btn-file"))) {
-      if (!requireIdentity("comment on posts")) return;
+      if (!requireIdentity(t("comment on posts"))) return;
       const fileInput = el.closest(".comment-form")?.querySelector<HTMLInputElement>(".comment-file-input");
       fileInput?.click();
     } else if ((el = hit(".comment-btn-gif"))) {
-      if (!requireIdentity("comment on posts")) return;
+      if (!requireIdentity(t("comment on posts"))) return;
       const pid = el.dataset.postId;
       if (pid) {
         openGifPicker({
@@ -4987,7 +5019,7 @@ function bindPostCardListeners(container: HTMLElement) {
       if (pid) {
         removeStagedCommentMedia(pid);
       }
-    } else if ((el = hit(".repost-card")) && !t.closest("a, .ft-card")) {
+    } else if ((el = hit(".repost-card")) && !target.closest("a, .ft-card")) {
       closeSinglePostModal();
       openRepost(el); // the shared post opens; a link or a music player inside it keeps its own click
     }
@@ -5003,7 +5035,7 @@ function bindPostCardListeners(container: HTMLElement) {
   container.addEventListener("change", (e) => {
     const input = (e.target as Element).closest<HTMLInputElement>(".comment-file-input");
     if (!input || !input.files?.[0]) return;
-    if (!requireIdentity("comment on posts")) {
+    if (!requireIdentity(t("comment on posts"))) {
       input.value = "";
       return;
     }
@@ -5025,7 +5057,7 @@ function bindPostCardListeners(container: HTMLElement) {
     const files = e.clipboardData?.files;
     if (files && files.length > 0 && files[0].type.startsWith("image/")) {
       e.preventDefault();
-      if (!requireIdentity("comment on posts")) return;
+      if (!requireIdentity(t("comment on posts"))) return;
       void stageCommentFile(postId, files[0]);
       return;
     }
@@ -5036,7 +5068,7 @@ function bindPostCardListeners(container: HTMLElement) {
         /^https?:\/\/(?:media\d*\.giphy\.com|media\.tenor\.com)\/.+/i.test(text))
     ) {
       e.preventDefault();
-      if (!requireIdentity("comment on posts")) return;
+      if (!requireIdentity(t("comment on posts"))) return;
       stageCommentUrl(postId, text);
     }
   });
@@ -5069,7 +5101,7 @@ function bindPostCardListeners(container: HTMLElement) {
     const files = e.dataTransfer?.files;
     if (files && files.length > 0 && files[0].type.startsWith("image/")) {
       e.preventDefault();
-      if (!requireIdentity("comment on posts")) return;
+      if (!requireIdentity(t("comment on posts"))) return;
       void stageCommentFile(postId, files[0]);
     }
   });
@@ -5122,9 +5154,9 @@ async function globalRemove(author: string, id: string, media?: string | null, e
     if (extra) await freenet.reportPost(author, id, "Removed by Radica's moderators", media ?? null, false, extra);
     else await freenet.reportPost(author, id, "Removed by Radica's moderators", media);
     notifyOtherGlobalMods(author, id, "removed");
-    showToast("Removed for everyone who follows Radica's moderation.", "info");
+    showToast(t("Removed for everyone who follows Radica's moderation."), "info");
   } catch (e) {
-    showToast(`Could not remove it: ${(e as Error).message}`, "error");
+    showToast(t("Could not remove it: {error}", { error: (e as Error).message }), "error");
   }
   renderTimeline();
   renderSinglePostIfOpen(id);
@@ -5136,17 +5168,19 @@ function hideAuthorWithToast(pubkey: string): void {
   if (!pubkey || pubkey === currentIdentity?.pubkey) return;
   setUserHidden(pubkey, true);
   scheduleRenderTimeline();
-  showToast(`Hidden ${getAuthorDisplayName(pubkey)} on this device.`, "info");
+  showToast(t("Hidden {name} on this device.", { name: getAuthorDisplayName(pubkey) }), "info");
 }
 
 async function reportContentTarget(author: string, postId: string, opts?: { label?: string }): Promise<void> {
-  if (!requireIdentity("report content")) return;
+  if (!requireIdentity(t("report content"))) return;
   const post = timelinePosts.find((p) => p.id === postId && p.author === author);
   const comm = post?.community_id ? allCommunities.find((c) => c.id === post.community_id || c.slug === post.community_id) : undefined;
-  const targetDesc = opts?.label ? `"${opts.label}" by ${getAuthorDisplayName(author)}` : `this post by ${getAuthorDisplayName(author)}`;
-  const reason = (await promptDialog(
-    `Report ${targetDesc}?\n\nWhy (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; ${comm ? `moderators of r/${comm.slug}` : "Radica's maintainer and moderators"} are notified.`
-  ));
+  const name = getAuthorDisplayName(author);
+  const what = opts?.label ? t('Report "{label}" by {name}?', { label: opts.label, name }) : t("Report this post by {name}?", { name });
+  const why = comm
+    ? t("Why (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; moderators of r/{slug} are notified.", { slug: comm.slug })
+    : t("Why (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's maintainer and moderators are notified.");
+  const reason = await promptDialog(`${what}\n\n${why}`);
   if (reason === null) return;
   try {
     await submitContentReport({
@@ -5162,9 +5196,9 @@ async function reportContentTarget(author: string, postId: string, opts?: { labe
       defaultCurator: DEFAULT_CURATOR,
     });
     updateBlocklistsBadge();
-    showToast(opts?.label ? "Content reported." : "Post reported.");
+    showToast(opts?.label ? t("Content reported.") : t("Post reported."));
   } catch (err: any) {
-    showToast(`Could not report: ${err?.message || err}`, "error");
+    showToast(t("Could not report: {error}", { error: err?.message || err }), "error");
   }
   renderTimeline();
   renderSinglePostIfOpen(postId);
@@ -5198,7 +5232,8 @@ function startPostCooldown(durationSeconds: number = 2) {
   publishBtn.style.cursor = "not-allowed";
   publishBtn.style.backgroundColor = "";
   publishBtn.style.borderColor = "";
-  publishBtn.title = "Please wait a moment.";
+  publishBtn.title = t("Please wait a moment.");
+  publishBtnScanning = false;
   publishBtn.textContent = `⏳ (${remaining}s)`;
 
   if (cooldownTimer) clearInterval(cooldownTimer);
@@ -5225,7 +5260,8 @@ function resetPublishBtnState() {
   publishBtn.style.backgroundColor = "";
   publishBtn.style.borderColor = "";
   publishBtn.title = "";
-  publishBtn.textContent = "Plant post";
+  publishBtnScanning = false;
+  publishBtn.textContent = t("Plant post");
 }
 
 function blockPublishBtnForNsfw(label: string, score: number) {
@@ -5235,8 +5271,9 @@ function blockPublishBtnForNsfw(label: string, score: number) {
   publishBtn.style.cursor = "not-allowed";
   publishBtn.style.backgroundColor = "#dc2626";
   publishBtn.style.borderColor = "#b91c1c";
-  publishBtn.title = "Publishing blocked: Adult / explicit content detected.";
-  publishBtn.textContent = "Publishing Prohibited";
+  publishBtn.title = t("Publishing blocked: Adult / explicit content detected.");
+  publishBtnScanning = false;
+  publishBtn.textContent = t("Publishing Prohibited");
 
   if (moderationStatus && moderationBadgeText) {
     moderationStatus.style.display = "flex";
@@ -5247,37 +5284,39 @@ function blockPublishBtnForNsfw(label: string, score: number) {
         <div style="display: flex; align-items: center; justify-content: space-between;">
           <span style="color: #b91c1c; font-weight: 700; font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px;">
             ${renderIcon("ban", { className: "icon-sm" })}
-            <span>Adult Content Detected (${escapeHtml(label)}, confidence: ${(score * 100).toFixed(0)}%)</span>
+            <span>${t("Adult Content Detected ({label}, confidence: {pct}%)", { label: escapeHtml(label), pct: (score * 100).toFixed(0) })}</span>
           </span>
-          <span style="background: #ef4444; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 700;">BLOCKED</span>
+          <span style="background: #ef4444; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 0.7rem; font-weight: 700;">${t("BLOCKED")}</span>
         </div>
-        <span style="color: #7f1d1d; font-size: 0.75rem; font-weight: normal;">Publishing adult or explicit content is strictly prohibited. Please remove the image to proceed.</span>
+        <span style="color: #7f1d1d; font-size: 0.75rem; font-weight: normal;">${t("Publishing adult or explicit content is strictly prohibited. Please remove the image to proceed.")}</span>
       </div>
     `;
   }
 }
 
-const SCANNING_LABEL = "Moderation scan in progress...";
+let publishBtnScanning = false; // the button says so: the badge follows the download of the image checks
 function setPublishBtnScanning() {
   publishBtn.disabled = true;
   publishBtn.style.opacity = "0.7";
   publishBtn.style.cursor = "not-allowed";
-  publishBtn.textContent = SCANNING_LABEL;
+  publishBtnScanning = true;
+  publishBtn.textContent = t("Moderation scan in progress...");
 
   if (moderationStatus && moderationBadgeText) {
     moderationStatus.style.display = "flex";
     moderationStatus.style.background = "var(--primary-soft)";
     moderationStatus.style.border = "1px solid var(--border)";
-    moderationBadgeText.innerHTML = `<span style="color: var(--primary); font-weight: 600;">Scanning on-device with Desert Ant Moderator...</span>`;
+    moderationBadgeText.innerHTML = `<span style="color: var(--primary); font-weight: 600;">${t("Scanning on-device with Desert Ant Moderator...")}</span>`;
   }
 }
 
 /** Why media cannot be scanned; at a custom domain, why the image checks could not come over the node's connection. */
-function scannerOffMsg(what: string): string {
+function scannerOffMsg(kind: "image" | "video" | "media"): string {
+  const what = kind === "image" ? t("image") : kind === "video" ? t("video") : t("media");
   const why = atCustomDomain() ? (heavyReason("filter") ?? heavyReason("litert")) : null;
   return why
-    ? `Image checks could not be downloaded from Freenet here (${why}), so this ${what} cannot be verified. Reload to try again, or post it from Radica's address on the Freenet node.`
-    : `The on-device scanner is unavailable, so this ${what} cannot be verified. Remove it or reload the app and try again.`;
+    ? t("Image checks could not be downloaded from Freenet here ({why}), so this {what} cannot be verified. Reload to try again, or post it from Radica's address on the Freenet node.", { why, what })
+    : t("The on-device scanner is unavailable, so this {what} cannot be verified. Remove it or reload the app and try again.", { what });
 }
 
 // TASK-124: at a custom domain the image checks and stock GIFs come over the node's WebSocket on first need.
@@ -5292,10 +5331,10 @@ globalThis.addEventListener?.("radica:heavy", (e) => {
   } else if ((container === "filter" || container === "litert") && state !== "failed") {
     const text =
       state === "loading"
-        ? `Downloading image checks from Freenet…${progress == null ? "" : ` ${Math.round(progress * 100)}%`}`
-        : "Scanning on-device with Desert Ant Moderator...";
+        ? `${t("Downloading image checks from Freenet…")}${progress == null ? "" : ` ${Math.round(progress * 100)}%`}`
+        : t("Scanning on-device with Desert Ant Moderator...");
     if (mediaQuickScanning) mediaUploadProgress.textContent = text;
-    if (publishBtn.textContent === SCANNING_LABEL) moderationBadgeText.textContent = text;
+    if (publishBtnScanning) moderationBadgeText.textContent = text;
   }
 });
 // A stock GIF in a comment is a first need, as on the node URL: its failed load here starts the download.
@@ -5313,7 +5352,7 @@ function blockPublishBtnForUnverified() {
   publishBtn.disabled = true;
   publishBtn.style.opacity = "0.6";
   publishBtn.style.cursor = "not-allowed";
-  publishBtn.title = "Publishing blocked: the image could not be scanned.";
+  publishBtn.title = t("Publishing blocked: the image could not be scanned.");
 
   if (moderationStatus && moderationBadgeText) {
     moderationStatus.style.display = "flex";
@@ -5331,7 +5370,7 @@ function setMediaVerifiedSafe(score: number) {
     moderationStatus.style.display = "flex";
     moderationStatus.style.background = "#f0fdf4";
     moderationStatus.style.border = "1px solid #86efac";
-    moderationBadgeText.innerHTML = `<span style="color: #15803d; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${renderIcon("shield", { className: "icon-xs" })} <span>Desert Ant Verified Safe (score: ${score})</span></span>`;
+    moderationBadgeText.innerHTML = `<span style="color: #15803d; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">${renderIcon("shield", { className: "icon-xs" })} <span>${t("Desert Ant Verified Safe (score: {score})", { score })}</span></span>`;
   }
 }
 
@@ -5353,7 +5392,7 @@ function setMediaSensitive(score: number) {
     moderationStatus.style.display = "flex";
     moderationStatus.style.background = "#fffbeb";
     moderationStatus.style.border = "1px solid #fbbf24";
-    moderationBadgeText.innerHTML = `<label style="color: #92400e; font-weight: 600; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;"><input type="checkbox" id="nsfw-mark" checked /> <span>Mark as sensitive: the image is blurred until clicked. The scanner rated it ${(score * 100).toFixed(0)}%; untick if it is not.</span></label>`;
+    moderationBadgeText.innerHTML = `<label style="color: #92400e; font-weight: 600; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;"><input type="checkbox" id="nsfw-mark" checked /> <span>${t("Mark as sensitive: the image is blurred until clicked. The scanner rated it {pct}%; untick if it is not.", { pct: (score * 100).toFixed(0) })}</span></label>`;
   }
 }
 
@@ -5368,12 +5407,12 @@ postFilePicker.addEventListener("change", async (e) => {
   if (video) return void stageVideo(video);
   const images = files.filter((f) => classifyMomentFile(f) === "image");
   if (!images.length) {
-    showToast("Please choose a photo or video.", "warning");
+    showToast(t("Please choose a photo or video."), "warning");
     postFilePicker.value = "";
     resetPublishBtnState();
     return;
   }
-  if (images.length > MAX_CAROUSEL) showToast(`Up to ${MAX_CAROUSEL} photos per post: the first ${MAX_CAROUSEL} are kept.`, "warning");
+  if (images.length > MAX_CAROUSEL) showToast(t("Up to {n} photos per post: the first {n} are kept.", { n: MAX_CAROUSEL }), "warning");
   const picked = images.slice(0, MAX_CAROUSEL);
 
   try {
@@ -5390,7 +5429,7 @@ postFilePicker.addEventListener("change", async (e) => {
     showScanResult(scans.find((s) => s.unverified) ?? scans.reduce((a, b) => (b.score > a.score ? b : a)));
   } catch (err) {
     console.error("Failed to process image for Moment:", err);
-    showToast("Failed to process image: " + ((err as Error)?.message || String(err)), "error");
+    showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");
     postFilePicker.value = "";
     resetPublishBtnState();
   }
@@ -5412,7 +5451,7 @@ async function stageVideo(file: File) {
   postMediaUrl.value = "";
   try {
     const { worst, poster, bytes, audioDropped } = await prepareVideo(file, analyzeImageFile, NSFW_BLOCK, (stage, p) => {
-      if (moderationBadgeText) moderationBadgeText.textContent = stage === "scan" ? `Scanning video frames… ${Math.round(p * 100)}%` : `Encoding video… ${Math.round(p * 100)}%`;
+      if (moderationBadgeText) moderationBadgeText.textContent = stage === "scan" ? t("Scanning video frames… {pct}%", { pct: Math.round(p * 100) }) : t("Encoding video… {pct}%", { pct: Math.round(p * 100) });
     });
     if (poster) {
       stagedPosterObjUrl = URL.createObjectURL(poster);
@@ -5422,7 +5461,7 @@ async function stageVideo(file: File) {
     stagedVideo = bytes ?? null;
     stagedVideoPoster = poster;
     showScanResult(worst, true);
-    if (audioDropped) showToast("This browser could not encode the sound: the video will be posted without audio.", "warning");
+    if (audioDropped) showToast(t("This browser could not encode the sound: the video will be posted without audio."), "warning");
   } catch (err: any) {
     console.error("Failed to process video for Moment:", err);
     showToast(err?.message || String(err), "error");
@@ -5578,7 +5617,7 @@ publishBtn.addEventListener("click", async () => {
   if (!pollFields.hidden) {
     const question = postCaption.value.trim();
     const options = [...new Set(pollOptions.value.split("\n").map((o) => o.trim()).filter(Boolean))].slice(0, 20);
-    if (!question || options.length < 2) return void showToast("A poll needs a question (the post text) and at least two options, one per line.", "warning");
+    if (!question || options.length < 2) return void showToast(t("A poll needs a question (the post text) and at least two options, one per line."), "warning");
     publishBtn.disabled = true;
     try {
       const link = await createPoll({ question: question.slice(0, 300), options: options.map((o) => o.slice(0, 200)), multi: pollMulti.checked }, pollNet, nodeOrigin());
@@ -5588,7 +5627,7 @@ publishBtn.addEventListener("click", async () => {
       pollFields.hidden = true;
       document.getElementById("poll-toggle-btn")!.classList.remove("active");
     } catch (e) {
-      return void showToast(`Could not create the poll: ${e instanceof Error ? e.message : String(e)}`, "error");
+      return void showToast(t("Could not create the poll: {error}", { error: e instanceof Error ? e.message : String(e) }), "error");
     } finally {
       publishBtn.disabled = false;
     }
@@ -5596,7 +5635,7 @@ publishBtn.addEventListener("click", async () => {
 
   // 1. Strict zero-tolerance guard: do not allow publishing NSFW content
   if (currentMediaNsfw || currentMediaNsfwScore >= NSFW_BLOCK) {
-    showToast("Publishing Prohibited: Media contains explicit or adult content.", "error");
+    showToast(t("Publishing Prohibited: Media contains explicit or adult content."), "error");
     return;
   }
 
@@ -5608,7 +5647,7 @@ publishBtn.addEventListener("click", async () => {
       const isOwnerOrMod = targetComm.creator === currentIdentity.pubkey || targetComm.moderators.includes(currentIdentity.pubkey);
       const isTrusted = isOwnerOrMod || amVouched();
       if (!isTrusted) {
-        showToast("This community lets only vouched members start threads: someone you trust must follow you, or support Radica. You can still comment!", "warning");
+        showToast(t("This community lets only vouched members start threads: someone you trust must follow you, or support Radica. You can still comment!"), "warning");
         return;
       }
     }
@@ -5621,20 +5660,20 @@ publishBtn.addEventListener("click", async () => {
   const timeSinceLast = now - lastPostTime;
   if (lastPostTime > 0 && timeSinceLast < requiredCooldownMs) {
     const waitSec = Math.ceil((requiredCooldownMs - timeSinceLast) / 1000);
-    showToast(`Please wait ${waitSec}s before publishing another post. (Anti-spam protection 🌱)`, "warning");
+    showToast(t("Please wait {n}s before publishing another post. (Anti-spam protection 🌱)", { n: waitSec }), "warning");
     return;
   }
 
   // 3. Sliding window rate limit check (max 10 posts per 60 seconds)
   recentPostTimestamps = recentPostTimestamps.filter((t) => now - t < 60000);
   if (recentPostTimestamps.length >= MAX_POSTS_PER_MINUTE) {
-    showToast("Rate Limit Exceeded: Maximum 10 posts per minute to protect the network.", "warning");
+    showToast(t("Rate Limit Exceeded: Maximum 10 posts per minute to protect the network."), "warning");
     return;
   }
 
   const ownWords = postCaption.value.trim();
   if (!ownWords && !stagedRepost) {
-    showToast("Please write something before publishing.", "warning");
+    showToast(t("Please write something before publishing."), "warning");
     return;
   }
   // a repost carries the permalink of the post it shares after my own words (repost.ts)
@@ -5643,7 +5682,7 @@ publishBtn.addEventListener("click", async () => {
   // 4. Duplicate content check (prevent spamming identical text)
   const normalizedCaption = caption.toLowerCase().replace(/\s+/g, " ");
   if (recentPostContents.includes(normalizedCaption)) {
-    showToast("Duplicate Post Detected: You recently published this exact message.", "warning");
+    showToast(t("Duplicate Post Detected: You recently published this exact message."), "warning");
     return;
   }
 
@@ -5660,25 +5699,25 @@ publishBtn.addEventListener("click", async () => {
     const tz = postEventTz.value || readerTz;
     const start = zonedToUtc(postEventDate.value, tz);
     if (isNaN(start.getTime())) {
-      showToast("Please set when the event starts.", "warning");
+      showToast(t("Please set when the event starts."), "warning");
       return;
     }
     let end: Date | undefined;
     if (postEventEnd.value) {
       end = zonedToUtc(postEventEnd.value, tz);
       if (isNaN(end.getTime()) || end <= start) {
-        showToast("The event must end after it starts.", "warning");
+        showToast(t("The event must end after it starts."), "warning");
         return;
       }
       if (end.getTime() - start.getTime() > 31 * 86_400_000) {
-        showToast("An event can last at most 31 days.", "warning");
+        showToast(t("An event can last at most 31 days."), "warning");
         return;
       }
     }
     const capRaw = postEventCap.value.trim();
     const cap = capRaw ? Number(capRaw) : undefined;
     if (cap !== undefined && !(Number.isInteger(cap) && cap >= 1 && cap <= 100_000)) {
-      showToast("Capacity must be a whole number from 1 to 100000.", "warning");
+      showToast(t("Capacity must be a whole number from 1 to 100000."), "warning");
       return;
     }
     const room = allPrivateRooms.find((r) => r.id === postEventRoom.value);
@@ -5696,25 +5735,23 @@ publishBtn.addEventListener("click", async () => {
         : undefined;
   if (activeComposerType === "moment" && stagedVideo) {
     // Published before the post: the post must name a video the network already has.
-    const label = publishBtn.textContent;
     publishBtn.disabled = true;
     try {
-      mediaUri = await publishVideo(stagedVideo, (b) => freenet.putMedia(b), (done, total) => (publishBtn.textContent = `Uploading video ${done}/${total}…`), stagedVideoPoster);
+      mediaUri = await publishVideo(stagedVideo, (b) => freenet.putMedia(b), (done, total) => (publishBtn.textContent = t("Uploading video {done}/{total}…", { done, total })), stagedVideoPoster);
     } catch (err: any) {
-      showToast("Failed to upload video: " + (err?.message || String(err)), "error");
+      showToast(t("Failed to upload video: {error}", { error: err?.message || String(err) }), "error");
       return;
     } finally {
       publishBtn.disabled = false;
-      publishBtn.textContent = label;
+      publishBtn.textContent = t("Plant post");
     }
   }
   // Proof-of-Work computation for Tier 0 (newcomer) personas to protect against Sybil flood
   let powProof: PoWProof | undefined;
   // readers cover newcomers' posts without it, and only the wall and GhostKey make me no newcomer to every reader
   if (!vouchedForAll) {
-    const origText = publishBtn.textContent;
     publishBtn.disabled = true;
-    publishBtn.textContent = "⏳ Anti-bot PoW...";
+    publishBtn.textContent = t("⏳ Anti-bot PoW...");
     try {
       powProof = await solvePoW(currentIdentity.pubkey, now, POST_POW_BITS, "post", (attempts) => {
         if (attempts % 16384 === 0) {
@@ -5724,7 +5761,7 @@ publishBtn.addEventListener("click", async () => {
     } catch (e) {
       console.warn("PoW computation error:", e);
     } finally {
-      publishBtn.textContent = origText;
+      publishBtn.textContent = t("Plant post");
     }
   }
 
@@ -5800,7 +5837,7 @@ publishBtn.addEventListener("click", async () => {
     }
   }).catch((err) => {
     console.error("Error publishing post in background:", err);
-    showToast("Could not publish post to Freenet.", "error");
+    showToast(t("Could not publish post to Freenet."), "error");
     timelinePosts = timelinePosts.filter((p) => p.id !== tempId);
     scheduleRenderTimeline();
     if (!currentMediaNsfw) {
@@ -5829,7 +5866,7 @@ modalWallets?.addEventListener("input", (e) => {
 });
 
 editProfileBtn.addEventListener("click", () => {
-  if (!requireIdentity("edit your profile")) return;
+  if (!requireIdentity(t("edit your profile"))) return;
   modalDirtyFields.clear();
   const gen = ++modalOpenGen;
   freetunesAutoSuggested = false;
@@ -5844,7 +5881,7 @@ editProfileBtn.addEventListener("click", () => {
   if (modalHandleInput) modalHandleInput.value = (me && freenet.handleOf(me)) || "";
   if (modalHandleStatus) {
     const curH = me && freenet.handleOf(me);
-    modalHandleStatus.textContent = curH ? `Registered active handle: @${curH}` : "No handle registered yet.";
+    modalHandleStatus.textContent = curH ? t("Registered active handle: @{handle}", { handle: curH }) : t("No handle registered yet.");
   }
   if (!isMessengerMode()) {
     modalDeltaInput.value = (me && freenet.deltaSiteOf(me)) || "";
@@ -5915,7 +5952,7 @@ modalAvatarFileInput.addEventListener("change", async () => {
     modalAvatarPreview.src = compressed;
   } catch (err) {
     console.error("Failed to compress avatar file:", err);
-    showToast("Could not process avatar image.", "error");
+    showToast(t("Could not process avatar image."), "error");
   }
 });
 
@@ -5990,10 +6027,10 @@ function applyProfile(updated: ProfileInfo) {
   if (!currentIdentity) return;
   currentProfile = updated;
   sidebarName.textContent = updated.display_name;
-  setProfileBio(sidebarBio, updated.bio, "No bio yet.");
+  setProfileBio(sidebarBio, updated.bio, t("No bio yet."));
   if (profilePage && !profilePage.hidden) {
     document.getElementById("pp-name")!.textContent = updated.display_name;
-    setProfileBio(document.getElementById("pp-bio"), updated.bio, "No bio yet.");
+    setProfileBio(document.getElementById("pp-bio"), updated.bio, t("No bio yet."));
     renderMyProfilePageWallets();
   }
   renderMyPohBadges();
@@ -6019,9 +6056,9 @@ modalHandleClaimBtn?.addEventListener("click", async () => {
     modalHandleClaimBtn.disabled = true;
     try {
       await freenet.releaseHandle(currentIdentity);
-      if (modalHandleStatus) modalHandleStatus.textContent = "Handle released.";
+      if (modalHandleStatus) modalHandleStatus.textContent = t("Handle released.");
       if (sidebarHandle) sidebarHandle.textContent = `@${shortenKey(personaName(currentIdentity.pubkey))}`;
-      showToast("Handle released.", "info");
+      showToast(t("Handle released."), "info");
     } finally {
       modalHandleClaimBtn.disabled = false;
     }
@@ -6032,12 +6069,12 @@ modalHandleClaimBtn?.addEventListener("click", async () => {
     const res = await freenet.claimHandle(currentIdentity, val);
     if (res.success) {
       const norm = normalizeHandle(val);
-      if (modalHandleStatus) modalHandleStatus.textContent = `Registered active handle: @${norm}`;
+      if (modalHandleStatus) modalHandleStatus.textContent = t("Registered active handle: @{handle}", { handle: norm ?? "" });
       if (sidebarHandle) sidebarHandle.textContent = `@${norm}`;
-      showToast(`Handle @${norm} registered!`, "info");
+      showToast(t("Handle @{handle} registered!", { handle: norm ?? "" }), "info");
     } else {
-      if (modalHandleStatus) modalHandleStatus.textContent = res.error || "Could not claim handle.";
-      showToast(res.error || "Could not claim handle", "error");
+      if (modalHandleStatus) modalHandleStatus.textContent = res.error || t("Could not claim handle.");
+      showToast(res.error || t("Could not claim handle"), "error");
     }
   } finally {
     modalHandleClaimBtn.disabled = false;
@@ -6057,10 +6094,10 @@ modalSaveBtn.addEventListener("click", async () => {
   if (!messengerOnly) {
     const deltaRaw = modalDeltaInput.value.trim();
     delta = deltaRaw ? deltaPrefixOf(deltaRaw) : null;
-    if (deltaRaw && !delta) return showToast("That is not a Delta site address: paste the address of your site in Delta.", "warning");
+    if (deltaRaw && !delta) return showToast(t("That is not a Delta site address: paste the address of your site in Delta."), "warning");
     const asocialRaw = modalAsocialInput?.value.trim() || "";
     asocialKey = asocialRaw ? asocialPersonOf(asocialRaw) : null;
-    if (asocialRaw && !asocialKey) return showToast("That is not a valid Asocial key or profile link.", "warning");
+    if (asocialRaw && !asocialKey) return showToast(t("That is not a valid Asocial key or profile link."), "warning");
     const existingSavedWallets = freenet.walletsOf(me);
     walletFields = walletInputs().map((i) => ({ kind: i.dataset.wallet as keyof Wallets, raw: i.value.trim() }));
     for (const f of walletFields) {
@@ -6073,7 +6110,7 @@ modalSaveBtn.addEventListener("click", async () => {
   }
 
   modalSaveBtn.disabled = true;
-  modalSaveBtn.textContent = "Signing & Saving...";
+  modalSaveBtn.textContent = t("Signing & Saving...");
 
   try {
     const updated = await freenet.updateProfile(currentIdentity, name, bio, avatar);
@@ -6084,9 +6121,9 @@ modalSaveBtn.addEventListener("click", async () => {
       if (desiredHandle) {
         const hRes = await freenet.claimHandle(currentIdentity, desiredHandle);
         if (!hRes.success) {
-          showToast(hRes.error || "Could not claim handle", "warning");
+          showToast(hRes.error || t("Could not claim handle"), "warning");
         } else {
-          showToast(`Handle @${normalizeHandle(desiredHandle)} registered!`, "info");
+          showToast(t("Handle @{handle} registered!", { handle: normalizeHandle(desiredHandle) ?? "" }), "info");
         }
       } else {
         await freenet.releaseHandle(currentIdentity);
@@ -6192,18 +6229,18 @@ modalSaveBtn.addEventListener("click", async () => {
     const hasQueued = !messengerOnly && PROFILE_EXTRA_LOGS.some((k) => freenet.hasUnsentLog(`${k}/${me}`));
     showToast(
       hasQueued
-        ? "Profile saved locally — node offline or busy, will sync automatically."
+        ? t("Profile saved locally — node offline or busy, will sync automatically.")
         : messengerOnly
-          ? "Profile saved and synced to node."
-          : "Profile & details saved and synced to node.",
+          ? t("Profile saved and synced to node.")
+          : t("Profile & details saved and synced to node."),
       hasQueued ? "warning" : "info"
     );
   } catch (err) {
     console.error("Error updating profile:", err);
-    showToast("Could not save profile.", "error");
+    showToast(t("Could not save profile."), "error");
   } finally {
     modalSaveBtn.disabled = false;
-    modalSaveBtn.textContent = "Save Profile";
+    modalSaveBtn.textContent = t("Save Profile");
   }
 });
 
@@ -6215,12 +6252,12 @@ followForm.addEventListener("submit", async (e) => {
   if (!targetKey) return;
 
   if (targetKey === currentIdentity.pubkey) {
-    showToast("You cannot follow yourself.", "warning");
+    showToast(t("You cannot follow yourself."), "warning");
     return;
   }
 
   if (followingKeys.includes(targetKey)) {
-    showToast("You are already following this persona.", "warning");
+    showToast(t("You are already following this persona."), "warning");
     return;
   }
 
@@ -6258,12 +6295,12 @@ async function renderNames(pubkey: string) {
         `<div class="blog-card-head">` +
           `<span class="link-card-icon" aria-hidden="true">🌐</span>` +
           `<span class="link-card-text">` +
-            `<span class="link-card-host">Sites on Freenet</span>` +
-            `<span class="link-card-title">FreeNames Sites</span>` +
-            `<span class="blog-card-desc">${sites.length} hosted site${sites.length === 1 ? "" : "s"}</span>` +
+            `<span class="link-card-host">${t("Sites on Freenet")}</span>` +
+            `<span class="link-card-title">${t("FreeNames Sites")}</span>` +
+            `<span class="blog-card-desc">${tn(sites.length, "{n} hosted site", "{n} hosted sites")}</span>` +
           `</span>` +
           `<div class="blog-card-actions">` +
-            `<button type="button" class="blog-card-toggle" aria-label="Toggle section" title="Collapse / expand">` +
+            `<button type="button" class="blog-card-toggle" aria-label="${t("Toggle section")}" title="${t("Collapse / expand")}">` +
               `<svg class="blog-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
             `</button>` +
           `</div>` +
@@ -6275,10 +6312,10 @@ async function renderNames(pubkey: string) {
     : "";
   const h = freenet.handleOf(pubkey);
   const handleHtml = h
-    ? `<span class="fn-name" style="background:var(--accent-tint, rgba(56,189,248,0.12));color:var(--accent,#38bdf8);border:1px solid var(--border);" title="Radica Handle">@${escapeHtml(h)}</span>`
+    ? `<span class="fn-name" style="background:var(--accent-tint, rgba(56,189,248,0.12));color:var(--accent,#38bdf8);border:1px solid var(--border);" title="${t("Radica Handle")}">@${escapeHtml(h)}</span>`
     : "";
   uviewNames.innerHTML = handleHtml + names
-    .map((n) => `<a class="fn-name" href="${escapeHtml(nameHref(origin, n))}" target="_blank" rel="noopener noreferrer" title="Name on FreeNames">fn:${escapeHtml(n)}</a>`)
+    .map((n) => `<a class="fn-name" href="${escapeHtml(nameHref(origin, n))}" target="_blank" rel="noopener noreferrer" title="${t("Name on FreeNames")}">fn:${escapeHtml(n)}</a>`)
     .join("");
 }
 
@@ -6289,7 +6326,7 @@ function renderWalletChipsHtml(w: Wallets): string {
   return WALLET_KINDS.filter((k) => w[k.kind])
     .map((k) => {
       const addr = escapeHtml(w[k.kind]!);
-      return `<span class="wallet-chip" role="button" tabindex="0" data-copy="${addr}" title="${escapeHtml(k.label)}: ${addr} (tap to copy)">${k.icon} ${escapeHtml(k.label)} <code>${addr}</code><a href="${escapeHtml(walletUri(k.kind, w[k.kind]!))}" title="Open in a wallet app" rel="noopener">↗</a></span>`;
+      return `<span class="wallet-chip" role="button" tabindex="0" data-copy="${addr}" title="${escapeHtml(k.label)}: ${addr} ${t("(tap to copy)")}">${k.icon} ${escapeHtml(k.label)} <code>${addr}</code><a href="${escapeHtml(walletUri(k.kind, w[k.kind]!))}" title="${t("Open in a wallet app")}" rel="noopener">↗</a></span>`;
     })
     .join("");
 }
@@ -6299,8 +6336,8 @@ function wireWalletChipClicks(el: HTMLElement | null): void {
     const chip = (e.target as HTMLElement).closest<HTMLElement>(".wallet-chip");
     if (!chip || (e.target as HTMLElement).closest("a")) return;
     void navigator.clipboard.writeText(chip.dataset.copy ?? "").then(
-      () => showToast("Address copied", "info"),
-      () => showToast("Could not copy the address", "error")
+      () => showToast(t("Address copied"), "info"),
+      () => showToast(t("Could not copy the address"), "error")
     );
   });
 }
@@ -6355,11 +6392,11 @@ async function renderOrtoBlog(pubkey: string) {
     const head = (title: string) =>
       `<div class="blog-card-head">` +
       `<span class="link-card-icon" aria-hidden="true">&#x1F331;</span>` +
-      `<span class="link-card-text"><span class="link-card-host">Blog on Orto</span><span class="link-card-title">${escapeHtml(maskText(title))}</span>` +
+      `<span class="link-card-text"><span class="link-card-host">${t("Blog on Orto")}</span><span class="link-card-title">${escapeHtml(maskText(title))}</span>` +
       `</span>` +
       `<div class="blog-card-actions">` +
-      `<a class="blog-card-open" href="${escapeHtml(blogUrl)}" target="_blank" rel="noopener noreferrer" title="Open on Orto" aria-label="Open on Orto">\u2197</a>` +
-      `<button type="button" class="blog-card-toggle" aria-label="Toggle section" title="Collapse / expand">` +
+      `<a class="blog-card-open" href="${escapeHtml(blogUrl)}" target="_blank" rel="noopener noreferrer" title="${t("Open on Orto")}" aria-label="${t("Open on Orto")}">\u2197</a>` +
+      `<button type="button" class="blog-card-toggle" aria-label="${t("Toggle section")}" title="${t("Collapse / expand")}">` +
       `<svg class="blog-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
       `</button>` +
       `</div>` +
@@ -6368,12 +6405,12 @@ async function renderOrtoBlog(pubkey: string) {
       .slice(0, 10)
       .map((p) => {
         const href = key ? ortoBlogHref(origin, key, p.id) : ortoPostHref(origin, p);
-        return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(maskText(p.title || "Untitled"))}</a>`;
+        return `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(maskText(p.title || t("Untitled")))}</a>`;
       })
       .join("");
     const wasCollapsed = uviewOrtoBlog.querySelector(".blog-card")?.classList.contains("collapsed");
     uviewOrtoBlog.innerHTML =
-      `<div class="blog-card${wasCollapsed ? " collapsed" : ""}">${head(blog.title || `${getAuthorDisplayName(pubkey)}'s Blog`)}` +
+      `<div class="blog-card${wasCollapsed ? " collapsed" : ""}">${head(blog.title || t("{name}'s Blog", { name: getAuthorDisplayName(pubkey) }))}` +
       (pages ? `<div class="blog-card-pages">${pages}</div>` : "") +
       `</div>`;
   };
@@ -6394,7 +6431,7 @@ async function renderAsocial(pubkey: string) {
     const wasCollapsed = uviewAsocial.querySelector(".blog-card")?.classList.contains("collapsed");
     const cached = freenet.cachedAsocialProfile(key);
     if (!cached && !uviewAsocial.innerHTML) {
-      uviewAsocial.innerHTML = `<div class="blog-card asocial-profile-card"><div class="blog-card-head"><span class="link-card-icon" aria-hidden="true">🎮</span><span class="link-card-text"><span class="link-card-host">Games on Asocial</span><span class="link-card-title">@${escapeHtml(key.slice(0, 6))}…</span><span class="blog-card-desc"><span class="boot-bar" style="width: 50px; height: 3px; display: inline-block; vertical-align: middle; margin-right: 6px;"><span></span></span>Loading games…</span></span></div></div>`;
+      uviewAsocial.innerHTML = `<div class="blog-card asocial-profile-card"><div class="blog-card-head"><span class="link-card-icon" aria-hidden="true">🎮</span><span class="link-card-text"><span class="link-card-host">${t("Games on Asocial")}</span><span class="link-card-title">@${escapeHtml(key.slice(0, 6))}…</span><span class="blog-card-desc"><span class="boot-bar" style="width: 50px; height: 3px; display: inline-block; vertical-align: middle; margin-right: 6px;"><span></span></span>${t("Loading games…")}</span></span></div></div>`;
     } else if (cached) {
       uviewAsocial.innerHTML = asocialProfileCard(pubkey, key, cached, nodeOrigin());
       if (wasCollapsed) uviewAsocial.querySelector(".blog-card")?.classList.add("collapsed");
@@ -6482,29 +6519,29 @@ async function renderBlog(pubkey: string) {
     const head = (name: string, sub: string, loading = false) =>
       `<div class="blog-card-head">` +
       `<span class="link-card-icon" aria-hidden="true">${renderIcon("layers", { className: "icon-sm" })}</span>` +
-      `<span class="link-card-text"><span class="link-card-host">Blog on Delta</span><span class="link-card-title">${escapeHtml(name)}</span>` +
+      `<span class="link-card-text"><span class="link-card-host">${t("Blog on Delta")}</span><span class="link-card-title">${escapeHtml(name)}</span>` +
       (sub ? `<span class="blog-card-desc">${sub}</span>` : "") +
       `</span>` +
       (!loading
         ? `<div class="blog-card-actions">` +
-          `<a class="blog-card-open" href="${escapeHtml(pageHref(origin, prefix))}" target="_blank" rel="noopener noreferrer" title="Open on Delta" aria-label="Open on Delta">\u2197</a>` +
-          `<button type="button" class="blog-card-toggle" aria-label="Toggle section" title="Collapse / expand">` +
+          `<a class="blog-card-open" href="${escapeHtml(pageHref(origin, prefix))}" target="_blank" rel="noopener noreferrer" title="${t("Open on Delta")}" aria-label="${t("Open on Delta")}">\u2197</a>` +
+          `<button type="button" class="blog-card-toggle" aria-label="${t("Toggle section")}" title="${t("Collapse / expand")}">` +
           `<svg class="blog-card-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` +
           `</button>` +
           `</div>`
         : "") +
       `</div>`;
     if (!uviewBlog.innerHTML) {
-      uviewBlog.innerHTML = `<div class="blog-card">${head(prefix, `<span class="boot-bar" style="width: 50px; height: 3px; display: inline-block; vertical-align: middle; margin-right: 6px;"><span></span></span>Loading articles…`, true)}</div>`;
+      uviewBlog.innerHTML = `<div class="blog-card">${head(prefix, `<span class="boot-bar" style="width: 50px; height: 3px; display: inline-block; vertical-align: middle; margin-right: 6px;"><span></span></span>${t("Loading articles…")}`, true)}</div>`;
     }
     const site = await freenet.deltaSite(prefix);
     if (!stillHere()) return;
     const pages = (site?.pages ?? [])
-      .map((p) => `<a href="${escapeHtml(pageHref(origin, prefix, p.id))}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.title || "Untitled")}</a>`)
+      .map((p) => `<a href="${escapeHtml(pageHref(origin, prefix, p.id))}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.title || t("Untitled"))}</a>`)
       .join("");
     const wasCollapsed = uviewBlog.querySelector(".blog-card")?.classList.contains("collapsed");
     uviewBlog.innerHTML =
-      `<div class="blog-card${wasCollapsed ? " collapsed" : ""}">${head(site?.name ?? prefix, site ? escapeHtml(site.description) : "Not found on the network right now.")}` +
+      `<div class="blog-card${wasCollapsed ? " collapsed" : ""}">${head(site?.name ?? prefix, site ? escapeHtml(site.description) : t("Not found on the network right now."))}` +
       (pages ? `<div class="blog-card-pages">${pages}</div>` : "") +
       `</div>`;
   };
@@ -6537,10 +6574,10 @@ function renderProfileChannelCard(bio: string, authorPubkey: string, authorName:
   );
   const isJoined = Boolean(existingRoom);
   const customName = params.get("name");
-  const title = customName ? decodeURIComponent(customName) : (isChannel ? `${authorName}'s Broadcast Channel` : `${authorName}'s Chat Room`);
-  const hostLabel = isChannel ? "Broadcast Channel on Radica" : "Private Chat Room on Radica";
-  const desc = isChannel ? "Follow updates and announcements directly in Chat" : "End-to-end encrypted chat room";
-  const buttonLabel = isJoined ? "Open in Chat" : isChannel ? "Join Channel" : "Join Room";
+  const title = customName ? decodeURIComponent(customName) : (isChannel ? t("{name}'s Broadcast Channel", { name: authorName }) : t("{name}'s Chat Room", { name: authorName }));
+  const hostLabel = isChannel ? t("Broadcast Channel on Radica") : t("Private Chat Room on Radica");
+  const desc = isChannel ? t("Follow updates and announcements directly in Chat") : t("End-to-end encrypted chat room");
+  const buttonLabel = isJoined ? t("Open in Chat") : isChannel ? t("Join Channel") : t("Join Room");
   const icon = isChannel ? "\u{1F4E2}" : "\u{1F4AC}";
   const roomIdAttr = existingRoom ? ` data-room-id="${escapeHtml(existingRoom.id)}"` : "";
 
@@ -6568,9 +6605,9 @@ async function copyUserWallLink(pubkey: string) {
   const wallUrl = `${baseUrl}#user=${encodeURIComponent(pubkey)}`;
   try {
     await navigator.clipboard.writeText(wallUrl);
-    showToast("✓ Wall link copied! Paste it in any post or chat.", "info");
+    showToast(t("✓ Wall link copied! Paste it in any post or chat."), "info");
   } catch {
-    showToast(`Wall link: ${wallUrl}`, "info", 6000);
+    showToast(t("Wall link: {url}", { url: wallUrl }), "info", 6000);
   }
 }
 
@@ -6593,7 +6630,7 @@ async function openAuthorWallInFeed(pubkey: string) {
   feedAuthor = isSelf ? null : pubkey;
   if (!isSelf) {
     scopeMyPostsBtn.classList.remove("active");
-    if (activeFilterPrefix) activeFilterPrefix.textContent = "Viewing Wall:";
+    if (activeFilterPrefix) activeFilterPrefix.textContent = t("Viewing Wall:");
     if (activeFilterTag) activeFilterTag.textContent = `@${getAuthorDisplayName(pubkey)}`;
     if (activeFilterBanner) activeFilterBanner.style.display = "flex";
     const cached = await freenet.getFeed(pubkey).catch(() => null);
@@ -6622,7 +6659,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   uviewAvatar.src = getAuthorAvatarUrl(pubkey);
   uviewBio.textContent = "";
   if (uviewChannel) uviewChannel.innerHTML = "";
-  uviewPostsGallery.innerHTML = `<div style="grid-column: 1 / -1; font-size: 0.85rem; color: var(--text-muted);">Loading…</div>`;
+  uviewPostsGallery.innerHTML = `<div style="grid-column: 1 / -1; font-size: 0.85rem; color: var(--text-muted);">${t("Loading…")}</div>`;
   userProfileModal.querySelector(".uview-layout")?.classList.remove("uview-show-connections");
   drawUviewPosts = () => {}; // the tabs wait for this persona's posts, and do not draw the last profile's
   const uviewLinfa = document.getElementById("uview-linfa");
@@ -6662,20 +6699,20 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   uviewBlockBtn.style.display = uviewTrustBtn.style.display = isSelf ? "none" : "";
   // only the maintainer names global moderators
   const isMod = () => freenet.modsOf(DEFAULT_CURATOR).has(pubkey);
-  const paintModBtn = () => (uviewModBtn.textContent = isMod() ? "Remove as Radica moderator" : "Make Radica moderator");
+  const paintModBtn = () => (uviewModBtn.textContent = isMod() ? t("Remove as Radica moderator") : t("Make Radica moderator"));
   uviewModBtn.style.display = !isSelf && currentIdentity?.pubkey === DEFAULT_CURATOR ? "" : "none";
   paintModBtn();
   uviewModBtn.onclick = async () => {
     const on = !isMod();
-    if (on && !(await confirmDialog(`Make ${getAuthorDisplayName(pubkey)} a Radica moderator? What they remove or block is hidden for everyone who follows your blocklist.`))) return;
+    if (on && !(await confirmDialog(t("Make {name} a Radica moderator? What they remove or block is hidden for everyone who follows your blocklist.", { name: getAuthorDisplayName(pubkey) })))) return;
     await freenet.setGlobalMod(pubkey, on);
     paintModBtn();
     refreshTrustedBlocklists();
   };
   const iBlock = () => (currentIdentity ? freenet.blockedBy(currentIdentity.pubkey).has(pubkey) : false);
   const paintListBtns = () => {
-    uviewBlockBtn.textContent = iBlock() ? "Remove from my blocklist" : "Add to my blocklist";
-    uviewTrustBtn.textContent = trustedCurators().includes(pubkey) ? "Stop trusting their blocklist" : "Trust their blocklist";
+    uviewBlockBtn.textContent = iBlock() ? t("Remove from my blocklist") : t("Add to my blocklist");
+    uviewTrustBtn.textContent = trustedCurators().includes(pubkey) ? t("Stop trusting their blocklist") : t("Trust their blocklist");
   };
   paintListBtns();
   let drawChannel = () => {}; // set once their bio is known
@@ -6706,7 +6743,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   }
   const feed = await freenet.getFeed(pubkey);
   const name = feed.profile?.display_name || getAuthorDisplayName(pubkey);
-  const bio = feed.profile?.bio || "No bio available.";
+  const bio = feed.profile?.bio || t("No bio available.");
   const avatar = feed.profile?.avatar_url || generateDefaultAvatar(pubkey);
 
   uviewAvatar.src = avatar;
@@ -6748,7 +6785,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
     });
   }
   uviewKey.textContent = pubkey;
-  setProfileBio(uviewBio, feed.profile?.bio, "No bio available.");
+  setProfileBio(uviewBio, feed.profile?.bio, t("No bio available."));
   drawChannel = () => {
     const text = feed.profile?.bio;
     if (!uviewChannel) return;
@@ -6758,17 +6795,17 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
 
   const isFollowing = followingKeys.includes(pubkey);
   uviewFollowBtn.innerHTML = isFollowing
-    ? `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>Following</span></span>`
-    : `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>Follow</span></span>`;
+    ? `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`
+    : `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
   uviewFollowBtn.onclick = async () => {
-    if (!requireIdentity("follow people") || !currentIdentity) return;
+    if (!requireIdentity(t("follow people")) || !currentIdentity) return;
     const nowFollowing = await freenet.toggleFollow(currentIdentity, pubkey);
     if (nowFollowing) {
       followingKeys.push(pubkey);
-      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>Following</span></span>`;
+      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`;
     } else {
       followingKeys = followingKeys.filter((k) => k !== pubkey);
-      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>Follow</span></span>`;
+      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
     }
     renderFollowingList();
     timelinePosts = await freenet.getTimeline(currentIdentity);
@@ -6776,7 +6813,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   };
 
   uviewTalkBtn.onclick = () => {
-    if (!requireIdentity("send a direct message")) return;
+    if (!requireIdentity(t("send a direct message"))) return;
     userProfileModal.style.display = "none";
     openChatWithPeer(pubkey);
   };
@@ -6845,45 +6882,45 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
     shownTab = tab;
     userProfileModal.querySelector(".uview-layout")?.classList.toggle("uview-show-connections", tab === "connections");
     uviewTabs.querySelectorAll<HTMLElement>("button").forEach((b) => {
-      const t = b.dataset.tab as keyof typeof byTab | "connections";
-      b.setAttribute("aria-pressed", String(t === tab));
-      if (t === "connections") {
-        b.textContent = "🔗 Connections";
+      const tabOf = b.dataset.tab as keyof typeof byTab | "connections";
+      b.setAttribute("aria-pressed", String(tabOf === tab));
+      if (tabOf === "connections") {
+        b.textContent = t("🔗 Connections");
         return;
       }
-      if (t === "comments") {
-        b.textContent = commentsLoaded ? `💬 Comments (${byTab.comments.length})` : "💬 Comments";
+      if (tabOf === "comments") {
+        b.textContent = commentsLoaded ? `${t("💬 Comments")} (${byTab.comments.length})` : t("💬 Comments");
         return;
       }
-      if (t === "likes") {
-        b.textContent = likesLoaded ? `♥ Likes (${byTab.likes.length})` : "♥ Likes";
+      if (tabOf === "likes") {
+        b.textContent = likesLoaded ? `${t("♥ Likes")} (${byTab.likes.length})` : t("♥ Likes");
         return;
       }
       const label =
-        t === "posts"
-          ? "Posts"
-          : t === "reposts"
-            ? "Reposts"
-            : t === "moments"
-              ? "🖼️ Moments"
-              : t === "videos"
-                ? "📺 Videos"
-                : t === "boards"
-                  ? "📌 Boards"
-                  : "📰 Articles";
-      b.textContent = `${label} (${byTab[t].length})`;
+        tabOf === "posts"
+          ? t("Posts")
+          : tabOf === "reposts"
+            ? t("Reposts")
+            : tabOf === "moments"
+              ? t("🖼️ Moments")
+              : tabOf === "videos"
+                ? t("📺 Videos")
+                : tabOf === "boards"
+                  ? t("📌 Boards")
+                  : t("📰 Articles");
+      b.textContent = `${label} (${byTab[tabOf].length})`;
     });
     if (tab === "connections") return;
     const shouldMask = safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0";
 
     if (tab === "comments") {
       if (!commentsLoaded) {
-        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">Loading…</div>`;
+        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${t("Loading…")}</div>`;
         void loadProfileActivity();
         return;
       }
       if (byTab.comments.length === 0) {
-        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">No comments seen on this device yet. Comments live in the feed of the post they answer, so only the ones this device holds are listed.</div>`;
+        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${t("No comments seen on this device yet. Comments live in the feed of the post they answer, so only the ones this device holds are listed.")}</div>`;
         return;
       }
       uviewPostsGallery.innerHTML = byTab.comments
@@ -6891,13 +6928,13 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
           const art = parseArticleCaption(freenet.postEdit(post.author, post.id)?.caption ?? post.caption);
           const about = art ? `📰 ${art.title}` : (freenet.postEdit(post.author, post.id)?.caption ?? post.caption).slice(0, 90);
           const text = shouldMask ? maskProfanity(comment.text) : comment.text;
-          return `<div class="uview-post" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" role="button" tabindex="0" title="Open this post">
+          return `<div class="uview-post" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" role="button" tabindex="0" title="${t("Open this post")}">
             <div class="uview-post-head">
-              <div><span class="uview-post-author">On ${escapeHtml(getAuthorDisplayName(post.author))}'s post</span> <span class="uview-post-time">· ${formatTimeAgo(comment.timestamp)}</span></div>
+              <div><span class="uview-post-author">${t("On {name}'s post", { name: escapeHtml(getAuthorDisplayName(post.author)) })}</span> <span class="uview-post-time">· ${formatTimeAgo(comment.timestamp)}</span></div>
             </div>
             <div class="uview-post-body">
               <div class="uview-post-text">${renderCaption(text, getAuthorDisplayName)}</div>
-              <div class="uview-post-meta"><span>${escapeHtml(about)}</span><span class="uview-post-open">Open post →</span></div>
+              <div class="uview-post-meta"><span>${escapeHtml(about)}</span><span class="uview-post-open">${t("Open post →")}</span></div>
             </div>
           </div>`;
         })
@@ -6907,12 +6944,12 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
 
     if (tab === "likes") {
       if (!likesLoaded) {
-        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">Loading…</div>`;
+        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${t("Loading…")}</div>`;
         void loadProfileActivity();
         return;
       }
       if (byTab.likes.length === 0) {
-        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">No liked posts seen on this device yet. Likes live on the posts they target, so only the ones this device holds are listed.</div>`;
+        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${t("No liked posts seen on this device yet. Likes live on the posts they target, so only the ones this device holds are listed.")}</div>`;
         return;
       }
       uviewPostsGallery.innerHTML = byTab.likes
@@ -6924,18 +6961,18 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
           const comments = Object.values(post.comments ?? {}).filter((c) => c.text !== "").length;
           const modActions =
             post.author !== mePk
-              ? `<button type="button" class="btn-secondary btn-xs" data-uview-act="report" aria-label="Report post">🚩 Report</button><button type="button" class="btn-secondary btn-xs" data-uview-act="hide" aria-label="Hide author">Hide author</button>`
+              ? `<button type="button" class="btn-secondary btn-xs" data-uview-act="report" aria-label="${t("Report post")}">🚩 ${t("Report")}</button><button type="button" class="btn-secondary btn-xs" data-uview-act="hide" aria-label="${t("Hide author")}">${t("Hide author")}</button>`
               : "";
-          return `<div class="uview-post" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" role="button" tabindex="0" title="Open this post">
+          return `<div class="uview-post" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" role="button" tabindex="0" title="${t("Open this post")}">
             <div class="uview-post-head">
-              <div><span class="uview-post-author">${escapeHtml(getAuthorDisplayName(post.author))}</span> <span class="uview-post-time">· liked ${formatTimeAgo(ts)}</span></div>
+              <div><span class="uview-post-author">${escapeHtml(getAuthorDisplayName(post.author))}</span> <span class="uview-post-time">· ${t("liked {when}", { when: formatTimeAgo(ts) })}</span></div>
             </div>
             <div class="uview-post-body">
               ${art ? renderArticleFeedCardHtml(post, art) : cap ? `<div class="uview-post-text">${renderCaption(cap, getAuthorDisplayName)}</div>` : ""}
-              ${post.media_uri && !videoRef(post.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(post.media_uri)[0])} alt="Post" loading="lazy" decoding="async" /></div>` : ""}
+              ${post.media_uri && !videoRef(post.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(post.media_uri)[0])} alt="${t("Post")}" loading="lazy" decoding="async" /></div>` : ""}
               <div class="uview-post-meta">
                 <span>♥ ${likes} · 💬 ${comments}</span>
-                <span class="uview-post-actions">${modActions}<span class="uview-post-open">Open post →</span></span>
+                <span class="uview-post-actions">${modActions}<span class="uview-post-open">${t("Open post →")}</span></span>
               </div>
             </div>
           </div>`;
@@ -6947,21 +6984,21 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
 
     if (tab === "videos") {
       if (videoPosts.length === 0) {
-        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">No videos published on this channel yet.</div>`;
+        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${t("No videos published on this channel yet.")}</div>`;
         return;
       }
       uviewPostsGallery.innerHTML = `<div class="uview-channel-grid">${videoPosts
         .map((p) => {
           const likes = Object.values(p.likes ?? {}).filter((l) => l.liked).length;
           const comments = Object.values(p.comments ?? {}).filter((c) => c.text !== "").length;
-          const cap = captionOf(p) || "Video";
+          const cap = captionOf(p) || t("Video");
           // a sensitive video shows no poster here: Watch opens it behind the sensitive gate
           const poster = !p.is_nsfw && videoRef(p.media_uri)?.posterHash;
           return `<div class="uview-video-card" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(pubkey)}">
             <div class="uview-video-thumb">
               ${poster ? `<img class="uview-video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(p.media_uri!)}" alt="" />` : ""}
-              ${p.is_nsfw ? `<span class="uview-video-badge">Sensitive</span>` : ""}
-              <button type="button" class="btn-primary btn-sm uview-watch-btn" data-post-id="${escapeHtml(p.id)}" aria-label="Watch video">▶ Watch</button>
+              ${p.is_nsfw ? `<span class="uview-video-badge">${t("Sensitive")}</span>` : ""}
+              <button type="button" class="btn-primary btn-sm uview-watch-btn" data-post-id="${escapeHtml(p.id)}" aria-label="${t("Watch video")}">${t("▶ Watch")}</button>
             </div>
             <div class="uview-video-info">
               <div class="uview-video-title">${renderCaption(cap.slice(0, 110), getAuthorDisplayName)}</div>
@@ -6983,7 +7020,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
 
     if (tab === "articles") {
       if (articlePosts.length === 0) {
-        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">No articles published yet.</div>`;
+        uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${t("No articles published yet.")}</div>`;
         return;
       }
       uviewPostsGallery.innerHTML = `<div class="uview-boards-list">${articlePosts
@@ -6994,10 +7031,10 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
 
     if (tab === "boards") {
       const headerHtml = isSelf
-        ? `<div class="uview-boards-bar"><button type="button" class="btn-primary btn-sm" id="uview-new-board-btn">+ New Board</button></div>`
+        ? `<div class="uview-boards-bar"><button type="button" class="btn-primary btn-sm" id="uview-new-board-btn">${t("+ New Board")}</button></div>`
         : "";
       if (authorBoards.length === 0) {
-        uviewPostsGallery.innerHTML = `${headerHtml}<div style="font-size: 0.85rem; color: var(--text-muted);">No curated boards yet.</div>`;
+        uviewPostsGallery.innerHTML = `${headerHtml}<div style="font-size: 0.85rem; color: var(--text-muted);">${t("No curated boards yet.")}</div>`;
       } else {
         uviewPostsGallery.innerHTML = `${headerHtml}<div class="uview-boards-list">${authorBoards
           .map((b) => renderBoardSummaryCardHtml(b, shouldMask, isSelf))
@@ -7031,7 +7068,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             const bid = form.dataset.boardId;
             if (!bid) return;
             const title = form.querySelector<HTMLInputElement>(".board-edit-title")?.value.trim() || "";
-            if (!title) return showToast("Board title cannot be empty.", "error");
+            if (!title) return showToast(t("Board title cannot be empty."), "error");
             const desc = form.querySelector<HTMLInputElement>(".board-edit-desc")?.value.trim() || "";
             const vis = (form.querySelector<HTMLSelectElement>(".board-edit-vis")?.value === "private" ? "private" : "public") as "public" | "private";
             const local = loadLocalBoards(me.pubkey);
@@ -7045,7 +7082,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             if (updated.visibility === "public") {
               void freenet.publishPost(me, "thought", serializeBoardPostCaption(updated)).catch(() => {});
             }
-            showToast(`Updated board "${updated.title}".`, "info");
+            showToast(t('Updated board "{title}".', { title: updated.title }), "info");
             void openUserProfile(pubkey, "boards");
           });
         });
@@ -7067,7 +7104,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             if (updated.visibility === "public") {
               void freenet.publishPost(me, "thought", serializeBoardPostCaption(updated)).catch(() => {});
             }
-            showToast("Removed item from board.", "info");
+            showToast(t("Removed item from board."), "info");
             void openUserProfile(pubkey, "boards");
           });
         });
@@ -7075,7 +7112,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
           btn.addEventListener("click", async (ev) => {
             ev.stopPropagation();
             const bid = btn.dataset.boardId;
-            if (!bid || !(await confirmDialog("Delete this board? (Saved posts themselves are not deleted.)", { danger: true }))) return;
+            if (!bid || !(await confirmDialog(t("Delete this board? (Saved posts themselves are not deleted.)"), { danger: true }))) return;
             const local = loadLocalBoards(me.pubkey).filter((b) => b.id !== bid);
             saveLocalBoards(me.pubkey, local);
             const snapshotPosts = authorPosts.filter((p) => parseBoardPostCaption(captionOf(p))?.id === bid);
@@ -7083,7 +7120,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
               timelinePosts = timelinePosts.filter((p) => p.id !== sp.id);
               await freenet.deletePost(me, sp.id).catch(() => {});
             }
-            showToast("Board deleted.", "info");
+            showToast(t("Board deleted."), "info");
             void openUserProfile(pubkey, "boards");
           });
         });
@@ -7108,9 +7145,9 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
           const url = `${window.location.origin}${window.location.pathname}${boardPermalink(own, bid)}`;
           try {
             await navigator.clipboard.writeText(url);
-            showToast("Board link copied!", "info");
+            showToast(t("Board link copied!"), "info");
           } catch {
-            showToast("Could not copy link.", "error");
+            showToast(t("Could not copy link."), "error");
           }
         });
       });
@@ -7118,7 +7155,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
     }
 
     if (byTab[tab].length === 0) {
-      uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${tab === "posts" ? "No posts yet." : tab === "moments" ? "No moments yet." : "Nothing reposted yet."}</div>`;
+      uviewPostsGallery.innerHTML = `<div style="font-size: 0.85rem; color: var(--text-muted);">${tab === "posts" ? t("No posts yet.") : tab === "moments" ? t("No moments yet.") : t("Nothing reposted yet.")}</div>`;
       return;
     }
     const displayName = name || getAuthorDisplayName(pubkey);
@@ -7130,8 +7167,8 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
         const caption = captionOf(p);
         const own = tab === "reposts" ? repostText(caption) : caption;
         const comm = p.community_id ? `<span class="gram-badge">r/${escapeHtml(p.community_id.replace(/^c_/, ""))}</span>` : "";
-        const editedTag = edit ? ` · <span class="gram-edited" title="Edited ${formatTimeAgo(edit.ts)}">edited</span>` : "";
-        return `<div class="uview-post" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(pubkey)}" role="button" tabindex="0" title="Open this post">
+        const editedTag = edit ? ` · <span class="gram-edited" title="${t("Edited {when}", { when: formatTimeAgo(edit.ts) })}">${t("edited")}</span>` : "";
+        return `<div class="uview-post" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(pubkey)}" role="button" tabindex="0" title="${t("Open this post")}">
           <div class="uview-post-head">
             <div><span class="uview-post-author">${escapeHtml(displayName)}</span> <span class="uview-post-time">· ${formatTimeAgo(p.timestamp)}${editedTag}</span></div>
             ${comm}
@@ -7144,11 +7181,11 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
               if (bRef) return renderBoardSummaryCardHtml(bRef, shouldMask, false);
               return own ? `<div class="uview-post-text">${renderCaption(own, getAuthorDisplayName)}</div>` : "";
             })()}
-            ${p.media_uri && !videoRef(p.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(p.media_uri)[0])} alt="Post" loading="lazy" decoding="async" /></div>` : ""}
+            ${p.media_uri && !videoRef(p.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(p.media_uri)[0])} alt="${t("Post")}" loading="lazy" decoding="async" /></div>` : ""}
             ${tab === "reposts" ? repostCard(caption) : ""}
             <div class="uview-post-meta">
               <span>♥ ${likes} · 💬 ${comments}</span>
-              <span class="uview-post-open">Open post →</span>
+              <span class="uview-post-open">${t("Open post →")}</span>
             </div>
           </div>
         </div>`;
@@ -7203,7 +7240,7 @@ userProfileModal.addEventListener("click", (e) => {
       const toggleBtn = head.querySelector<HTMLButtonElement>(".blog-card-toggle");
       if (toggleBtn) {
         toggleBtn.setAttribute("aria-expanded", (!isCollapsed).toString());
-        toggleBtn.title = isCollapsed ? "Expand" : "Collapse";
+        toggleBtn.title = isCollapsed ? t("Expand") : t("Collapse");
       }
       if (isCollapsed) {
         card.querySelector<HTMLAudioElement>("audio")?.pause();
@@ -7265,7 +7302,7 @@ const boardCreateSaveBtn = document.getElementById("board-create-save-btn") as H
 let boardPickerTargetPost: Post | null = null;
 
 function openBoardPickerModal(post: Post | null) {
-  if (!requireIdentity("save to a board") || !currentIdentity) return;
+  if (!requireIdentity(t("save to a board")) || !currentIdentity) return;
   if (!boardPickerModal || !boardPickerExisting) return;
   boardPickerTargetPost = post;
   if (boardNewTitle) boardNewTitle.value = "";
@@ -7282,7 +7319,7 @@ function openBoardPickerModal(post: Post | null) {
             `</button>`
         )
         .join("")
-    : `<div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">No boards yet. Create your first one below!</div>`;
+    : `<div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">${t("No boards yet. Create your first one below!")}</div>`;
 
   boardPickerExisting.querySelectorAll<HTMLButtonElement>(".board-pick-btn").forEach((btn) => {
     btn.onclick = async () => {
@@ -7309,7 +7346,7 @@ function openBoardPickerModal(post: Post | null) {
         void freenet.publishPost(currentIdentity, "thought", serializeBoardPostCaption(list[idx])).catch(() => {});
       }
       boardPickerModal.style.display = "none";
-      showToast(`Saved to "${list[idx].title}"!`, "info");
+      showToast(t('Saved to "{title}"!', { title: list[idx].title }), "info");
       if (userProfileModal.style.display !== "none") drawUviewPosts("boards");
     };
   });
@@ -7325,7 +7362,7 @@ boardCreateSaveBtn?.addEventListener("click", async () => {
   if (!currentIdentity || !boardPickerModal) return;
   const title = boardNewTitle?.value.trim() || "";
   if (!title) {
-    showToast("Enter a board title.", "warning");
+    showToast(t("Enter a board title."), "warning");
     return;
   }
   const desc = boardNewDesc?.value.trim() || "";
@@ -7350,7 +7387,7 @@ boardCreateSaveBtn?.addEventListener("click", async () => {
     void freenet.publishPost(currentIdentity, "thought", serializeBoardPostCaption(board)).catch(() => {});
   }
   boardPickerModal.style.display = "none";
-  showToast(`Created board "${board.title}"!`, "info");
+  showToast(t('Created board "{title}"!', { title: board.title }), "info");
   if (userProfileModal.style.display !== "none") drawUviewPosts("boards");
 });
 
@@ -7429,7 +7466,7 @@ document.getElementById("open-debug-btn")!.addEventListener("click", () => {
     (p) => p.open(),
     (e) => {
       debugPageP = null;
-      showToast(`Could not open the Debug view: ${e?.message || e}`, "error");
+      showToast(t("Could not open the Debug view: {error}", { error: e?.message || e }), "error");
     },
   );
 });
@@ -7780,7 +7817,7 @@ async function notifCounts(): Promise<(n: NotificationItem) => boolean> {
 }
 
 openNotifsBtn.addEventListener("click", async () => {
-  if (!requireIdentity("view notifications") || !currentIdentity) return;
+  if (!requireIdentity(t("view notifications")) || !currentIdentity) return;
   // a click is the gesture the browser wants before it asks for permission to notify
   if (!toShell({ type: "notification_enable_prompt" })) {
     try {
@@ -7805,8 +7842,10 @@ async function renderNotifs(notifs: NotificationItem[]) {
     if (!p) return "";
     const postCaption = freenet.postEdit(p.author, p.id)?.caption ?? p.caption;
     const words = postCaption.trim().replace(/\s+/g, " ");
-    const label = words ? `\u201c${words.length > 60 ? words.slice(0, 60) + "\u2026" : words}\u201d` : p.media_uri ? (p.author === currentIdentity?.pubkey ? "your photo" : "a photo") : "";
-    return label ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">on ${escapeHtml(label)}</div>` : "";
+    const label = words
+      ? t("on {what}", { what: `\u201c${words.length > 60 ? words.slice(0, 60) + "\u2026" : words}\u201d` })
+      : p.media_uri ? (p.author === currentIdentity?.pubkey ? t("on your photo") : t("on a photo")) : "";
+    return label ? `<div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(label)}</div>` : "";
   };
 
   const icon = (paths: string) => `<svg viewBox="0 0 24 24" class="svg-icon icon-md" aria-hidden="true">${paths}</svg>`;
@@ -7815,32 +7854,32 @@ async function renderNotifs(notifs: NotificationItem[]) {
   const row = (n: NotificationItem) => `
       <div class="notif-item ${n.read ? "" : "unread"}" ${isRemoteKey(n.from) ? `data-fedi-notif="${remoteRows.push(n) - 1}"` : `data-notif-id="${escapeHtml(n.id)}"`}>
         <div class="notif-text">
-          ${n.type === "event" ? renderIcon("calendar", { className: "icon-xs", ariaLabel: "Event reminder" }) : ""}
+          ${n.type === "event" ? renderIcon("calendar", { className: "icon-xs", ariaLabel: t("Event reminder") }) : ""}
           ${
             isRemoteKey(n.from)
-              ? `<span style="font-weight: 700;" data-fedi-slot="from"></span> <span class="fedi-badge">${renderIcon("globe", { className: "icon-xs" })}<span>Fediverse</span></span>
+              ? `<span style="font-weight: 700;" data-fedi-slot="from"></span> <span class="fedi-badge">${renderIcon("globe", { className: "icon-xs" })}<span>${t("Fediverse")}</span></span>
           <span data-fedi-slot="text"></span>`
               : `<span style="font-weight: 700;" title="${escapeHtml(n.from)}">${escapeHtml(getAuthorDisplayName(n.from))}</span>
-          <span>${escapeHtml(n.text)}</span>`
+          <span>${escapeHtml(notifLabel(n.text))}</span>`
           }
           ${aboutPost(n.linkPostId)}
         </div>
         <span class="notif-time">${formatTimeAgo(n.timestamp)}</span>
         <div class="notif-actions">
-          ${notificationHasTarget(n) ? `<button type="button" class="notif-act" data-notif-act="open" title="Open" aria-label="Open">${icon('<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>')}</button>` : ""}
-          ${n.read ? "" : `<button type="button" class="notif-act" data-notif-act="read" title="Mark as read" aria-label="Mark as read">${icon('<path d="M20 6 9 17l-5-5"/>')}</button>`}
-          <button type="button" class="notif-act" data-notif-act="delete" title="Delete" aria-label="Delete">${icon('<path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>')}</button>
+          ${notificationHasTarget(n) ? `<button type="button" class="notif-act" data-notif-act="open" title="${t("Open")}" aria-label="${t("Open")}">${icon('<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>')}</button>` : ""}
+          ${n.read ? "" : `<button type="button" class="notif-act" data-notif-act="read" title="${t("Mark as read")}" aria-label="${t("Mark as read")}">${icon('<path d="M20 6 9 17l-5-5"/>')}</button>`}
+          <button type="button" class="notif-act" data-notif-act="delete" title="${t("Delete")}" aria-label="${t("Delete")}">${icon('<path d="M3 6h18"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>')}</button>
         </div>
       </div>
     `;
   const { main, others } = splitNotifs(notifs, await notifCounts());
   if (notifs.length === 0) {
-    notifsList.innerHTML = `<div class="empty-state">No notifications yet.</div>`;
+    notifsList.innerHTML = `<div class="empty-state">${t("No notifications yet.")}</div>`;
   } else {
     notifsList.innerHTML =
-      (main.length ? main.map(row).join("") : `<div class="empty-state">Nothing from your network.</div>`) +
+      (main.length ? main.map(row).join("") : `<div class="empty-state">${t("Nothing from your network.")}</div>`) +
       (others.length
-        ? `<details class="notif-others"><summary>Others (${others.length}): from people outside your network, they do not count as unread</summary>${others.map(row).join("")}</details>`
+        ? `<details class="notif-others"><summary>${t("Others ({n}): from people outside your network, they do not count as unread", { n: others.length })}</summary>${others.map(row).join("")}</details>`
         : "");
     notifsList.querySelectorAll<HTMLElement>("[data-fedi-notif]").forEach((el) => {
       const n = remoteRows[Number(el.dataset.fediNotif)];
@@ -7852,7 +7891,7 @@ async function renderNotifs(notifs: NotificationItem[]) {
         from.title = n.from.slice("fedi:".length);
       }
       const text = el.querySelector<HTMLElement>('[data-fedi-slot="text"]');
-      if (text) text.textContent = n.text;
+      if (text) text.textContent = notifLabel(n.text);
     });
   }
 }
@@ -8011,8 +8050,8 @@ async function openNotification(n: NotificationItem) {
         const existing = freenet.modDecisionFor(target);
         if (!existing) return;
         toasted = true;
-        const who = existing.moderator === currentIdentity!.pubkey ? "you" : `@${getAuthorDisplayName(existing.moderator)}`;
-        showToast(`Already ${existing.action} by ${who} (${formatTimeAgo(existing.ts)}).`, "info");
+        const who = existing.moderator === currentIdentity!.pubkey ? t("you") : `@${getAuthorDisplayName(existing.moderator)}`;
+        showToast(alreadyHandledText(existing.action, who, formatTimeAgo(existing.ts)), "info");
       };
       announceIfHandled();
       void refreshAllGlobalModLogs().then(() => {
@@ -8022,7 +8061,7 @@ async function openNotification(n: NotificationItem) {
     } else if (n.linkPostId) {
       await showMyPost(n.linkPostId, n.linkPostOwner, true);
       const repName = getAuthorDisplayName(n.from);
-      showToast(`Report from @${repName}: ${n.text}`, "info");
+      showToast(t("Report from @{name}: {text}", { name: repName, text: notifLabel(n.text) }), "info");
     }
   } else if (n.linkUrl && (n.type === "comment" || n.type === "mention" || !n.linkPostId)) {
     // fediverse activity (only this device writes linkUrl): a reply or mention lives on its server, as does the
@@ -8084,7 +8123,7 @@ notifsCloseBtn.addEventListener("click", () => {
 });
 
 document.getElementById("notifs-clear-btn")!.addEventListener("click", async () => {
-  if (!currentIdentity || !(await confirmDialog("Remove all notifications? This holds on your other devices too.", { danger: true }))) return;
+  if (!currentIdentity || !(await confirmDialog(t("Remove all notifications? This holds on your other devices too."), { danger: true }))) return;
   notifsModal.style.display = "none"; // close first: the log write below goes over the network
   await freenet.clearNotifications(currentIdentity);
   updateNotificationsBadge();
@@ -8108,8 +8147,8 @@ notifsMarkReadBtn.addEventListener("click", async () => {
 function updateNotifsSoundBtn() {
   const enabled = isSoundEnabled();
   if (notifsSoundBtn) {
-    notifsSoundBtn.innerHTML = `${renderIcon(enabled ? "volume2" : "volumeX", { className: "icon-xs" })}<span>${enabled ? "Sound on" : "Sound off"}</span>`;
-    notifsSoundBtn.title = enabled ? "Notification sound enabled (click to mute)" : "Notification sound muted (click to enable)";
+    notifsSoundBtn.innerHTML = `${renderIcon(enabled ? "volume2" : "volumeX", { className: "icon-xs" })}<span>${enabled ? t("Sound on") : t("Sound off")}</span>`;
+    notifsSoundBtn.title = enabled ? t("Notification sound enabled (click to mute)") : t("Notification sound muted (click to enable)");
   }
   if (settingsSoundToggle) {
     settingsSoundToggle.checked = enabled;
@@ -8149,7 +8188,7 @@ function alertUnread(notifs: NotificationItem[], unreadCount: number) {
     alerted.add(n.id);
     hasNew = true;
     if (document.hidden) {
-      const [title, body] = [getAuthorDisplayName(n.from), n.text];
+      const [title, body] = [getAuthorDisplayName(n.from), notifLabel(n.text)];
       if (toShell({ type: "notification", title, body, tag: n.id })) continue;
       try {
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
@@ -8240,7 +8279,7 @@ function renderTrending() {
         )
       : [];
   trendingEl.hidden = tags.length === 0;
-  setHtmlIfChanged(trendingEl, tags.length ? `<span>Trending</span>` + tags.map((t) => `<button type="button" class="trend-chip${t.toLowerCase() === activeTagFilter?.toLowerCase() ? " active" : ""}" aria-pressed="${t.toLowerCase() === activeTagFilter?.toLowerCase()}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join("") : "");
+  setHtmlIfChanged(trendingEl, tags.length ? `<span>${t("Trending")}</span>` + tags.map((t) => `<button type="button" class="trend-chip${t.toLowerCase() === activeTagFilter?.toLowerCase() ? " active" : ""}" aria-pressed="${t.toLowerCase() === activeTagFilter?.toLowerCase()}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join("") : "");
 }
 trendingEl.addEventListener("click", (e) => {
   const tag = (e.target as HTMLElement).closest<HTMLElement>(".trend-chip")?.dataset.tag;
@@ -8250,7 +8289,7 @@ trendingEl.addEventListener("click", (e) => {
 function setTagFilter(tag: string | null) {
   activeTagFilter = tag;
   if (activeTagFilter) {
-    if (activeFilterPrefix) activeFilterPrefix.textContent = "Filtered by tag:";
+    if (activeFilterPrefix) activeFilterPrefix.textContent = t("Filtered by tag:");
     activeFilterTag.textContent = `#${activeTagFilter}`;
     activeFilterBanner.style.display = "flex";
   } else {
@@ -8455,7 +8494,7 @@ function loadArticlesPage() {
         openPostInFeed: (postId, author) => void showMyPost(postId, author),
         saveToBoard: (post) => openBoardPickerModal(post),
         toggleLike: async (author, postId) => {
-          if (!requireIdentity("like articles") || !currentIdentity) return;
+          if (!requireIdentity(t("like articles")) || !currentIdentity) return;
           const me = currentIdentity.pubkey;
           const idx = timelinePosts.findIndex((p) => p.id === postId && p.author === author);
           const prevPost = idx !== -1 ? timelinePosts[idx] : undefined;
@@ -8477,7 +8516,7 @@ function loadArticlesPage() {
               timelinePosts[idx] = prevPost;
               scheduleRenderTimeline();
             }
-            showToast("Could not update like on Freenet.", "error");
+            showToast(t("Could not update like on Freenet."), "error");
             throw err;
           }
         },
@@ -8520,18 +8559,18 @@ function loadMusicPage() {
         shouldMaskBadWords: () => safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0",
         openUserWall: (pk) => void openUserProfile(pk),
         toggleFollow: async (pk) => {
-          if (!requireIdentity("follow artists") || !currentIdentity) {
+          if (!requireIdentity(t("follow artists")) || !currentIdentity) {
             return followingKeys.includes(pk);
           }
           const nowFollowing = await freenet.toggleFollow(currentIdentity, pk);
           followingKeys = nowFollowing ? [...new Set([...followingKeys, pk])] : followingKeys.filter((k) => k !== pk);
           renderFollowingList();
           scheduleRenderTimeline();
-          showToast(nowFollowing ? `Following ${getAuthorDisplayName(pk)}` : `Unfollowed ${getAuthorDisplayName(pk)}`, "info");
+          showToast(nowFollowing ? t("Following {name}", { name: getAuthorDisplayName(pk) }) : t("Unfollowed {name}", { name: getAuthorDisplayName(pk) }), "info");
           return nowFollowing;
         },
         shareReleaseToFeed: (item) => {
-          if (!requireIdentity("share releases to the feed")) return;
+          if (!requireIdentity(t("share releases to the feed"))) return;
           musicModal.style.display = "none";
           const link = `#/r/${item.id}.${item.params}`;
           postCaption.value = `🎵 Listening to **${item.title}** by ${item.artist}\n\n${link}`;
@@ -8573,24 +8612,24 @@ function renderFreeTunesRadio(): void {
     const playing = active?.channelId === ch.id;
     const nowText = playing && active
       ? maskText(`${active.track.title} — ${active.track.artist}`)
-      : "Syncs with FreeTunes catalog on Freenet";
+      : t("Syncs with FreeTunes catalog on Freenet");
     return (
       `<div class="spore-radio-card blog-post-card" data-ft-channel="${escapeHtml(ch.id)}">` +
       `<div class="blog-embed-card spore-radio-embed">` +
       `<div class="blog-embed-head">` +
       `<span class="blog-badge spore-radio-badge">&#x1F3B5; FreeTunes Radio</span>` +
-      `<span class="spore-radio-live-badge"><span class="spore-radio-pulse"></span>${playing ? "&#x1F534; TUNED IN" : "ON FREENET"}</span>` +
-      `<span class="spore-radio-ring-badge">Clock-Synced</span>` +
+      `<span class="spore-radio-live-badge"><span class="spore-radio-pulse"></span>${playing ? `&#x1F534; ${t("TUNED IN")}` : t("ON FREENET")}</span>` +
+      `<span class="spore-radio-ring-badge">${t("Clock-Synced")}</span>` +
       `</div>` +
       `<div class="spore-radio-body">` +
-      `<div class="spore-radio-station-title">${escapeHtml(ch.name)}</div>` +
-      `<div class="spore-radio-meta">${escapeHtml(ch.description)}</div>` +
+      `<div class="spore-radio-station-title">${escapeHtml(t(ch.name))}</div>` +
+      `<div class="spore-radio-meta">${escapeHtml(t(ch.description))}</div>` +
       `<div class="spore-radio-now-playing"><span class="spore-radio-np-icon">&#x1F3B5;</span> <span class="spore-radio-np-text">${escapeHtml(nowText)}</span></div>` +
       `</div>` +
       `<div class="spore-radio-footer">` +
       (playing
-        ? `<button type="button" class="btn-secondary btn-xs" data-ft-radio-stop="${escapeHtml(ch.id)}">&#x23F9; Stop</button>`
-        : `<button type="button" class="btn-primary btn-xs" data-ft-radio-play="${escapeHtml(ch.id)}" title="Plays directly inside Radica from Freenet (no IP leak)">&#x25B6; Listen in Radica</button>`) +
+        ? `<button type="button" class="btn-secondary btn-xs" data-ft-radio-stop="${escapeHtml(ch.id)}">&#x23F9; ${t("Stop")}</button>`
+        : `<button type="button" class="btn-primary btn-xs" data-ft-radio-play="${escapeHtml(ch.id)}" title="${t("Plays directly inside Radica from Freenet (no IP leak)")}">&#x25B6; ${t("Listen in Radica")}</button>`) +
       `</div>` +
       `</div>` +
       `</div>`
@@ -8599,18 +8638,18 @@ function renderFreeTunesRadio(): void {
 }
 
 radioFreetunesList?.addEventListener("click", async (e) => {
-  const t = e.target as HTMLElement;
-  const stopBtn = t.closest<HTMLButtonElement>("[data-ft-radio-stop]");
+  const target = e.target as HTMLElement;
+  const stopBtn = target.closest<HTMLButtonElement>("[data-ft-radio-stop]");
   if (stopBtn) {
     musicPage?.stopRadio(stopBtn.dataset.ftRadioStop as FreeTunesChannelId);
     renderFreeTunesRadio();
     return;
   }
-  const playBtn = t.closest<HTMLButtonElement>("[data-ft-radio-play]");
+  const playBtn = target.closest<HTMLButtonElement>("[data-ft-radio-play]");
   if (!playBtn || playBtn.getAttribute("aria-busy") === "true") return;
   const ch = FREETUNES_RADIO_CHANNELS.find((c) => c.id === playBtn.dataset.ftRadioPlay);
   if (!ch) return;
-  await withBusy(playBtn, "Tuning in…", async () => {
+  await withBusy(playBtn, t("Tuning in…"), async () => {
     const page = await loadMusicPage();
     const res = await page.playRadio(ch, () => {
       if (isOpen(radioModal)) renderFreeTunesRadio();
@@ -8635,12 +8674,12 @@ async function renderRadio(): Promise<void> {
           return (
             sporeRadioCard(`[${name}](spore:radio:${s.room})`) +
             `<div class="radio-station-actions"><span class="radio-station-genre">${s.genre ? clip(s.genre) : ""}</span>` +
-            `<button type="button" class="btn-secondary btn-xs" data-radio-hide="${escapeHtml(s.peer)}" aria-label="Hide station ${label}">Hide station</button>` +
-            `<button type="button" class="btn-secondary btn-xs" data-radio-report="${escapeHtml(s.peer)}" data-radio-room="${escapeHtml(s.room)}" data-radio-name="${label}" aria-label="Report station ${label}">Report</button></div>`
+            `<button type="button" class="btn-secondary btn-xs" data-radio-hide="${escapeHtml(s.peer)}" aria-label="${t("Hide station {name}", { name: label })}">${t("Hide station")}</button>` +
+            `<button type="button" class="btn-secondary btn-xs" data-radio-report="${escapeHtml(s.peer)}" data-radio-room="${escapeHtml(s.room)}" data-radio-name="${label}" aria-label="${t("Report station {name}", { name: label })}">${t("Report")}</button></div>`
           );
         })
         .join("")
-    : `<p class="empty-state">No station on air in Spore's lobby.</p>`;
+    : `<p class="empty-state">${t("No station on air in Spore's lobby.")}</p>`;
   void fillSporeRadio(radioList, (id) => freenet.appContract(id));
 }
 document.getElementById("open-radio-btn")?.addEventListener("click", () => {
@@ -8653,17 +8692,17 @@ document.getElementById("open-radio-btn")?.addEventListener("click", () => {
 document.getElementById("radio-refresh-btn")?.addEventListener("click", () => void renderRadio());
 document.getElementById("radio-close-btn")?.addEventListener("click", () => (radioModal.style.display = "none"));
 radioList.addEventListener("click", (e) => {
-  const t = e.target as HTMLElement;
-  const hide = t.closest<HTMLElement>("[data-radio-hide]");
+  const target = e.target as HTMLElement;
+  const hide = target.closest<HTMLElement>("[data-radio-hide]");
   if (hide) {
     hideStation(hide.dataset.radioHide!);
     // the card right before the actions row is this station's
     const room = hide.closest(".radio-station-actions")?.previousElementSibling?.getAttribute("data-dj-key");
     if (room) musicPage?.stopLive(room);
-    showToast("Station hidden on this device.", "info");
+    showToast(t("Station hidden on this device."), "info");
     return void renderRadio();
   }
-  const rep = t.closest<HTMLElement>("[data-radio-report]");
+  const rep = target.closest<HTMLElement>("[data-radio-report]");
   if (rep) {
     const { radioReport: peer, radioRoom: room } = rep.dataset;
     void reportContentTarget(`spore:${peer}`, room!, { label: rep.dataset.radioName }).then(() => {
@@ -8674,12 +8713,12 @@ radioList.addEventListener("click", (e) => {
 });
 
 // ---- Listen in Radica (TASK-116 phase 2, desktop): the host plays a station through rtc-node into the Music player ----
-const RADIO_IN_APP_PRIVACY = "Spore radio in Radica goes through rtc-node: the DJ and the libp2p relays see your IP address. The first start downloads rtc-node (about 43 MB).";
+const RADIO_IN_APP_PRIVACY = msg("Spore radio in Radica goes through rtc-node: the DJ and the libp2p relays see your IP address. The first start downloads rtc-node (about 43 MB).");
 const radioInAppToggle = document.getElementById("radio-inapp-toggle") as HTMLInputElement | null;
 const syncInAppListen = async () => setInAppListen(hasRadioHost() && getRadioInApp() && (await opusSupported(2)));
 /** The IP warning before the first use; true when the switch is now on. */
 async function enableRadioInApp(): Promise<boolean> {
-  if (!(await confirmDialog(`Listen to Spore radio in Radica?\n\n${RADIO_IN_APP_PRIVACY}`, { okLabel: "Turn on" }))) return false;
+  if (!(await confirmDialog(`${t("Listen to Spore radio in Radica?")}\n\n${t(RADIO_IN_APP_PRIVACY)}`, { okLabel: t("Turn on") }))) return false;
   setRadioInApp(true);
   if (radioInAppToggle) radioInAppToggle.checked = true;
   void syncInAppListen();
@@ -8712,9 +8751,9 @@ document.addEventListener("click", async (e) => {
   // radio_stop would reach the host after the new radio op and end the new station.
   musicPage?.stopLive();
   const started = listenInApp(invite);
-  await withBusy(btn, "Tuning in…", async () => {
+  await withBusy(btn, t("Tuning in…"), async () => {
     const r = await started;
-    if ("error" in r) return void showToast(`${r.error}. Try Listen in browser or Tune In on Spore.`, "error");
+    if ("error" in r) return void showToast(t("{error}. Try Listen in browser or Tune In on Spore.", { error: r.error }), "error");
     // card text is already masked by sporeRadioCard; the bar masks again by the reader's choice
     const title = card.querySelector(".spore-radio-station-title")?.textContent || "Spore Radio";
     const dj = card.querySelector(".spore-radio-meta b")?.textContent || "";
@@ -8784,7 +8823,7 @@ const reelsPlayer = createReelsPlayer({
     return { cleanup: () => {} };
   },
   toggleLike: async (author, postId) => {
-    if (!requireIdentity("like videos") || !currentIdentity) return;
+    if (!requireIdentity(t("like videos")) || !currentIdentity) return;
     const me = currentIdentity.pubkey;
     const idx = timelinePosts.findIndex((p) => p.id === postId && p.author === author);
     const prevPost = idx !== -1 ? timelinePosts[idx] : undefined;
@@ -8806,7 +8845,7 @@ const reelsPlayer = createReelsPlayer({
         timelinePosts[idx] = prevPost;
         scheduleRenderTimeline();
       }
-      showToast("Could not update like on Freenet.", "error");
+      showToast(t("Could not update like on Freenet."), "error");
       throw err;
     }
   },
@@ -8878,7 +8917,7 @@ function showProfilePage(show: boolean) {
     document.getElementById("pp-name")!.textContent = sidebarName.textContent;
     document.getElementById("pp-meta")!.textContent = sidebarHandle?.textContent ?? "";
     renderMyPohBadges();
-    setProfileBio(ppBio, currentProfile?.bio, "No bio yet.");
+    setProfileBio(ppBio, currentProfile?.bio, t("No bio yet."));
     renderMyProfilePageWallets();
     renderRoots();
     if (currentIdentity) {
@@ -8932,7 +8971,7 @@ document.getElementById("head-panel-btn")!.addEventListener("click", () => showP
 document.getElementById("panel-back-btn")!.addEventListener("click", () => showPanel(false));
 document.getElementById("pp-back-btn")!.addEventListener("click", () => showProfilePage(false));
 document.getElementById("head-profile-btn")!.addEventListener("click", () => {
-  if (!requireIdentity("view your profile")) return;
+  if (!requireIdentity(t("view your profile"))) return;
   showProfilePage(true);
 });
 const openMyPublicProfile = () => {
@@ -8968,14 +9007,14 @@ scopeExploreBtn.addEventListener("click", async () => {
 });
 
 scopeFollowingBtn.addEventListener("click", async () => {
-  if (!requireIdentity("view your following feed")) return;
+  if (!requireIdentity(t("view your following feed"))) return;
   currentFeedScope = "following";
   updateScopeBtnActive(scopeFollowingBtn);
   await reloadPosts();
 });
 
 function switchToMyPostsScope() {
-  if (!feedAuthor && !requireIdentity("view your posts")) return;
+  if (!feedAuthor && !requireIdentity(t("view your posts"))) return;
   currentFeedScope = "myposts";
   updateScopeBtnActive(scopeMyPostsBtn);
   activeCommunity = null;
@@ -8988,7 +9027,7 @@ function switchToMyPostsScope() {
 scopeMyPostsBtn.addEventListener("click", switchToMyPostsScope);
 
 scopeSavedBtn.addEventListener("click", async () => {
-  if (!requireIdentity("view saved posts")) return;
+  if (!requireIdentity(t("view saved posts"))) return;
   currentFeedScope = "saved";
   updateScopeBtnActive(scopeSavedBtn);
   await reloadPosts();
@@ -9016,7 +9055,7 @@ initPreferences({
   rerenderChat,
   reloadPosts,
   onCircleOnly: (on) => {
-    scopeExploreBtn.title = on ? "My circle only is on (Settings): Explore shows the people you follow" : "";
+    scopeExploreBtn.title = on ? t("My circle only is on (Settings): Explore shows the people you follow") : "";
     if (on && (currentFeedScope === "explore" || currentFeedScope === "media")) {
       currentFeedScope = "following";
       updateScopeBtnActive(scopeFollowingBtn);
@@ -9129,7 +9168,7 @@ initGreenhouse({
   hideAuthor: (pk) => hideAuthorWithToast(pk),
   requireIdentity,
   report: (author, id, reason) => {
-    if (!requireIdentity("report content")) return Promise.reject(new Error("Sign in first"));
+    if (!requireIdentity(t("report content"))) return Promise.reject(new Error("Sign in first"));
     return freenet.reportPost(author, id, reason, null, true);
   },
   shouldMaskBadWords: () => safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0",
@@ -9167,7 +9206,7 @@ initSupporterPanel({
 
 /** The invite link to a private room (its key in the fragment); archived River rooms have none. */
 async function inviteLinkOf(room: PrivateRoom): Promise<string | null> {
-  const name = await freenet.getPrivateRoomDecryptedName(currentIdentity!, room);
+  const name = await freenet.getPrivateRoomDecryptedName(currentIdentity!, room, true); // English: it travels in the link
   if (room.river) return null;
   const key = await freenet.getPrivateRoomKey(currentIdentity!, room);
   if (!key) return null;
@@ -9207,7 +9246,7 @@ async function handleJoinFromInviteUrl(urlStr: string): Promise<boolean> {
     const nameParam = params.get("name") || undefined;
 
     if (code) {
-      showToast("River invites no longer work: River rooms are retired. Ask the room owner for its new Radica invite link.", "warning", 6000);
+      showToast(t("River invites no longer work: River rooms are retired. Ask the room owner for its new Radica invite link."), "warning", 6000);
       return false;
     }
     const invite = inviteFromParams(params);
@@ -9239,11 +9278,11 @@ async function handleJoinFromInviteUrl(urlStr: string): Promise<boolean> {
     await selectPrivateRoom(room);
     await renderChatSidebar();
     await messengerChat.refreshInbox();
-    showToast(`Successfully joined ${room.is_channel ? "broadcast channel" : "private room"} "${name}"!`, "info");
+    showToast(room.is_channel ? t('Successfully joined broadcast channel "{name}"!', { name }) : t('Successfully joined private room "{name}"!', { name }), "info");
     return true;
   } catch (err) {
     console.error("Failed to auto-join private room from URL:", err);
-    showToast("Failed to join room: " + ((err as Error).message || err), "error");
+    showToast(t("Failed to join room: {error}", { error: (err as Error).message || String(err) }), "error");
     return false;
   }
 }
@@ -9252,7 +9291,7 @@ async function handleJoinFromInviteUrl(urlStr: string): Promise<boolean> {
 async function checkUrlInviteHash() {
   const hash = window.location.hash ? window.location.hash.substring(1) : "";
   if (!hash || !(hash.includes("join_room=") || hash.includes("river_invite="))) return;
-  if (!requireIdentity("accept an invite")) return;
+  if (!requireIdentity(t("accept an invite"))) return;
   await handleJoinFromInviteUrl(window.location.href);
 }
 
@@ -9260,10 +9299,11 @@ async function checkUrlInviteHash() {
 
 // Startup screen: shown until initial local/node setup and first feed paint complete (at most BOOT_MAX_MS)
 const BOOT_MAX_MS = 8000;
-const bootStep = (msg: string) => {
+/** `text`: English, marked with msg(). */
+function bootStep(text: string) {
   const p = document.getElementById("boot-msg");
-  if (p) p.textContent = msg;
-};
+  if (p) p.textContent = t(text);
+}
 function hideBoot() {
   const el = document.getElementById("boot-screen");
   if (!el || el.classList.contains("done")) return;
@@ -9279,6 +9319,76 @@ function syncSeasonal(): void {
   refreshSeasonal();
 }
 settingsSeasonalToggle?.addEventListener("change", () => setSeasonalEnabled(settingsSeasonalToggle.checked));
+
+let nodeOnline: boolean | null = null; // null until the first connection attempt ends
+function paintNodeStatus() {
+  if (nodeOnline === null) return;
+  freenetDot.classList.toggle("online", nodeOnline);
+  freenetStatusLabel.textContent = nodeOnline ? t("Your node is online") : t("Local-First Storage");
+  if (!nodeOnline) freenetStatusLabel.title = t("Freenet node unreachable: {error}", { error: String(freenet.connectError) });
+}
+
+function paintEcosystemFooter() {
+  const ecoFooter = document.getElementById("sidebar-ecosystem-footer");
+  if (ecoFooter) ecoFooter.innerHTML = ecosystemFooter(nodeOrigin());
+}
+
+function paintGuest() {
+  sidebarName.textContent = t("Guest");
+  if (sidebarHandle) sidebarHandle.textContent = t("@read-only");
+  const bio = t("Browsing public Freenet posts in read-only mode.");
+  setProfileBio(sidebarBio, bio, bio);
+}
+
+function paintPersonaTitles() {
+  if (!currentIdentity) return;
+  const { pubkey } = currentIdentity;
+  const persona = currentIdentity.personaName || personaName(pubkey);
+  myPubkeyBadge.title = t("Persona: {persona}\nPubkey: {pubkey}\nClick to manage identity", { persona, pubkey });
+  const handle = freenet.handleOf(pubkey);
+  if (sidebarHandle)
+    sidebarHandle.title = handle
+      ? t("Handle: @{handle}\nPersona: {persona}\nClick to open my profile", { handle, persona })
+      : t("Persona: {persona}\nClick to open my profile", { persona });
+}
+
+// Another interface language: i18n.ts has repainted the static markup, this redraws what main.ts and its glue modules made
+// (the lazy pages and preferences.ts register their own). A page that is closed is drawn again when it opens.
+onUiLang(() => {
+  paintTitle();
+  paintNodeStatus();
+  paintEcosystemFooter();
+  updateNotifsSoundBtn();
+  paintDashboardSlotSelects(loadDashboardSlots());
+  cardCache.clear();
+  renderTimeline(); // with the open Communities, Tube and single-post pages
+  renderTrending();
+  renderFollowingList(); // with the followers
+  renderDiscoveredPeers();
+  renderCommunities();
+  renderMyPohBadges();
+  if (isOpen(identityModal)) renderIdentityModal();
+  if (isOpen(updatesModal)) {
+    renderUpdatesList(showingAllUpdates);
+    paintUpdatesEcoCard();
+  }
+  if (isOpen(supportPage)) openSupportPage();
+  if (isOpen(appsModal)) renderAppsLauncher();
+  if (isOpen(mediaModal)) renderMediaGrid();
+  if (isOpen(radioModal)) void renderRadio();
+  if (isOpen(userProfileModal) && uviewKey.textContent) void openUserProfile(uviewKey.textContent);
+  if (isOpen(welcomeModal)) renderWelcomeSuggestions();
+  if (feedAuthor && !activeTagFilter && activeFilterPrefix) activeFilterPrefix.textContent = t("Viewing Wall:");
+  if (document.body.classList.contains("guest-mode")) paintGuest();
+  if (!currentIdentity) return;
+  paintPersonaTitles();
+  if (!profilePage.hidden) void showLinfa(document.getElementById("pp-linfa"), currentIdentity.pubkey);
+  for (const el of [sidebarBio, ppBio]) setProfileBio(el, currentProfile?.bio, t("No bio yet."));
+  void rerenderChat();
+  void renderChatSidebar();
+  if (isOpen(notifsModal)) void renderNotifs(shownNotifs);
+  if (isOpen(blocklistsModal)) showBlocklistTab(paneModeration?.style.display !== "none" ? "moderation" : "blocklists", false);
+});
 
 async function init() {
   initTheme();
@@ -9322,10 +9432,10 @@ async function init() {
         const cleanUrl = window.location.pathname + window.location.hash;
         window.history.replaceState(window.history.state, "", cleanUrl);
       } catch {}
-      if (!replayed) showToast(`Successfully signed in with Viso persona: ${personaName(persona)}!`, "info");
+      if (!replayed) showToast(t("Successfully signed in with Viso persona: {name}!", { name: personaName(persona) }), "info");
     } catch (err) {
       console.error("Viso sign-in verification error:", err);
-      showToast("Viso sign-in failed: " + ((err as Error).message || err), "error");
+      showToast(t("Viso sign-in failed: {error}", { error: (err as Error).message || String(err) }), "error");
       try {
         const cleanUrl = window.location.pathname + window.location.hash;
         window.history.replaceState(window.history.state, "", cleanUrl);
@@ -9363,15 +9473,12 @@ async function init() {
 
     document.body.classList.add("guest-mode");
     if (guestBanner) guestBanner.hidden = false;
-    sidebarName.textContent = "Guest";
-    if (sidebarHandle) sidebarHandle.textContent = "@read-only";
-    setProfileBio(sidebarBio, "Browsing public Freenet posts in read-only mode.", "Browsing public Freenet posts in read-only mode.");
+    paintGuest();
     sidebarAvatar.src = composerAvatar.src = generateDefaultAvatar("radica-guest");
     sidebarAvatar.onerror = composerAvatar.onerror = function (this: HTMLImageElement) {
       this.src = generateDefaultAvatar("radica-guest");
     };
-    const ecoFooter = document.getElementById("sidebar-ecosystem-footer");
-    if (ecoFooter) ecoFooter.innerHTML = ecosystemFooter(nodeOrigin());
+    paintEcosystemFooter();
 
     await checkUrlInviteHash();
     window.addEventListener("hashchange", () => checkUrlInviteHash());
@@ -9414,28 +9521,23 @@ async function init() {
       }
     });
 
-    bootStep("Connecting to your Freenet node…");
+    bootStep(msg("Connecting to your Freenet node…"));
     const connected = await freenet.connect();
     if (connected) {
       refreshTrustedBlocklists();
       void freenet.refreshLog("communities", true, true);
       void freenet.refreshLog("directory", false, true);
       void freenet.refreshLog("reports");
-      freenetDot.classList.add("online");
-      freenetStatusLabel.textContent = "Your node is online";
-      setChatStatus(true);
-    } else {
-      freenetDot.classList.remove("online");
-      setChatStatus(false);
-      freenetStatusLabel.textContent = "Local-First Storage";
-      freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
     }
+    nodeOnline = connected;
+    paintNodeStatus();
+    setChatStatus(connected);
     routeBootLink(postLink);
 
-    bootStep("Loading posts…");
+    bootStep(msg("Loading posts…"));
     await reloadPosts();
     if (!timelinePosts.length && connected) {
-      bootStep("Fetching new posts from the network…");
+      bootStep(msg("Fetching new posts from the network…"));
       const t0 = Date.now();
       while (!timelinePosts.length && Date.now() - t0 < 3500) await new Promise((r) => setTimeout(r, 150));
     }
@@ -9462,7 +9564,7 @@ async function init() {
     scheduleRenderTimeline();
   });
   if (certShowsHost(identity.cert))
-    showToast("Your Viso sign-in carries your node's address, and it is published with what you post. Sign out and sign in with Viso again to replace it with a generic one.", "warning", 15000);
+    showToast(t("Your Viso sign-in carries your node's address, and it is published with what you post. Sign out and sign in with Viso again to replace it with a generic one."), "warning", 15000);
 
   // Check if user followed an invite link hash or post permalink hash
   await checkUrlInviteHash();
@@ -9493,15 +9595,14 @@ async function init() {
   const personaBase58 = currentIdentity.personaName || personaName(currentIdentity.pubkey);
   const shortPersona = personaBase58.length > 10 ? `${personaBase58.slice(0, 10)}...` : personaBase58;
   myPubkeyBadge.textContent = `@${shortPersona}`;
-  myPubkeyBadge.title = `Persona: ${personaBase58}\nPubkey: ${currentIdentity.pubkey}\nClick to manage identity`;
   sidebarName.textContent = currentProfile?.display_name || `Persona @${shortPersona}`;
   renderMyPohBadges();
-  setProfileBio(sidebarBio, currentProfile?.bio, "No bio yet.");
+  setProfileBio(sidebarBio, currentProfile?.bio, t("No bio yet."));
   if (sidebarHandle) {
     const myH = freenet.handleOf(currentIdentity.pubkey);
     sidebarHandle.textContent = myH ? `@${myH}` : `@${shortPersona}`;
-    sidebarHandle.title = myH ? `Handle: @${myH}\nPersona: ${personaBase58}\nClick to open my profile` : `Persona: ${personaBase58}\nClick to open my profile`;
   }
+  paintPersonaTitles();
   sidebarAvatar.src = composerAvatar.src = currentProfile?.avatar_url || generateDefaultAvatar(currentIdentity.pubkey);
   sidebarAvatar.onerror = composerAvatar.onerror = function (this: HTMLImageElement) {
     this.src = generateDefaultAvatar(currentIdentity?.pubkey || "radica");
@@ -9560,10 +9661,10 @@ async function init() {
     if (mine.profile && (!currentProfile || (mine.profile.updated_at ?? 0) > (currentProfile.updated_at ?? 0))) {
       currentProfile = mine.profile;
       sidebarName.textContent = mine.profile.display_name;
-      setProfileBio(sidebarBio, mine.profile.bio, "No bio yet.");
+      setProfileBio(sidebarBio, mine.profile.bio, t("No bio yet."));
       if (profilePage && !profilePage.hidden) {
         document.getElementById("pp-name")!.textContent = mine.profile.display_name;
-        setProfileBio(ppBio, mine.profile.bio, "No bio yet.");
+        setProfileBio(ppBio, mine.profile.bio, t("No bio yet."));
       }
       if (mine.profile.avatar_url) sidebarAvatar.src = composerAvatar.src = mine.profile.avatar_url;
       freenet.knownPeers[currentIdentity!.pubkey] = { display_name: mine.profile.display_name, avatar_url: mine.profile.avatar_url };
@@ -9575,7 +9676,7 @@ async function init() {
       const myH = freenet.handleOf(currentIdentity!.pubkey);
       if (myH && sidebarHandle.textContent !== `@${myH}`) {
         sidebarHandle.textContent = `@${myH}`;
-        sidebarHandle.title = `Handle: @${myH}\nPersona: ${personaBase58}\nClick to open my profile`;
+        paintPersonaTitles();
       }
     }
     if (!isMessengerMode()) {
@@ -9636,11 +9737,10 @@ async function init() {
   if (currentIdentity) {
     updateChatBadge();
   }
-  const ecoFooter = document.getElementById("sidebar-ecosystem-footer");
-  if (ecoFooter) ecoFooter.innerHTML = ecosystemFooter(nodeOrigin());
+  paintEcosystemFooter();
 
   // Connect to Freenet Node
-  bootStep("Connecting to your Freenet node…");
+  bootStep(msg("Connecting to your Freenet node…"));
   const connected = await freenet.connect();
   if (connected) {
     // Own profile & feed first, then communities/directory/moderation, then room access & deferred profile extras.
@@ -9656,15 +9756,10 @@ async function init() {
     setTimeout(() => {
       void freenet.refreshProfileExtras(currentIdentity!.pubkey, { force: false, urgent: false }).then(() => refreshOpenProfileExtrasUI());
     }, 1500);
-    freenetDot.classList.add("online");
-    freenetStatusLabel.textContent = "Your node is online";
-    setChatStatus(true);
-  } else {
-    freenetDot.classList.remove("online");
-    setChatStatus(false);
-    freenetStatusLabel.textContent = "Local-First Storage";
-    freenetStatusLabel.title = `Freenet node unreachable: ${freenet.connectError}`;
   }
+  nodeOnline = connected;
+  paintNodeStatus();
+  setChatStatus(connected);
   if (isMessengerApp) {
     setChatFullscreen(true);
     if (!isOpen(chatModal)) openChatBtn.click();
@@ -9675,10 +9770,10 @@ async function init() {
   routeBootLink(postLink);
 
   // Load Timeline (Explore by default so all posts on network are immediately visible)
-  bootStep("Loading posts…");
+  bootStep(msg("Loading posts…"));
   await reloadPosts();
   if (!timelinePosts.length && connected) {
-    bootStep("Fetching new posts from the network…");
+    bootStep(msg("Fetching new posts from the network…"));
     const t0 = Date.now();
     while (!timelinePosts.length && Date.now() - t0 < 3500) await new Promise((r) => setTimeout(r, 150));
   }

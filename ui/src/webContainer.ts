@@ -9,6 +9,7 @@ import { ByteBuffer } from "flatbuffers"; // freenet-stdlib's own decoder (its d
 import * as xzModule from "xz-decompress";
 import { fingerprintOf } from "../scripts/heavy.mjs";
 import { pageAuthToken, wsUrl } from "./network.ts";
+import { t } from "./i18n.ts";
 
 // a webpack UMD bundle: Vite exposes its named export, Node only its module.exports as default
 const { XzReadableStream } = (xzModule as unknown as { default?: typeof xzModule }).default ?? xzModule;
@@ -79,7 +80,7 @@ export async function unpackWebContainer(state: Uint8Array): Promise<Map<string,
  * The root index.html is not covered by the fingerprint, so it is dropped. */
 export async function verifiedFiles(state: Uint8Array, fingerprint: string): Promise<Map<string, Uint8Array>> {
   const files = await unpackWebContainer(state);
-  if (!fingerprint || fingerprintOf(files) !== fingerprint) throw new Error("files do not match this Radica version");
+  if (!fingerprint || fingerprintOf(files) !== fingerprint) throw new Error(t("files do not match this Radica version"));
   files.delete("index.html");
   return files;
 }

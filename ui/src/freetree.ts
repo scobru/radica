@@ -5,6 +5,7 @@
 
 import { escapeHtml as esc } from "./html.ts";
 import { defaultNodeOrigin } from "./orto.ts";
+import { t } from "./i18n.ts";
 
 /** Published Freetree web container contract key on Freenet. */
 export const FREETREE_SITE = "4SC5QCzLzKWH9BSFFybivTynfBRkPw3PtXwegjXbPm8x";
@@ -118,20 +119,20 @@ export function freetreeCard(caption: string, origin = defaultNodeOrigin()): str
 
   const href = freetreeHref(origin, ref.prefix);
   const displayTitle = ref.prefix
-    ? isRawRef(ref.prefix) ? `${refLabel(ref.prefix)} on Freetree` : `@${ref.prefix} on Freetree`
-    : "Freetree — Decentralized Linktree";
+    ? t("{name} on Freetree", { name: isRawRef(ref.prefix) ? refLabel(ref.prefix) : `@${ref.prefix}` })
+    : t("Freetree — Decentralized Linktree");
 
   return (
     `<div class="freetree-card blog-post-card"` + (ref.prefix && !isRawRef(ref.prefix) ? ` data-freetree-prefix="${esc(ref.prefix)}"` : "") + `>` +
     `<div class="blog-embed-card">` +
     `<div class="blog-embed-head">` +
-    `<span class="blog-badge freetree-badge">&#x1F332; Freetree Hub</span>` +
+    `<span class="blog-badge freetree-badge">&#x1F332; ${t("Freetree Hub")}</span>` +
     `<span class="blog-embed-sitename">${ref.prefix ? (isRawRef(ref.prefix) ? esc(refLabel(ref.prefix)) : `@${esc(ref.prefix)}`) : "Freenet"}</span>` +
     `</div>` +
     `<a class="blog-embed-title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(displayTitle)}</a>` +
-    `<p class="blog-embed-excerpt">Your links in Markdown, as a fast, elegant Linktree profile on Freenet.</p>` +
+    `<p class="blog-embed-excerpt">${t("Your links in Markdown, as a fast, elegant Linktree profile on Freenet.")}</p>` +
     `<div class="blog-embed-footer">` +
-    `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open on Freetree \u2197</a>` +
+    `<a class="blog-embed-read" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t("Open on {app}", { app: "Freetree" })} \u2197</a>` +
     `</div>` +
     `</div>` +
     `</div>`
@@ -150,12 +151,12 @@ export function freetreeProfileCard(
     `<div class="blog-card-head">` +
     `<span class="link-card-icon" aria-hidden="true">&#x1F332;</span>` +
     `<span class="link-card-text">` +
-    `<span class="link-card-host">Hub on Freetree</span>` +
+    `<span class="link-card-host">${t("Hub on Freetree")}</span>` +
     `<span class="link-card-title">${esc(refLabel(prefix))}</span>` +
-    `<span class="blog-card-desc">Decentralized link profile on Freenet</span>` +
+    `<span class="blog-card-desc">${t("Decentralized link profile on Freenet")}</span>` +
     `</span>` +
     `<div class="blog-card-actions">` +
-    `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Open on Freetree" aria-label="Open on Freetree">\u2197</a>` +
+    `<a class="blog-card-open" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${t("Open on {app}", { app: "Freetree" })}" aria-label="${t("Open on {app}", { app: "Freetree" })}">\u2197</a>` +
     `</div>` +
     `</div>` +
     `</div>`

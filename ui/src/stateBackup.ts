@@ -7,6 +7,7 @@ import { overlayFeed } from "./feedmerge.ts";
 import { sanitizeFeedState, verifyFeedProfile, type FeedVerifyFn } from "./feedVerify.ts";
 import { compactLog, dedupeChat, type LogEntry } from "./logfold.ts";
 import { FORBIDDEN_PROTO_KEYS, isDurableStorageKey } from "./storageKeys.ts";
+import { t } from "./i18n.ts";
 
 export const STATE_BACKUP_VERSION = 1;
 export const DISMISSED_NOTICE_KEY = "radica_dismissed_notice";
@@ -153,8 +154,8 @@ export async function importStateBackup(
   const now = opts.now ?? Date.now();
   const me = opts.pubkey.toLowerCase();
   const backup = typeof rawInput === "string" ? parse(rawInput) : rawInput;
-  if (!isObj(backup) || backup.version !== STATE_BACKUP_VERSION || !isObj(backup.storage)) throw new Error("Not a Radica backup file");
-  if (typeof backup.pubkey !== "string" || backup.pubkey.toLowerCase() !== me) throw new Error("This backup belongs to another identity");
+  if (!isObj(backup) || backup.version !== STATE_BACKUP_VERSION || !isObj(backup.storage)) throw new Error(t("Not a Radica backup file"));
+  if (typeof backup.pubkey !== "string" || backup.pubkey.toLowerCase() !== me) throw new Error(t("This backup belongs to another identity"));
   const src = backup.storage as Record<string, unknown>;
   const get = (k: string): string | null => (typeof src[k] === "string" ? (src[k] as string) : null);
 

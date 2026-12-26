@@ -8,6 +8,7 @@ import { escapeHtml as esc } from "./html.ts";
 import { opusSink } from "./opusPlayback.ts";
 import { onRadioEvent, requestRadio, rtcHost, type RtcRadio } from "./rtcHost.ts";
 import { safeStorage } from "./storage.ts";
+import { t } from "./i18n.ts";
 
 export const SPORE_REPO = "https://github.com/scobru/spore";
 // shortcut: BLAKE3 of spore's src/wasm/radio_contract.wasm, pinned; a rebuilt contract reads "unknown" until bumped.
@@ -184,15 +185,14 @@ export function sporeRadioLink(caption: string): SporeRadioRef | null {
 // Last read of each room, by exact room id (the contract key is case-sensitive).
 const rooms = new Map<string, { at: number; station: RadioStation | null; read: Promise<void> }>();
 
-const BADGES: Record<RadioStatus, [cls: string, html: string]> = {
-  online: ["spore-radio-live-badge", `<span class="spore-radio-pulse"></span>🔴 LIVE NOW`],
-  offline: ["spore-radio-offline-badge", "⚪ OFFLINE"],
-  unknown: ["spore-radio-offline-badge", "⚪ STATUS UNKNOWN"],
-};
+const badgeOf = (status: RadioStatus): [cls: string, html: string] =>
+  status === "online"
+    ? ["spore-radio-live-badge", `<span class="spore-radio-pulse"></span>${t("🔴 LIVE NOW")}`]
+    : ["spore-radio-offline-badge", status === "offline" ? t("⚪ OFFLINE") : t("⚪ STATUS UNKNOWN")];
 
 const shortId = (id: string): string => (id.length > 12 ? `${id.slice(0, 8)}...` : id);
 const djText = (id: string, s?: RadioStation | null): string => `@${s?.dj_name ? maskText(s.dj_name) : shortId(id)}`;
-const nowText = (s?: RadioStation | null): string => maskText(s?.now_playing || "Continuous P2P Audio Stream");
+const nowText = (s?: RadioStation | null): string => maskText(s?.now_playing || t("Continuous P2P Audio Stream"));
 
 /** Render a Spore Radio Card in feeds, chat, communities and profiles */
 export function sporeRadioCard(caption: string): string {
@@ -201,7 +201,7 @@ export function sporeRadioCard(caption: string): string {
 
   const station = rooms.get(ref.djKey)?.station;
   const status = radioStatus(station);
-  const [badgeClass, badgeHtml] = BADGES[status];
+  const [badgeClass, badgeHtml] = badgeOf(status);
   const title = maskText(station?.station_name || ref.stationName || `Spore FM (@${shortId(ref.djKey)})`);
   const sporeUri = `spore:radio:${ref.djKey}`;
 
@@ -211,28 +211,28 @@ export function sporeRadioCard(caption: string): string {
     `<div class="blog-embed-head">` +
     `<span class="blog-badge spore-radio-badge">&#x1F4FB; Spore Radio</span>` +
     `<span class="${badgeClass}" data-status="${status}">${badgeHtml}</span>` +
-    `<span class="spore-radio-ring-badge">4-Slot Ring Buffer</span>` +
+    `<span class="spore-radio-ring-badge">${t("4-Slot Ring Buffer")}</span>` +
     `</div>` +
     `<div class="spore-radio-body">` +
     `<div class="spore-radio-station-title">${esc(title)}</div>` +
-    `<div class="spore-radio-meta">DJ: <b>${esc(djText(ref.djKey, station))}</b> \u00B7 <span class="spore-radio-protocol">Freenet P2P Stream</span></div>` +
+    `<div class="spore-radio-meta">DJ: <b>${esc(djText(ref.djKey, station))}</b> \u00B7 <span class="spore-radio-protocol">${t("Freenet P2P Stream")}</span></div>` +
     `<div class="spore-radio-now-playing">` +
     `<span class="spore-radio-np-icon">&#x1F3B5;</span> ` +
     `<span class="spore-radio-np-text">${esc(nowText(station))}</span>` +
     `</div>` +
     `</div>` +
     `<div class="spore-radio-footer">` +
-    `<a class="btn-primary btn-xs spore-radio-listen-btn" href="${esc(sporeUri)}" target="_blank" rel="noopener noreferrer" title="Tune in via Spore Desktop Client">` +
-    `&#x25B6; Tune In on Spore` +
+    `<a class="btn-primary btn-xs spore-radio-listen-btn" href="${esc(sporeUri)}" target="_blank" rel="noopener noreferrer" title="${t("Tune in via Spore Desktop Client")}">` +
+    `&#x25B6; ${t("Tune In on Spore")}` +
     `</a>` +
-    `<button type="button" class="btn-secondary btn-xs spore-radio-app-btn" hidden title="Plays in Radica's Music player through rtc-node: the DJ and relays see your IP address">` +
-    `&#x1F3A7; Listen in Radica` +
+    `<button type="button" class="btn-secondary btn-xs spore-radio-app-btn" hidden title="${t("Plays in Radica's Music player through rtc-node: the DJ and relays see your IP address")}">` +
+    `&#x1F3A7; ${t("Listen in Radica")}` +
     `</button>` +
-    `<a class="btn-secondary btn-xs spore-radio-web-btn" hidden target="_blank" rel="noopener noreferrer" title="Opens Spore's web listener: the DJ or relay sees your IP address">` +
-    `&#x1F3A7; Listen in browser` +
+    `<a class="btn-secondary btn-xs spore-radio-web-btn" hidden target="_blank" rel="noopener noreferrer" title="${t("Opens Spore's web listener: the DJ or relay sees your IP address")}">` +
+    `&#x1F3A7; ${t("Listen in browser")}` +
     `</a>` +
-    `<a class="btn-secondary btn-xs" href="${esc(SPORE_REPO)}" target="_blank" rel="noopener noreferrer" title="About Spore Client">` +
-    `About Spore \u2197` +
+    `<a class="btn-secondary btn-xs" href="${esc(SPORE_REPO)}" target="_blank" rel="noopener noreferrer" title="${t("About Spore Client")}">` +
+    `${t("About Spore")} \u2197` +
     `</a>` +
     `</div>` +
     `</div>` +
@@ -265,7 +265,7 @@ export async function fillSporeRadio(
       const badge = card.querySelector("[data-status]");
       // rewritten only on a change, so the live pulse does not restart on every pass
       if (badge && badge.getAttribute("data-status") !== status) {
-        [badge.className, badge.innerHTML] = BADGES[status];
+        [badge.className, badge.innerHTML] = badgeOf(status);
         badge.setAttribute("data-status", status);
       }
       const set = (selector: string, text: string) => {
@@ -310,7 +310,7 @@ export type InAppListen = { stream: MediaStream; route: RtcRadio["route"]; stop:
  *  synchronously, so it may start. `stop()` (idempotent) ends the station and frees the audio. */
 export function listenInApp(invite: string): Promise<InAppListen> {
   const decoded = decodeSporeInvite(invite);
-  if (!decoded) return Promise.resolve({ error: "This station's invite cannot be used" });
+  if (!decoded) return Promise.resolve({ error: t("This station's invite cannot be used") });
   const ctx = new AudioContext({ sampleRate: 48_000 });
   void ctx.resume().catch(() => {});
   const out = ctx.createMediaStreamDestination();
@@ -332,7 +332,7 @@ export function listenInApp(invite: string): Promise<InAppListen> {
   return requestRadio(decoded).then((r) => {
     if (r?.state !== "playing") {
       stop();
-      return { error: r?.error || "The app did not start the station" };
+      return { error: r?.error || t("The app did not start the station") };
     }
     alive = setInterval(() => rtcHost({ v: 1, op: "radio_alive" }), 5_000);
     return { stream: out.stream, route: r.route, stop };

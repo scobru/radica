@@ -1,4 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
+import { t } from "./i18n.ts";
 import type { ChatMessage } from "./types.ts";
 
 export interface PreviewItem {
@@ -109,11 +110,10 @@ export function computeLogJoins(roomId: string, entries: { author: string; ts: n
 
 /** Format River-style join announcement: "A joined", "A and B joined", or "N people joined". */
 export function formatJoinNotice(members: string[], me: string, getDisplayName: (pk: string) => string): string {
-  const names = members.map((pk) => (pk === me ? "You" : getDisplayName(pk)));
-  if (names.length === 1) return `${names[0]} joined`;
-  if (names.length === 2) return `${names[0]} and ${names[1]} joined`;
-  if (names.length <= 4) return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} joined`;
-  return `${names.length} people joined`;
+  const names = members.map((pk) => (pk === me ? t("You") : getDisplayName(pk)));
+  if (names.length === 1) return t("{name} joined", { name: names[0] });
+  if (names.length <= 4) return t("{names} and {last} joined", { names: names.slice(0, -1).join(", "), last: names[names.length - 1] });
+  return t("{n} people joined", { n: names.length });
 }
 
 

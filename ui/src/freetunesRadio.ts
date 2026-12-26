@@ -2,6 +2,7 @@
 // Zero DOM dependencies so it can be unit-tested directly in Node.
 import { filterFreetunesReleases } from "./audioPlayer.ts";
 import type { FtRelease, FtReleaseItem } from "./freetunes.ts";
+import { msg, t } from "./i18n.ts";
 
 export type FreeTunesChannelId = "freetunes-mix" | "freetunes-following";
 
@@ -15,14 +16,14 @@ export interface FreeTunesRadioChannel {
 export const FREETUNES_RADIO_CHANNELS: readonly FreeTunesRadioChannel[] = [
   {
     id: "freetunes-mix",
-    name: "FreeTunes Mix",
-    description: "Same track, same second for everyone across listed FreeTunes releases on Freenet.",
+    name: msg("FreeTunes Mix"),
+    description: msg("Same track, same second for everyone across listed FreeTunes releases on Freenet."),
     onlyFollowing: false,
   },
   {
     id: "freetunes-following",
-    name: "Following Artists",
-    description: "Clock-synced FreeTunes radio from artists you follow.",
+    name: msg("Following Artists"),
+    description: msg("Clock-synced FreeTunes radio from artists you follow."),
     onlyFollowing: true,
   },
 ];
@@ -77,9 +78,9 @@ export function buildFreeTunesRadioPlaylist(
         releaseId: item.id,
         params: item.params,
         trackIndex: idx,
-        title: tr.title || "Untitled",
-        artist: rel.artist || item.artist || "Unknown artist",
-        releaseTitle: rel.title || item.title || "Untitled",
+        title: tr.title || t("Untitled"),
+        artist: rel.artist || item.artist || t("Unknown artist"),
+        releaseTitle: rel.title || item.title || t("Untitled"),
         owner: item.owner,
         coverId: rel.cover || item.cover,
         durationMs: tr.ms,

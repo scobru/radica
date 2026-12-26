@@ -24,6 +24,7 @@ import { fillFreetunes, freetunesCard } from "./freetunes.ts";
 import { freenamesCard, fillFreenames } from "./freenames.ts";
 import { promptDialog, showToast } from "./dialogs.ts";
 import { imeComposing } from "./messengerLogic.ts";
+import { t, tn, uiLocale } from "./i18n.ts";
 import { escapeHtml, safeUrl } from "./html.ts";
 import { repostCard, repostRef, repostText, type RepostRef } from "./repost.ts";
 import { canEditCommunity, isPostDeletedInCommunity } from "./logfold";
@@ -192,18 +193,18 @@ function setRedditComposeFlair(flair: PostCategory) {
 }
 
 async function createCommunityFromPage(prefillName = "") {
-  if (!requireIdentity("create a community")) return;
+  if (!requireIdentity(t("create a community"))) return;
   const candidate = prefillName.trim() || commPageSearch.value.trim();
   const candidateSlug = slugOf(candidate);
   const exactFromSearch = candidateSlug ? S.allCommunities.find((c) => c.slug === candidateSlug) : undefined;
   const raw =
     prefillName.trim() ||
     (candidate && candidateSlug && !exactFromSearch ? candidate.replace(/^r\//i, "") : "") ||
-    ((await promptDialog("Enter new community name (e.g. Freenet builders):")) ?? "").trim();
+    ((await promptDialog(t("Enter new community name (e.g. Freenet builders):"))) ?? "").trim();
   if (!raw) return;
   const slug = slugOf(raw);
   if (!slug) {
-    showToast("Use letters or numbers for the community slug.", "warning");
+    showToast(t("Use letters or numbers for the community slug."), "warning");
     return;
   }
   const existing = S.allCommunities.find((c) => c.slug === slug);
@@ -240,7 +241,7 @@ function renderCommunitiesPage() {
     S.selectedRedditCommunity = fresh;
   }
 
-  communitiesCountPill.textContent = `${visibleComms.length} ${visibleComms.length === 1 ? "community" : "communities"}`;
+  communitiesCountPill.textContent = tn(visibleComms.length, "{n} community", "{n} communities");
 
   // Moderation & blocklists filters aligned with main feed
   const policy = getModerationPolicy();
@@ -277,11 +278,11 @@ function renderCommunitiesPage() {
     `<button type="button" class="comm-pill ${!S.selectedRedditCommunity ? "active" : ""}" aria-pressed="${!S.selectedRedditCommunity}" data-comm-id="">${renderIcon("globe", { className: "icon-xs" })} r/all <span class="comm-pill-count">${allCommPosts.length}</span></button>`,
     ...finder.shown.map((c) => {
       const active = S.selectedRedditCommunity?.id === c.id;
-      const joinedDot = isJoined(c) ? `<span class="comm-pill-joined" title="Joined">●</span>` : "";
+      const joinedDot = isJoined(c) ? `<span class="comm-pill-joined" title="${t("Joined")}">●</span>` : "";
       return `<button type="button" class="comm-pill ${active ? "active" : ""}" aria-pressed="${active}" data-comm-id="${escapeHtml(c.id)}" title="${escapeHtml(c.name)}">${joinedDot}r/${escapeHtml(c.slug)} <span class="comm-pill-count">${postCounts.get(c.id) ?? 0}</span></button>`;
     }),
     typedSlug && !slugTaken
-      ? `<button type="button" class="comm-pill comm-pill-create" data-create-slug="${escapeHtml(typedSlug)}">+ Create r/${escapeHtml(typedSlug)}</button>`
+      ? `<button type="button" class="comm-pill comm-pill-create" data-create-slug="${escapeHtml(typedSlug)}">+ ${t("Create r/{slug}", { slug: escapeHtml(typedSlug) })}</button>`
       : "",
   ]
     .filter(Boolean)
@@ -296,7 +297,7 @@ function renderCommunitiesPage() {
     (prevSelectVal && commById.has(prevSelectVal) ? prevSelectVal : sortedForSelect[0]?.id ?? "");
 
   if (sortedForSelect.length === 0) {
-    setHtmlIfChanged(redditPostCommSelect, `<option value="">No communities yet — create one first</option>`);
+    setHtmlIfChanged(redditPostCommSelect, `<option value="">${t("No communities yet — create one first")}</option>`);
   } else {
     setHtmlIfChanged(
       redditPostCommSelect,
@@ -324,22 +325,22 @@ function renderCommunitiesPage() {
         <div class="reddit-hero-badge">r/${escapeHtml(c.slug)}</div>
         <div class="reddit-hero-titles">
           <h4 class="reddit-hero-name">${escapeHtml(c.name)}</h4>
-          <p class="reddit-hero-desc">${c.description ? linkify(c.description) : "Decentralized Freenet community forum."}</p>
+          <p class="reddit-hero-desc">${c.description ? linkify(c.description) : t("Decentralized Freenet community forum.")}</p>
           <div class="reddit-hero-meta">
-            <span>${renderIcon("users", { className: "icon-xs" })} <b>${c.members.length}</b> ${c.members.length === 1 ? "member" : "members"}</span>
+            <span>${renderIcon("users", { className: "icon-xs" })} ${tn(c.members.length, "<b>{n}</b> member", "<b>{n}</b> members")}</span>
             <span>·</span>
-            <span>${renderIcon("messageSquare", { className: "icon-xs" })} <b>${commThreads}</b> ${commThreads === 1 ? "thread" : "threads"}</span>
+            <span>${renderIcon("messageSquare", { className: "icon-xs" })} ${tn(commThreads, "<b>{n}</b> thread", "<b>{n}</b> threads")}</span>
             <span>·</span>
-            <span>${renderIcon("shield", { className: "icon-xs" })} <b>${c.moderators.length}</b> ${c.moderators.length === 1 ? "mod" : "mods"}</span>
+            <span>${renderIcon("shield", { className: "icon-xs" })} ${tn(c.moderators.length, "<b>{n}</b> mod", "<b>{n}</b> mods")}</span>
           </div>
         </div>
       </div>
       <div class="reddit-hero-actions">
-        <button type="button" class="${joined ? "btn-secondary" : "btn-primary"} btn-sm" data-rhero-action="join">${joined ? "✓ Joined" : "+ Join"}</button>
-        <button type="button" class="btn-secondary btn-sm" data-rhero-action="feed" title="View in main feed">Feed View</button>
-        ${canEdit ? `<button type="button" class="btn-secondary btn-sm" data-rhero-action="edit" title="Edit community title, description & linked private group">${renderIcon("edit", { className: "icon-xs" })} Edit</button>` : ""}
-        ${isMod ? `<button type="button" class="btn-secondary btn-sm" data-rhero-action="mod" title="Open community moderation tools">${renderIcon("shield", { className: "icon-xs" })} Mod</button>` : ""}
-        ${amGlobalMod() ? `<button type="button" class="btn-secondary btn-sm danger" data-rhero-action="hide" title="Radica moderator: hide community">${renderIcon("ban", { className: "icon-xs" })} Hide</button>` : ""}
+        <button type="button" class="${joined ? "btn-secondary" : "btn-primary"} btn-sm" data-rhero-action="join">${joined ? `✓ ${t("Joined")}` : `+ ${t("Join")}`}</button>
+        <button type="button" class="btn-secondary btn-sm" data-rhero-action="feed" title="${t("View in main feed")}">${t("Feed View")}</button>
+        ${canEdit ? `<button type="button" class="btn-secondary btn-sm" data-rhero-action="edit" title="${t("Edit community title, description & linked private group")}">${renderIcon("edit", { className: "icon-xs" })} ${t("Edit")}</button>` : ""}
+        ${isMod ? `<button type="button" class="btn-secondary btn-sm" data-rhero-action="mod" title="${t("Open community moderation tools")}">${renderIcon("shield", { className: "icon-xs" })} ${t("Mod")}</button>` : ""}
+        ${amGlobalMod() ? `<button type="button" class="btn-secondary btn-sm danger" data-rhero-action="hide" title="${t("Radica moderator: hide community")}">${renderIcon("ban", { className: "icon-xs" })} ${t("Hide")}</button>` : ""}
       </div>
       `,
     );
@@ -350,17 +351,17 @@ function renderCommunitiesPage() {
       <div class="reddit-hero-main">
         <div class="reddit-hero-badge">r/all</div>
         <div class="reddit-hero-titles">
-          <h4 class="reddit-hero-name">All Decentralized Communities</h4>
-          <p class="reddit-hero-desc">Browse popular threads across every community on your Freenet node, or select an r/community pill above.</p>
+          <h4 class="reddit-hero-name">${t("All Decentralized Communities")}</h4>
+          <p class="reddit-hero-desc">${t("Browse popular threads across every community on your Freenet node, or select an r/community pill above.")}</p>
           <div class="reddit-hero-meta">
-            <span>${renderIcon("globe", { className: "icon-xs" })} <b>${visibleComms.length}</b> ${visibleComms.length === 1 ? "community" : "communities"}</span>
+            <span>${renderIcon("globe", { className: "icon-xs" })} ${tn(visibleComms.length, "<b>{n}</b> community", "<b>{n}</b> communities")}</span>
             <span>·</span>
-            <span>${renderIcon("messageSquare", { className: "icon-xs" })} <b>${allCommPosts.length}</b> ${allCommPosts.length === 1 ? "thread" : "threads"}</span>
+            <span>${renderIcon("messageSquare", { className: "icon-xs" })} ${tn(allCommPosts.length, "<b>{n}</b> thread", "<b>{n}</b> threads")}</span>
           </div>
         </div>
       </div>
       <div class="reddit-hero-actions">
-        <button type="button" class="btn-primary btn-sm" data-rhero-action="new">+ Create Community</button>
+        <button type="button" class="btn-primary btn-sm" data-rhero-action="new">+ ${t("Create Community")}</button>
       </div>
       `,
     );
@@ -415,8 +416,8 @@ function renderCommunitiesPage() {
       `
       <div class="reddit-empty-state">
         <div class="reddit-empty-icon">${renderIcon("messageSquare", { className: "icon-lg" })}</div>
-        <h4>${S.selectedRedditCommunity ? `No threads in r/${escapeHtml(S.selectedRedditCommunity.slug)} yet` : "No community threads match this filter"}</h4>
-        <p>${S.selectedRedditCommunity ? "Start the conversation using the thread box above!" : "Try clearing your search or flair filter, or create a new thread."}</p>
+        <h4>${S.selectedRedditCommunity ? t("No threads in r/{slug} yet", { slug: escapeHtml(S.selectedRedditCommunity.slug) }) : t("No community threads match this filter")}</h4>
+        <p>${S.selectedRedditCommunity ? t("Start the conversation using the thread box above!") : t("Try clearing your search or flair filter, or create a new thread.")}</p>
       </div>
       `,
     );
@@ -463,7 +464,7 @@ function renderCommunitiesPage() {
           ? `<div class="reddit-post-media gram-media ${post.is_nsfw ? "nsfw-shielded" : ""}" id="reddit-media-${escapeHtml(post.id)}">
               ${
                 videoRef(post.media_uri)
-                  ? `${videoRef(post.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(post.media_uri)}" alt="Video preview" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(post.media_uri)}">▶ <span>Play video</span></button>`
+                  ? `${videoRef(post.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(post.media_uri)}" alt="${t("Video preview")}" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(post.media_uri)}">▶ <span>${t("Play video")}</span></button>`
                   : postImagesHtml(post.media_uri)
               }
               ${
@@ -471,9 +472,9 @@ function renderCommunitiesPage() {
                   ? `<div class="nsfw-overlay" data-media-id="reddit-media-${escapeHtml(post.id)}">
                       <div class="nsfw-overlay-card">
                         <div style="font-size: 1.2rem; margin-bottom: 6px; color: #ef4444; display: flex; align-items: center; justify-content: center;">${renderIcon("ban", { className: "icon-lg" })}</div>
-                        <div style="font-weight: 700; font-size: 0.9rem;">Sensitive / Adult Media</div>
-                        <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px;">Scanned on-device by Desert Ant</div>
-                        <button type="button" class="btn-reveal-nsfw btn-icon-text" data-media-id="reddit-media-${escapeHtml(post.id)}">${renderIcon("eye", { className: "icon-xs" })} <span>Click to View</span></button>
+                        <div style="font-weight: 700; font-size: 0.9rem;">${t("Sensitive / Adult Media")}</div>
+                        <div style="font-size: 0.72rem; color: var(--text-muted); margin-bottom: 10px;">${t("Scanned on-device by Desert Ant")}</div>
+                        <button type="button" class="btn-reveal-nsfw btn-icon-text" data-media-id="reddit-media-${escapeHtml(post.id)}">${renderIcon("eye", { className: "icon-xs" })} <span>${t("Click to View")}</span></button>
                       </div>
                     </div>`
                   : ""
@@ -487,38 +488,38 @@ function renderCommunitiesPage() {
 
         return `
         <article class="reddit-post-card ${redditViewMode === "compact" ? "compact" : ""}" id="reddit-card-${escapeHtml(post.id)}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">
-          <div class="reddit-vote-col" aria-label="Thread votes">
-            <button type="button" class="reddit-vote-btn up ${isLiked ? "active" : ""}" data-raction="upvote" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isLiked ? "Remove upvote" : "Upvote"}" aria-label="Upvote">▲</button>
-            <span class="reddit-score ${isLiked ? "up" : isDisliked ? "down" : ""}" title="${postLikers.length} upvotes, ${postDislikers.length} downvotes">${netScore}</span>
-            <button type="button" class="reddit-vote-btn down ${isDisliked ? "active" : ""}" data-raction="downvote" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isDisliked ? "Remove downvote" : "Downvote"}" aria-label="Downvote">▼</button>
+          <div class="reddit-vote-col" aria-label="${t("Thread votes")}">
+            <button type="button" class="reddit-vote-btn up ${isLiked ? "active" : ""}" data-raction="upvote" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isLiked ? t("Remove upvote") : t("Upvote")}" aria-label="${t("Upvote")}">▲</button>
+            <span class="reddit-score ${isLiked ? "up" : isDisliked ? "down" : ""}" title="${t("{up} upvotes, {down} downvotes", { up: postLikers.length, down: postDislikers.length })}">${netScore}</span>
+            <button type="button" class="reddit-vote-btn down ${isDisliked ? "active" : ""}" data-raction="downvote" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isDisliked ? t("Remove downvote") : t("Downvote")}" aria-label="${t("Downvote")}">▼</button>
           </div>
 
           <div class="reddit-post-main">
             <div class="reddit-post-meta">
-              ${comm ? `<button type="button" class="reddit-comm-chip" data-select-comm="${escapeHtml(comm.id)}" title="Open r/${escapeHtml(comm.slug)}">r/${escapeHtml(comm.slug)}</button>` : ""}
+              ${comm ? `<button type="button" class="reddit-comm-chip" data-select-comm="${escapeHtml(comm.id)}" title="${t("Open r/{slug}", { slug: escapeHtml(comm.slug) })}">r/${escapeHtml(comm.slug)}</button>` : ""}
               <span class="reddit-meta-sep">•</span>
-              <span>Posted by <span class="author-clickable reddit-author-link" data-author="${escapeHtml(post.author)}">${escapeHtml(getAuthorDisplayName(post.author))}</span></span>
+              <span>${t("Posted by {author}", { author: `<span class="author-clickable reddit-author-link" data-author="${escapeHtml(post.author)}">${escapeHtml(getAuthorDisplayName(post.author))}</span>` })}</span>
               <span class="reddit-meta-sep">•</span>
-              <span title="${escapeHtml(new Date(post.timestamp).toLocaleString())}">${formatTimeAgo(post.timestamp)}</span>
-              ${edit ? `<span class="reddit-edited-tag">(edited)</span>` : ""}
+              <span title="${escapeHtml(new Date(post.timestamp).toLocaleString(uiLocale()))}">${formatTimeAgo(post.timestamp)}</span>
+              ${edit ? `<span class="reddit-edited-tag">${t("(edited)")}</span>` : ""}
               <span class="reddit-flair ${flair.cssClass}">${renderIcon(flair.icon, { className: "icon-xs" })} ${escapeHtml(flair.label)}</span>
             </div>
 
-            <h4 class="reddit-post-title" data-raction="open-single" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Open post">${title ? renderCaption(title, getAuthorDisplayName) : `<span class="reddit-untitled">${renderIcon(flair.icon, { className: "icon-xs" })} ${escapeHtml(flair.label)} thread</span>`}</h4>
+            <h4 class="reddit-post-title" data-raction="open-single" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Open post")}">${title ? renderCaption(title, getAuthorDisplayName) : `<span class="reddit-untitled">${renderIcon(flair.icon, { className: "icon-xs" })} ${escapeHtml(t("{flair} thread", { flair: flair.label }))}</span>`}</h4>
 
             ${showExpandedBody && body && embedRender.html ? `<div class="reddit-post-text">${embedRender.html}</div>` : ""}
             ${showExpandedBody ? eventMetaHtml + embedsHtml + mediaHtml : ""}
 
             <div class="reddit-post-footer">
-              <button type="button" class="reddit-footer-btn ${isExpanded ? "active" : ""}" data-raction="toggle-comments" data-post-id="${escapeHtml(post.id)}">${renderIcon("messageSquare", { className: "icon-xs" })} ${visibleComments.length} ${visibleComments.length === 1 ? "Comment" : "Comments"}</button>
-              <button type="button" class="reddit-footer-btn" data-raction="open-single" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Open post in standalone view">${renderIcon("maximize2", { className: "icon-xs" })} Open</button>
-              <button type="button" class="reddit-footer-btn" data-raction="repost" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">${renderIcon("repeat", { className: "icon-xs" })} Repost</button>
-              <button type="button" class="reddit-footer-btn ${saved ? "active" : ""}" data-raction="save" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">${renderIcon("bookmark", { className: "icon-xs" })} ${saved ? "Saved" : "Save"}</button>
-              <button type="button" class="reddit-footer-btn" data-raction="share" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">${renderIcon("share2", { className: "icon-xs" })} Share</button>
-              ${!isMyPost ? `<button type="button" class="reddit-footer-btn" data-raction="hide-author" data-author="${escapeHtml(post.author)}" title="Hide this author on this device">${renderIcon("ban", { className: "icon-xs" })} Hide</button>
-              <button type="button" class="reddit-footer-btn danger" data-raction="report" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="Report this thread">${renderIcon("alertTriangle", { className: "icon-xs" })} Report</button>` : ""}
-              ${isMyPost ? `<button type="button" class="reddit-footer-btn danger" data-raction="delete" data-post-id="${escapeHtml(post.id)}">${renderIcon("trash2", { className: "icon-xs" })} Delete</button>` : ""}
-              ${isCommMod && !isMyPost && comm ? `<button type="button" class="reddit-footer-btn danger" data-raction="mod-delete" data-post-id="${escapeHtml(post.id)}" data-comm-id="${escapeHtml(comm.id)}">${renderIcon("shield", { className: "icon-xs" })} Mod Remove</button>` : ""}
+              <button type="button" class="reddit-footer-btn ${isExpanded ? "active" : ""}" data-raction="toggle-comments" data-post-id="${escapeHtml(post.id)}">${renderIcon("messageSquare", { className: "icon-xs" })} ${tn(visibleComments.length, "{n} Comment", "{n} Comments")}</button>
+              <button type="button" class="reddit-footer-btn" data-raction="open-single" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Open post in standalone view")}">${renderIcon("maximize2", { className: "icon-xs" })} ${t("Open")}</button>
+              <button type="button" class="reddit-footer-btn" data-raction="repost" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">${renderIcon("repeat", { className: "icon-xs" })} ${t("Repost")}</button>
+              <button type="button" class="reddit-footer-btn ${saved ? "active" : ""}" data-raction="save" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">${renderIcon("bookmark", { className: "icon-xs" })} ${saved ? t("Saved") : t("Save")}</button>
+              <button type="button" class="reddit-footer-btn" data-raction="share" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">${renderIcon("share2", { className: "icon-xs" })} ${t("Share")}</button>
+              ${!isMyPost ? `<button type="button" class="reddit-footer-btn" data-raction="hide-author" data-author="${escapeHtml(post.author)}" title="${t("Hide this author on this device")}">${renderIcon("ban", { className: "icon-xs" })} ${t("Hide")}</button>
+              <button type="button" class="reddit-footer-btn danger" data-raction="report" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Report this thread")}">${renderIcon("alertTriangle", { className: "icon-xs" })} ${t("Report")}</button>` : ""}
+              ${isMyPost ? `<button type="button" class="reddit-footer-btn danger" data-raction="delete" data-post-id="${escapeHtml(post.id)}">${renderIcon("trash2", { className: "icon-xs" })} ${t("Delete")}</button>` : ""}
+              ${isCommMod && !isMyPost && comm ? `<button type="button" class="reddit-footer-btn danger" data-raction="mod-delete" data-post-id="${escapeHtml(post.id)}" data-comm-id="${escapeHtml(comm.id)}">${renderIcon("shield", { className: "icon-xs" })} ${t("Mod Remove")}</button>` : ""}
             </div>
 
             ${
@@ -528,14 +529,14 @@ function renderCommunitiesPage() {
                 <form class="comment-form reddit-comment-form" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">
                   ${commentReplyBannerHtml(post.id)}
                   <div class="reddit-comment-form-row">
-                    <textarea class="comment-input" rows="1" placeholder="Add a comment to this thread…"></textarea>
-                    <button type="submit" class="btn-primary btn-sm">Reply</button>
+                    <textarea class="comment-input" rows="1" placeholder="${t("Add a comment to this thread…")}"></textarea>
+                    <button type="submit" class="btn-primary btn-sm">${t("Reply")}</button>
                   </div>
                 </form>
                 <div class="reddit-comments-list">
                   ${
                     visibleComments.length === 0
-                      ? `<div class="reddit-no-comments">No comments yet. Be the first to reply!</div>`
+                      ? `<div class="reddit-no-comments">${t("No comments yet. Be the first to reply!")}</div>`
                       : flattenCommentTree(buildCommentTree(visibleComments), collapsedKeysForPost(post.id))
                           .map((item) => {
                             const c = item.node.comment;
@@ -545,7 +546,7 @@ function renderCommunitiesPage() {
                             const replyCls = item.node.depth > 0 ? " is-reply" : "";
                             const replyStyle = item.node.depth > 0 ? ` style="--reply-depth:${item.node.depth};"` : "";
                             const toggleBtn = item.node.descendantCount > 0
-                              ? `<button type="button" class="comment-thread-toggle" data-post-id="${escapeHtml(post.id)}" data-key="${escapeHtml(commKey)}" title="${item.collapsed ? "Expand replies" : "Collapse replies"}">${item.collapsed ? `+ ${item.hiddenReplies} ${item.hiddenReplies === 1 ? "reply" : "replies"}` : "−"}</button>`
+                              ? `<button type="button" class="comment-thread-toggle" data-post-id="${escapeHtml(post.id)}" data-key="${escapeHtml(commKey)}" title="${item.collapsed ? t("Expand replies") : t("Collapse replies")}">${item.collapsed ? `+ ${tn(item.hiddenReplies, "{n} reply", "{n} replies")}` : "−"}</button>`
                               : "";
                             return `
                             <div class="reddit-comment-item${replyCls}"${replyStyle}>
@@ -553,12 +554,12 @@ function renderCommunitiesPage() {
                                 <img src="${safeUrl(getAuthorAvatarUrl(c.author))}" alt="" loading="lazy" decoding="async" class="reddit-comment-avatar" onerror="this.onerror=null; this.src='${generateDefaultAvatar(c.author)}'" />
                                 <span class="author-clickable reddit-comment-author" data-author="${escapeHtml(c.author)}">${escapeHtml(getAuthorDisplayName(c.author))}</span>
                                 <span class="reddit-comment-time">${formatTimeAgo(c.timestamp)}</span>
-                                <button type="button" class="comment-like-btn${isCLiked ? " liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comment-key="${escapeHtml(commKey)}" data-comment-author="${escapeHtml(c.author)}" title="Like comment">
-                                  <span class="comment-heart">${renderIcon(isCLiked ? "heartFilled" : "heart", { className: "icon-xs", ariaLabel: isCLiked ? "Liked" : "Like" })}</span>${cLikers.length > 0 ? `<span class="comment-like-count">${cLikers.length}</span>` : ""}
+                                <button type="button" class="comment-like-btn${isCLiked ? " liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-comment-key="${escapeHtml(commKey)}" data-comment-author="${escapeHtml(c.author)}" title="${t("Like comment")}">
+                                  <span class="comment-heart">${renderIcon(isCLiked ? "heartFilled" : "heart", { className: "icon-xs", ariaLabel: isCLiked ? t("Liked") : t("Like") })}</span>${cLikers.length > 0 ? `<span class="comment-like-count">${cLikers.length}</span>` : ""}
                                 </button>
-                                <button type="button" class="comment-reply-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-reply-to="${escapeHtml(commKey)}" data-reply-author="${escapeHtml(c.author)}" title="Reply to this comment">Reply</button>
+                                <button type="button" class="comment-reply-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-reply-to="${escapeHtml(commKey)}" data-reply-author="${escapeHtml(c.author)}" title="${t("Reply to this comment")}">${t("Reply")}</button>
                                 ${toggleBtn}
-                                ${c.author === me && c.sig ? `${commentEditBtnHtml(post, commKey)}<button type="button" class="comment-del-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}" title="Delete comment">✕</button>` : ""}
+                                ${c.author === me && c.sig ? `${commentEditBtnHtml(post, commKey)}<button type="button" class="comment-del-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-key="${escapeHtml(commKey)}" title="${t("Delete comment")}">✕</button>` : ""}
                               </div>
                               ${commentEditorHtml(post, commKey) ?? `<div class="reddit-comment-body">${renderComment(c.text, getAuthorDisplayName)}</div>`}
                             </div>
@@ -598,46 +599,46 @@ function renderCommunitiesPage() {
         const canEdit = !!me && canEditCommunity(c, me);
         return `
         <div class="reddit-sidebar-card">
-          <h5>About Community</h5>
+          <h5>${t("About Community")}</h5>
           <div class="reddit-about-slug">r/${escapeHtml(c.slug)}</div>
-          <p class="reddit-about-desc">${c.description ? linkify(c.description) : "A peer-to-peer Freenet community with signed moderation logs and local-first threads."}</p>
+          <p class="reddit-about-desc">${c.description ? linkify(c.description) : t("A peer-to-peer Freenet community with signed moderation logs and local-first threads.")}</p>
           <div class="reddit-about-stats">
-            <div><b>${c.members.length}</b><span>Members</span></div>
-            <div><b>${postCounts.get(c.id) ?? 0}</b><span>Threads</span></div>
-            <div><b>${c.moderators.length}</b><span>Mods</span></div>
+            <div><b>${c.members.length}</b><span>${t("Members")}</span></div>
+            <div><b>${postCounts.get(c.id) ?? 0}</b><span>${t("Threads")}</span></div>
+            <div><b>${c.moderators.length}</b><span>${t("Mods")}</span></div>
           </div>
           <div class="reddit-about-btns">
-            <button type="button" class="${joined ? "btn-secondary" : "btn-primary"} btn-sm" data-rside-join="${escapeHtml(c.id)}">${joined ? "✓ Joined" : "Join Community"}</button>
-            ${canEdit ? `<button type="button" class="btn-secondary btn-sm" data-rside-edit="${escapeHtml(c.id)}">${renderIcon("edit", { className: "icon-xs" })} Edit description</button>` : ""}
+            <button type="button" class="${joined ? "btn-secondary" : "btn-primary"} btn-sm" data-rside-join="${escapeHtml(c.id)}">${joined ? `✓ ${t("Joined")}` : t("Join Community")}</button>
+            ${canEdit ? `<button type="button" class="btn-secondary btn-sm" data-rside-edit="${escapeHtml(c.id)}">${renderIcon("edit", { className: "icon-xs" })} ${t("Edit description")}</button>` : ""}
           </div>
         </div>`;
       })()
     : `
       <div class="reddit-sidebar-card">
-        <h5>About Radica Communities</h5>
-        <p class="reddit-about-desc">Explore topic-based decentralized forums hosted directly on Freenet. Upvote top threads, filter by flair, or launch your own r/community.</p>
+        <h5>${t("About Radica Communities")}</h5>
+        <p class="reddit-about-desc">${t("Explore topic-based decentralized forums hosted directly on Freenet. Upvote top threads, filter by flair, or launch your own r/community.")}</p>
         <div class="reddit-about-stats">
-          <div><b>${visibleComms.length}</b><span>Communities</span></div>
-          <div><b>${allCommPosts.length}</b><span>Threads</span></div>
+          <div><b>${visibleComms.length}</b><span>${t("Communities")}</span></div>
+          <div><b>${allCommPosts.length}</b><span>${t("Threads")}</span></div>
         </div>
-        <button type="button" class="btn-primary btn-sm" style="width: 100%;" data-rside-new="1">+ Create Community</button>
+        <button type="button" class="btn-primary btn-sm" style="width: 100%;" data-rside-new="1">+ ${t("Create Community")}</button>
       </div>`;
 
   const rulesCard = `
     <div class="reddit-sidebar-card">
-      <h5>Community Etiquette</h5>
+      <h5>${t("Community Etiquette")}</h5>
       <ol class="reddit-rules-list">
-        <li>Keep discussions constructive and on-topic.</li>
-        <li>Tag media and events with the right flair.</li>
-        <li>Moderators sign removals on the community's Freenet log.</li>
-        <li>No automated spam or unverified bots.</li>
+        <li>${t("Keep discussions constructive and on-topic.")}</li>
+        <li>${t("Tag media and events with the right flair.")}</li>
+        <li>${t("Moderators sign removals on the community's Freenet log.")}</li>
+        <li>${t("No automated spam or unverified bots.")}</li>
       </ol>
     </div>`;
 
   const modsCard = S.selectedRedditCommunity
     ? `
       <div class="reddit-sidebar-card">
-        <h5>Moderators (${S.selectedRedditCommunity.moderators.length})</h5>
+        <h5>${t("Moderators ({n})", { n: S.selectedRedditCommunity.moderators.length })}</h5>
         <div class="reddit-mods-list">
           ${S.selectedRedditCommunity.moderators
             .map((modPk) => {
@@ -647,12 +648,12 @@ function renderCommunitiesPage() {
               return `
               <div class="reddit-mod-row">
                 <span class="${isSystem ? "" : "author-clickable"} reddit-mod-name" ${isSystem ? "" : `data-author="${escapeHtml(modPk)}"`}>${escapeHtml(name)}</span>
-                <span class="reddit-mod-role">${isFounder ? "Founder" : "Mod"}</span>
+                <span class="reddit-mod-role">${isFounder ? t("Founder") : t("Mod")}</span>
               </div>`;
             })
             .join("")}
         </div>
-        ${me && S.selectedRedditCommunity.moderators.includes(me) ? `<button type="button" class="btn-secondary btn-sm" style="width: 100%; margin-top: 8px;" data-rside-mod="${escapeHtml(S.selectedRedditCommunity.id)}">${renderIcon("shield", { className: "icon-xs" })} Open Mod Panel</button>` : ""}
+        ${me && S.selectedRedditCommunity.moderators.includes(me) ? `<button type="button" class="btn-secondary btn-sm" style="width: 100%; margin-top: 8px;" data-rside-mod="${escapeHtml(S.selectedRedditCommunity.id)}">${renderIcon("shield", { className: "icon-xs" })} ${t("Open Mod Panel")}</button>` : ""}
       </div>`
     : "";
 
@@ -666,18 +667,18 @@ function renderCommunitiesPage() {
       <div class="reddit-dir-item ${isSelected ? "active" : ""}">
         <button type="button" class="reddit-dir-link" data-rside-select="${escapeHtml(c.id)}">
           <span class="reddit-dir-slug">r/${escapeHtml(c.slug)}</span>
-          <span class="reddit-dir-meta">${c.members.length} members · ${postCounts.get(c.id) ?? 0} threads</span>
+          <span class="reddit-dir-meta">${tn(c.members.length, "{n} members · {threads} threads", "{n} members · {threads} threads", { threads: postCounts.get(c.id) ?? 0 })}</span>
         </button>
-        <button type="button" class="reddit-dir-join ${joined ? "joined" : ""}" data-rside-join="${escapeHtml(c.id)}">${joined ? "Joined" : "Join"}</button>
+        <button type="button" class="reddit-dir-join ${joined ? "joined" : ""}" data-rside-join="${escapeHtml(c.id)}">${joined ? t("Joined") : t("Join")}</button>
       </div>`;
     })
     .join("");
 
   const directoryCard = `
     <div class="reddit-sidebar-card">
-      <h5>Communities Directory</h5>
+      <h5>${t("Communities Directory")}</h5>
       <div class="reddit-dir-list">
-        ${directoryItems || `<div class="reddit-no-comments">No communities yet.</div>`}
+        ${directoryItems || `<div class="reddit-no-comments">${t("No communities yet.")}</div>`}
       </div>
     </div>`;
 
@@ -769,7 +770,7 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     if (!comm) return;
 
     if (action === "join") {
-      if (!requireIdentity("join communities") || !S.currentIdentity) return;
+      if (!requireIdentity(t("join communities")) || !S.currentIdentity) return;
       await freenet.toggleJoinCommunity(S.currentIdentity, comm.id);
       S.allCommunities = await loadCommunities();
       S.selectedRedditCommunity = S.allCommunities.find((c) => c.id === comm.id) ?? null;
@@ -786,7 +787,7 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     } else if (action === "mod") {
       openModerationPanel(comm);
     } else if (action === "hide") {
-      const reason = (await promptDialog(`Hide r/${comm.slug} (${comm.name}) for everyone who follows your moderation?\n\nReason (optional):`)) ?? null;
+      const reason = (await promptDialog(t("Hide r/{slug} ({name}) for everyone who follows your moderation?\n\nReason (optional):", { slug: comm.slug, name: comm.name }))) ?? null;
       if (reason === null) return;
       await hideCommunityForAll(comm.id, reason);
       if (S.selectedRedditCommunity?.id === comm.id) S.selectedRedditCommunity = null;
@@ -809,7 +810,7 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     const file = redditPostFile.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      showToast("Select an image file.", "warning");
+      showToast(t("Select an image file."), "warning");
       redditPostFile.value = "";
       return;
     }
@@ -831,10 +832,10 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
   });
 
   redditPublishBtn.addEventListener("click", async () => {
-    if (!requireIdentity("publish a thread") || !S.currentIdentity) return;
+    if (!requireIdentity(t("publish a thread")) || !S.currentIdentity) return;
     const commId = redditPostCommSelect.value;
     if (!commId) {
-      showToast("Create or choose a community first.", "warning");
+      showToast(t("Create or choose a community first."), "warning");
       return;
     }
 
@@ -842,11 +843,11 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     const body = redditPostBody.value.trim();
     const rawCaption = formatThreadComposeCaption(title, body);
     if (!rawCaption && !redditStagedFile) {
-      showToast("Write a thread title or attach an image.", "warning");
+      showToast(t("Write a thread title or attach an image."), "warning");
       return;
     }
     if (redditStagedNsfwScore >= NSFW_BLOCK) {
-      showToast("Publishing prohibited: image flagged for adult content.", "error");
+      showToast(t("Publishing prohibited: image flagged for adult content."), "error");
       return;
     }
     if (rawCaption && !(await okToPublish(rawCaption))) return;
@@ -856,28 +857,27 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     const now = Date.now();
     if (S.lastPostTime > 0 && now - S.lastPostTime < requiredCooldownMs) {
       const waitSec = Math.ceil((requiredCooldownMs - (now - S.lastPostTime)) / 1000);
-      showToast(`Please wait ${waitSec}s before posting again.`, "warning");
+      showToast(t("Please wait {n}s before posting again.", { n: waitSec }), "warning");
       return;
     }
     S.recentPostTimestamps = S.recentPostTimestamps.filter((t) => now - t < 60000);
     if (S.recentPostTimestamps.length >= MAX_POSTS_PER_MINUTE) {
-      showToast("Rate limit: maximum 10 posts per minute.", "warning");
+      showToast(t("Rate limit: maximum 10 posts per minute."), "warning");
       return;
     }
     const normalizedCaption = rawCaption.toLowerCase().replace(/\s+/g, " ");
     if (normalizedCaption && S.recentPostContents.includes(normalizedCaption)) {
-      showToast("Duplicate post detected.", "warning");
+      showToast(t("Duplicate post detected."), "warning");
       return;
     }
 
-    const idleLabel = redditPublishBtn.textContent || "Post Thread";
     redditPublishBtn.disabled = true;
-    redditPublishBtn.textContent = "Posting…";
+    redditPublishBtn.textContent = t("Posting…");
 
     try {
       let mediaUri: string | undefined;
       if (redditStagedFile) {
-        redditPublishBtn.textContent = "Uploading image…";
+        redditPublishBtn.textContent = t("Uploading image…");
         const compressed = await compressPostImageFile(redditStagedFile);
         const bytes = dataUrlBytes(compressed) ?? new Uint8Array(await redditStagedFile.arrayBuffer());
         const hash = await freenet.putMedia(bytes);
@@ -887,7 +887,7 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
 
       let powProof: PoWProof | undefined;
       if (!S.vouchedForAll) {
-        redditPublishBtn.textContent = "Anti-bot PoW…";
+        redditPublishBtn.textContent = t("Anti-bot PoW…");
         powProof = await solvePoW(S.currentIdentity.pubkey, now, POST_POW_BITS, "post");
       }
 
@@ -916,13 +916,13 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
       if (targetComm) S.selectedRedditCommunity = targetComm;
       renderCommunitiesPage();
       renderTimeline();
-      showToast("Thread published!", "info");
+      showToast(t("Thread published!"), "info");
     } catch (err) {
       console.error("Failed to publish community thread:", err);
-      showToast("Could not publish thread. Please retry.", "error");
+      showToast(t("Could not publish thread. Please retry."), "error");
     } finally {
       redditPublishBtn.disabled = false;
-      redditPublishBtn.textContent = idleLabel;
+      redditPublishBtn.textContent = t("Post Thread");
     }
   });
 
@@ -1011,14 +1011,14 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     } else if (raction === "share" && postId && author) {
       await openSharePostModal(postId, author);
     } else if (raction === "repost" && postId && author) {
-      if (!requireIdentity("repost")) return;
+      if (!requireIdentity(t("repost"))) return;
       stageRepost({ id: postId, author });
       communitiesModal.style.display = "none";
     } else if (raction === "save" && postId) {
-      if (!requireIdentity("save posts") || !S.currentIdentity) return;
+      if (!requireIdentity(t("save posts")) || !S.currentIdentity) return;
       const post = S.timelinePosts.find((p) => p.id === postId);
       if (!post) return;
-      showToast(toggleSaved(S.currentIdentity.pubkey, post) ? "Saved: find it under Saved." : "Removed from Saved.", "info");
+      showToast(toggleSaved(S.currentIdentity.pubkey, post) ? t("Saved: find it under Saved.") : t("Removed from Saved."), "info");
       renderCommunitiesPage();
     } else if (raction === "delete" && postId) {
       await deletePostFromCard(actionBtn);
@@ -1080,7 +1080,7 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
 
     const joinBtn = target.closest<HTMLElement>("[data-rside-join]");
     if (joinBtn?.dataset.rsideJoin) {
-      if (!requireIdentity("join communities") || !S.currentIdentity) return;
+      if (!requireIdentity(t("join communities")) || !S.currentIdentity) return;
       const commId = joinBtn.dataset.rsideJoin;
       await freenet.toggleJoinCommunity(S.currentIdentity, commId);
       S.allCommunities = await loadCommunities();

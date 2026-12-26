@@ -1,6 +1,7 @@
 // Reposts. A repost is an ordinary post whose caption carries the permalink of the post it shares: the caption is
 // signed, so the feed contract needs no new field (a new contract.wasm would move every feed to a new key). The
 // reader's app draws the shared post under the reposter's own words; an older app shows the link.
+import { t } from "./i18n.ts";
 import { escapeHtml as esc } from "./html.ts";
 
 export interface RepostRef {
@@ -63,7 +64,7 @@ export function hasUserReposted(
 export function repostCard(caption: string): string {
   const ref = repostRef(caption);
   if (!ref) return "";
-  return `<div class="repost-card" data-repost-id="${esc(ref.id)}" data-repost-author="${esc(ref.author)}" role="button" tabindex="0" title="Open the original post"><p class="repost-note">Loading the original post…</p></div>`;
+  return `<div class="repost-card" data-repost-id="${esc(ref.id)}" data-repost-author="${esc(ref.author)}" role="button" tabindex="0" title="${t("Open the original post")}"><p class="repost-note">${t("Loading the original post…")}</p></div>`;
 }
 
 export interface RepostView {

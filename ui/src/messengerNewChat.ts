@@ -10,6 +10,7 @@ import { canLiveQrScan, contactCardQrSvg, contactCardText, parseContactCard, rea
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
 import { renderIcon } from "./icons.ts";
 import type { MessengerDeps } from "./messengerChat.ts";
+import { t } from "./i18n.ts";
 
 export interface NewChatCtx {
   deps: MessengerDeps;
@@ -60,8 +61,8 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
     if (filtered.length === 0) {
       contactPickerListEl.innerHTML = `<p class="rm-contact-pick-empty">${
         q
-          ? `Not in your contacts. If it is an @handle, key or contact card, choose <b>Open DM</b> or <b>Secret</b> above.`
-          : `No contacts yet. Search an @handle or key, or share your contact card.`
+          ? t("Not in your contacts. If it is an @handle, key or contact card, choose <b>Open DM</b> or <b>Secret</b> above.")
+          : t("No contacts yet. Search an @handle or key, or share your contact card.")
       }</p>`;
       return;
     }
@@ -82,16 +83,16 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
             <div class="rm-contact-pick-main">
               <div class="rm-contact-pick-name">
                 <span>${escapeHtml(name)}</span>
-                ${blocked ? `<span class="rm-origin-pill blocked">Blocked</span>` : ""}
-                ${isFollowed ? `<span class="rm-origin-pill">Following</span>` : ""}
+                ${blocked ? `<span class="rm-origin-pill blocked">${t("Blocked")}</span>` : ""}
+                ${isFollowed ? `<span class="rm-origin-pill">${t("Following##state")}</span>` : ""}
               </div>
               <div class="rm-contact-pick-sub">${subDisplay}</div>
             </div>
             <div class="rm-contact-pick-actions">
               ${blocked
-                ? `<button type="button" class="rm-contact-btn danger" data-action="unblock" data-pk="${escapeHtml(pk)}" aria-label="Unblock ${escapeHtml(name)}">Unblock</button>`
-                : `<button type="button" class="rm-contact-btn" data-action="dm" data-pk="${escapeHtml(pk)}" aria-label="Message ${escapeHtml(name)}">DM</button>
-                   <button type="button" class="rm-contact-btn secret" data-action="secret" data-pk="${escapeHtml(pk)}" title="Start single-device ephemeral Secret Chat" aria-label="Secret Chat with ${escapeHtml(name)}">${renderIcon("lock", { size: 12, className: "icon-xs" })} Secret</button>`
+                ? `<button type="button" class="rm-contact-btn danger" data-action="unblock" data-pk="${escapeHtml(pk)}" aria-label="${t("Unblock {name}", { name: escapeHtml(name) })}">${t("Unblock")}</button>`
+                : `<button type="button" class="rm-contact-btn" data-action="dm" data-pk="${escapeHtml(pk)}" aria-label="${t("Message {name}", { name: escapeHtml(name) })}">${t("DM")}</button>
+                   <button type="button" class="rm-contact-btn secret" data-action="secret" data-pk="${escapeHtml(pk)}" title="${t("Start single-device ephemeral Secret Chat")}" aria-label="${t("Secret Chat with {name}", { name: escapeHtml(name) })}">${renderIcon("lock", { size: 12, className: "icon-xs" })} ${t("Secret")}</button>`
               }
             </div>
           </div>
@@ -113,11 +114,11 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
       ? peers
           .map(
             (c) => `<button type="button" class="rm-nearby-row" data-nearby-pk="${escapeHtml(c.pubkey)}">
-              <b>${escapeHtml(c.name || "No name")}</b> <span>${escapeHtml(shortenKey(c.pubkey))} · nearby, not verified</span>
+              <b>${escapeHtml(c.name || t("No name"))}</b> <span>${t("{key} · nearby, not verified", { key: escapeHtml(shortenKey(c.pubkey)) })}</span>
             </button>`
           )
           .join("")
-      : `<p class="rm-nearby-empty">Nobody nearby has made themselves visible yet.</p>`;
+      : `<p class="rm-nearby-empty">${t("Nobody nearby has made themselves visible yet.")}</p>`;
   }
   freenet.onSyncUpdate(() => {
     if (newChatModalEl.classList.contains("open")) renderNearby();
@@ -212,13 +213,13 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
 
     if (targetPk) {
       if (targetPk === identity.pubkey) {
-        deps.showToast("You cannot start a chat with your own identity.", "warning");
+        deps.showToast(t("You cannot start a chat with your own identity."), "warning");
         return;
       }
       const isBlocked = deps.isPeerBlocked ? deps.isPeerBlocked(targetPk) : freenet.blockedBy(identity.pubkey).has(targetPk);
       if (isBlocked) {
         const name = deps.getAuthorDisplayName(targetPk);
-        if (await confirmDialog(`@${name} is currently blocked.\n\nWould you like to unblock them and start the chat?`, { okLabel: "Unblock" })) {
+        if (await confirmDialog(t("@{name} is currently blocked.\n\nWould you like to unblock them and start the chat?", { name }), { okLabel: t("Unblock") })) {
           if (deps.onToggleBlockPeer) {
             await deps.onToggleBlockPeer(targetPk);
           }
@@ -240,7 +241,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
       workspaceEl.classList.add("mobile-thread-open");
       void deps.onSelectPeer(firstBtn.dataset.pickPeer, isSecret);
     } else {
-      deps.showToast("Enter a valid @handle, Base58 persona, 64-hex key, or pick a contact.", "warning");
+      deps.showToast(t("Enter a valid @handle, Base58 persona, 64-hex key, or pick a contact."), "warning");
     }
   };
   inModals("#rm-modal-copy-card")?.addEventListener("click", async () => {
@@ -249,9 +250,9 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
     const name = deps.getAuthorDisplayName(identity.pubkey);
     try {
       await navigator.clipboard.writeText(contactCardText({ pubkey: identity.pubkey, encPub: identity.encPub, name }));
-      deps.showToast("Contact card copied: send it, or let them paste it in New Conversation.", "info");
+      deps.showToast(t("Contact card copied: send it, or let them paste it in New Conversation."), "info");
     } catch {
-      deps.showToast("Could not copy to the clipboard.", "warning");
+      deps.showToast(t("Could not copy to the clipboard."), "warning");
     }
   });
   let activeQrScanner: { stop: () => void } | null = null;
@@ -275,8 +276,8 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
     if (!card) {
       deps.showToast(
         source === "camera"
-          ? "That QR code is not a Radica contact card."
-          : "No Radica contact QR found in that photo. Try again closer, with the whole code in view.",
+          ? t("That QR code is not a Radica contact card.")
+          : t("No Radica contact QR found in that photo. Try again closer, with the whole code in view."),
         "warning",
       );
       return;
@@ -284,7 +285,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
     setNewChatSearch(true);
     newChatInputEl.value = contactCardText(card);
     renderContactPickerList();
-    deps.showToast(`Contact ${card.name || "card"} read: choose Open DM or Secret.`, "info");
+    deps.showToast(card.name ? t("Contact {name} read: choose Open DM or Secret.", { name: card.name }) : t("Contact card read: choose Open DM or Secret."), "info");
   };
 
   inModals("#rm-modal-show-qr")?.addEventListener("click", async () => {
@@ -297,7 +298,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
       return;
     }
     const name = deps.getAuthorDisplayName(identity.pubkey);
-    box.innerHTML = `${await contactCardQrSvg({ pubkey: identity.pubkey, encPub: identity.encPub, name })}<p>Let them scan this with <b>Scan a QR</b>: they can write to you even with no network.</p>`;
+    box.innerHTML = `${await contactCardQrSvg({ pubkey: identity.pubkey, encPub: identity.encPub, name })}<p>${t("Let them scan this with <b>Scan a QR</b>: they can write to you even with no network.")}</p>`;
     box.hidden = false;
   });
   const scanInput = inModals("#rm-scan-qr-input") as HTMLInputElement | null;
@@ -328,7 +329,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
       if (!newChatModalEl.classList.contains("open")) stopQrScanner();
     } catch {
       stopQrScanner();
-      deps.showToast("Camera unavailable — choose a QR photo instead.", "info");
+      deps.showToast(t("Camera unavailable — choose a QR photo instead."), "info");
       scanInput?.click();
     }
   });
@@ -356,7 +357,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
   inModals("#rm-new-chat-secret-go")?.addEventListener("click", () => void startDmFromInput(true));
   inModals("#rm-modal-new-secret")?.addEventListener("click", () => {
     setNewChatSearch(true);
-    deps.showToast("Select a contact or enter @handle/key to start a Secret Chat", "info");
+    deps.showToast(t("Select a contact or enter @handle/key to start a Secret Chat"), "info");
   });
   newChatInputEl.addEventListener("keydown", (e) => {
     if (imeComposing(e)) return;
@@ -376,7 +377,7 @@ export function createNewChat(ctx: NewChatCtx): { setNewChatSearch: (on: boolean
       const isBlocked = deps.isPeerBlocked ? deps.isPeerBlocked(pk) : freenet.blockedBy(identity.pubkey).has(pk);
       if (isBlocked) {
         const name = deps.getAuthorDisplayName(pk);
-        if (await confirmDialog(`@${name} is currently blocked.\n\nWould you like to unblock them and start the chat?`, { okLabel: "Unblock" })) {
+        if (await confirmDialog(t("@{name} is currently blocked.\n\nWould you like to unblock them and start the chat?", { name }), { okLabel: t("Unblock") })) {
           if (deps.onToggleBlockPeer) {
             await deps.onToggleBlockPeer(pk);
           }

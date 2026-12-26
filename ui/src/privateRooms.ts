@@ -1,6 +1,7 @@
 // Unified Private Rooms lifecycle manager (native E2EE AES-GCM/X25519; River rooms survive only as local archives):
 // creation, invite links, key decryption, moderator kicks + key rotation, The Gardener membership, and delegate backup/restore.
 
+import { msg, t } from "./i18n.ts";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { roomJoinProofMessage } from "../../shared/protocol.js";
@@ -29,7 +30,7 @@ import {
 } from "./types.ts";
 
 const ROOMS_STORAGE_KEY = "freenet_private_rooms";
-const RIVER_RETIRED = "River rooms are retired: this one is a read-only archive. Its owner can migrate it to a native room.";
+const RIVER_RETIRED = msg("River rooms are retired: this one is a read-only archive. Its owner can migrate it to a native room.");
 /** Group description cap (plaintext chars), checked on write and on read. */
 export const ROOM_DESCRIPTION_MAX = 500;
 
@@ -270,7 +271,7 @@ export class PrivateRoomManager {
     if (!room) return null;
     const isOwnerOrMod = room.creator === identity.pubkey || (room.moderators ?? []).includes(identity.pubkey);
     if (!isOwnerOrMod) {
-      throw new Error("Only the room creator or administrators can change the group picture");
+      throw new Error(t("Only the room creator or administrators can change the group picture"));
     }
     room.avatar_url = avatarUrl && avatarUrl.trim() ? avatarUrl.trim() : undefined;
     this.mergeRemotePrivateRooms([room]);
@@ -291,14 +292,14 @@ export class PrivateRoomManager {
     const room = this.readRooms().find((r) => r.id === roomId);
     if (!room) return null;
     if (!(room.creator === identity.pubkey || (room.moderators ?? []).includes(identity.pubkey))) {
-      throw new Error("Only the room creator or administrators can change the group description");
+      throw new Error(t("Only the room creator or administrators can change the group description"));
     }
     const clean = (text ?? "").trim();
-    if (clean.length > ROOM_DESCRIPTION_MAX) throw new Error(`Description too long (max ${ROOM_DESCRIPTION_MAX} characters)`);
+    if (clean.length > ROOM_DESCRIPTION_MAX) throw new Error(t("Description too long (max {max} characters)", { max: ROOM_DESCRIPTION_MAX }));
     let enc = "";
     if (clean) {
       const key = await this.getPrivateRoomKey(identity, room);
-      if (!key) throw new Error("Room key unavailable");
+      if (!key) throw new Error(t("Room key unavailable"));
       enc = await encryptWithSymmetricKey(key, clean);
     }
     const id = `rinfo_${this.now()}_${Math.random().toString(36).substring(2, 8)}`;
@@ -338,7 +339,7 @@ export class PrivateRoomManager {
       if (room) {
         const isOwnerOrMod = room.creator === identity.pubkey || (room.moderators ?? []).includes(identity.pubkey);
         if (!isOwnerOrMod) {
-          throw new Error("Only the room creator or administrators can pin messages");
+          throw new Error(t("Only the room creator or administrators can pin messages"));
         }
         this.writeRooms(this.readRooms().map((r) => (r.id === roomId ? { ...r, pinned_message_id: cleanId } : r)));
         this.saveRoomsToNode();
@@ -504,9 +505,10 @@ export class PrivateRoomManager {
     return out;
   }
 
-  public async getPrivateRoomDecryptedName(identity: UserIdentity, room: PrivateRoom): Promise<string> {
+  /** `english`: the stand-in for a name that cannot be read stays English, for a name that is stored or sent. */
+  public async getPrivateRoomDecryptedName(identity: UserIdentity, room: PrivateRoom, english = false): Promise<string> {
     // River rooms kept no name of their own on this device: only River knew it
-    if (room.river) return `River archive (${room.id.slice(-6)})`;
+    if (room.river) return `${english ? "River archive" : t("River archive")} (${room.id.slice(-6)})`;
     try {
       const key = await this.getPrivateRoomKey(identity, room);
       if (key && room.name_encrypted) {
@@ -518,7 +520,7 @@ export class PrivateRoomManager {
     } catch (e) {
       console.warn("Failed to decrypt private room name:", e);
     }
-    return `Private Room (${room.id.slice(9, 15)})`;
+    return `${english ? "Private Room" : t("Private Room")} (${room.id.slice(9, 15)})`;
   }
 
   public async inviteMemberToPrivateRoom(
@@ -529,14 +531,14 @@ export class PrivateRoomManager {
     await this.deps.refreshLog(`room/${roomId}`, true);
     const rooms = await this.getPrivateRooms(identity);
     const room = rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error("Private room not found or unauthorized");
-    if (room.river) throw new Error(RIVER_RETIRED);
+    if (!room) throw new Error(t("Private room not found or unauthorized"));
+    if (room.river) throw new Error(t(RIVER_RETIRED));
     if (room.creator !== identity.pubkey) {
-      throw new Error("Only the room creator can invite (others can share the invite link)");
+      throw new Error(t("Only the room creator can invite (others can share the invite link)"));
     }
 
     const roomKey = await this.getPrivateRoomKey(identity, room);
-    if (!roomKey) throw new Error("Cannot decrypt room key to invite peer");
+    if (!roomKey) throw new Error(t("Cannot decrypt room key to invite peer"));
 
     const encKey = await encryptRoomKeyForPeer(identity.secretKey, await this.deps.encPubOf(newMemberPubkey), roomKey);
     room.encrypted_keys[newMemberPubkey] = encKey;
@@ -599,25 +601,25 @@ export class PrivateRoomManager {
 
   public async addGardenerToPrivateRoom(identity: UserIdentity, roomId: string): Promise<PrivateRoom> {
     const gardener = AI_REPORTERS[0]?.toLowerCase();
-    if (!gardener) throw new Error("The Gardener key is not configured");
+    if (!gardener) throw new Error(t("The Gardener key is not configured"));
     if (identity.pubkey.toLowerCase() !== RADICA_MAINTAINER.toLowerCase()) {
-      throw new Error("Only Radica's maintainer can enable The Gardener");
+      throw new Error(t("Only Radica's maintainer can enable The Gardener"));
     }
     await this.deps.refreshLog(`room/${roomId}`, true);
     const rooms = await this.getPrivateRooms(identity);
     const room = rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error("Private room not found or unauthorized");
-    if (room.river || room.is_channel) throw new Error("The Gardener only supports native E2EE groups");
+    if (!room) throw new Error(t("Private room not found or unauthorized"));
+    if (room.river || room.is_channel) throw new Error(t("The Gardener only supports native E2EE groups"));
 
     const meLow = identity.pubkey.toLowerCase();
     const byCreator = room.creator.toLowerCase() === meLow;
     const isMod = (room.moderators ?? []).some((m) => m.toLowerCase() === meLow);
     if (!byCreator && !isMod) {
-      throw new Error("Only the room creator or a room moderator can add The Gardener");
+      throw new Error(t("Only the room creator or a room moderator can add The Gardener"));
     }
 
     const roomKey = await this.getPrivateRoomKey(identity, room);
-    if (!roomKey) throw new Error("Cannot decrypt room key to add The Gardener");
+    if (!roomKey) throw new Error(t("Cannot decrypt room key to add The Gardener"));
 
     const encKey = await encryptRoomKeyForPeer(identity.secretKey, await this.deps.encPubOf(gardener), roomKey);
     room.encrypted_keys = { ...(room.encrypted_keys ?? {}), [gardener]: encKey };
@@ -642,25 +644,25 @@ export class PrivateRoomManager {
   /** Adds a bridge (a relay member, not a moderator) to a native group: seals the room key for it and appends `room_bridge`. */
   public async addBridgeToPrivateRoom(identity: UserIdentity, roomId: string, bridgePk: string): Promise<PrivateRoom> {
     const bridge = bridgePk.trim().toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(bridge)) throw new Error("Invalid bridge key (expected 64 hex characters)");
-    if (AI_REPORTERS.some((g) => g.toLowerCase() === bridge)) throw new Error("The Gardener cannot be added as a bridge");
+    if (!/^[0-9a-f]{64}$/.test(bridge)) throw new Error(t("Invalid bridge key (expected 64 hex characters)"));
+    if (AI_REPORTERS.some((g) => g.toLowerCase() === bridge)) throw new Error(t("The Gardener cannot be added as a bridge"));
     await this.deps.refreshLog(`room/${roomId}`, true);
     const rooms = await this.getPrivateRooms(identity);
     const room = rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error("Private room not found or unauthorized");
-    if (room.river || room.is_channel) throw new Error("Bridges only support native groups");
-    if (room.creator.toLowerCase() === bridge) throw new Error("The room creator cannot be a bridge");
+    if (!room) throw new Error(t("Private room not found or unauthorized"));
+    if (room.river || room.is_channel) throw new Error(t("Bridges only support native groups"));
+    if (room.creator.toLowerCase() === bridge) throw new Error(t("The room creator cannot be a bridge"));
 
     const meLow = identity.pubkey.toLowerCase();
     const byCreator = room.creator.toLowerCase() === meLow;
     const isMod = (room.moderators ?? []).some((m) => m.toLowerCase() === meLow);
-    if (!byCreator && !isMod) throw new Error("Only the room creator or a room moderator can add a bridge");
+    if (!byCreator && !isMod) throw new Error(t("Only the room creator or a room moderator can add a bridge"));
     if (room.members.some((m) => m.toLowerCase() === bridge) && !Object.keys(room.bridges ?? {}).some((k) => k.toLowerCase() === bridge)) {
-      throw new Error("This key is already a room member: a bridge needs its own dedicated key");
+      throw new Error(t("This key is already a room member: a bridge needs its own dedicated key"));
     }
 
     const roomKey = await this.getPrivateRoomKey(identity, room);
-    if (!roomKey) throw new Error("Cannot decrypt room key to add the bridge");
+    if (!roomKey) throw new Error(t("Cannot decrypt room key to add the bridge"));
 
     const encKey = await encryptRoomKeyForPeer(identity.secretKey, await this.deps.encPubOf(bridge), roomKey);
     room.encrypted_keys = { ...(room.encrypted_keys ?? {}), [bridge]: encKey };
@@ -688,16 +690,16 @@ export class PrivateRoomManager {
     await this.deps.refreshLog(`room/${roomId}`, true);
     const rooms = await this.getPrivateRooms(identity);
     const room = rooms.find((r) => r.id === roomId);
-    if (!room) throw new Error("Private room not found or unauthorized");
-    if (room.river) throw new Error(RIVER_RETIRED);
+    if (!room) throw new Error(t("Private room not found or unauthorized"));
+    if (room.river) throw new Error(t(RIVER_RETIRED));
 
     const byCreator = room.creator === identity.pubkey;
     const mods = room.moderators ?? [];
     const targetIsGardener = AI_REPORTERS.some((g) => g.toLowerCase() === targetPubkey.toLowerCase());
-    if (!byCreator && !mods.includes(identity.pubkey)) throw new Error("Only the room creator or a moderator can kick members");
-    if (targetPubkey === room.creator) throw new Error("The room creator cannot be kicked");
+    if (!byCreator && !mods.includes(identity.pubkey)) throw new Error(t("Only the room creator or a moderator can kick members"));
+    if (targetPubkey === room.creator) throw new Error(t("The room creator cannot be kicked"));
     if (!byCreator && mods.includes(targetPubkey) && !targetIsGardener) {
-      throw new Error("Only the room creator can kick a moderator");
+      throw new Error(t("Only the room creator can kick a moderator"));
     }
 
     const targetLower = targetPubkey.toLowerCase();
@@ -731,7 +733,7 @@ export class PrivateRoomManager {
     delete room.encrypted_keys?.[targetLower];
 
     const newRoomKey = generateRoomKey();
-    const currentName = await this.getPrivateRoomDecryptedName(identity, room);
+    const currentName = await this.getPrivateRoomDecryptedName(identity, room, true);
     room.name_encrypted = await encryptWithSymmetricKey(newRoomKey, currentName);
     // Re-seal the description with the new key (like the name), else it is dropped.
     const currentDesc = await this.getRoomDescription(identity, room);
@@ -783,7 +785,7 @@ export class PrivateRoomManager {
 
   public async leavePrivateRoom(identity: UserIdentity, roomId: string): Promise<void> {
     const room = (await this.getPrivateRooms(identity)).find((r) => r.id === roomId);
-    if (!room) throw new Error("Private room not found or unauthorized");
+    if (!room) throw new Error(t("Private room not found or unauthorized"));
     if (room.creator !== identity.pubkey) await this.deps.logAppend(`room/${roomId}`, { type: "room_leave", roomId });
     this.deps.storage.setItem(`freenet_room_left_${identity.pubkey}_${roomId}`, String(this.now()));
     await this.deps.logAppend(`inbox/${identity.pubkey}`, { type: "room_hide", roomId });
@@ -809,11 +811,11 @@ export class PrivateRoomManager {
   ): Promise<PrivateRoom> {
     await this.deps.refreshLog(`room/${roomId}`, true);
     const room = (await this.getPrivateRooms(identity)).find((r) => r.id === roomId);
-    if (!room) throw new Error("Private room not found or unauthorized");
-    if (room.river) throw new Error(RIVER_RETIRED);
-    if (room.creator !== identity.pubkey) throw new Error("Only the room creator can name moderators");
+    if (!room) throw new Error(t("Private room not found or unauthorized"));
+    if (room.river) throw new Error(t(RIVER_RETIRED));
+    if (room.creator !== identity.pubkey) throw new Error(t("Only the room creator can name moderators"));
     if (target === room.creator || !room.members.includes(target)) {
-      throw new Error("Only a member other than the creator can be a moderator");
+      throw new Error(t("Only a member other than the creator can be a moderator"));
     }
     const current = room.moderators ?? [];
     room.moderators = on ? [...new Set([...current, target])] : current.filter((m) => m !== target);
@@ -852,12 +854,12 @@ export class PrivateRoomManager {
    *  so the owner names the new room and the history stays in the archive. */
   public async migrateRiverRoom(identity: UserIdentity, roomId: string, name: string): Promise<PrivateRoom> {
     const room = this.readRooms().find((r) => r.id === roomId);
-    if (!room?.river) throw new Error("Not a River room");
-    if (!this.isRiverOwner(identity, room)) throw new Error("Only the room owner can migrate it");
+    if (!room?.river) throw new Error(t("Not a River room"));
+    if (!this.isRiverOwner(identity, room)) throw new Error(t("Only the room owner can migrate it"));
     const moved = this.riverMigratedTo(room);
     const done = moved && this.readRooms().find((r) => r.id === moved);
     if (done) return done;
-    if (!name.trim()) throw new Error("Give the new room a name");
+    if (!name.trim()) throw new Error(t("Give the new room a name"));
     await this.deps.refreshLog(`room/${room.id}`, true).catch(() => {});
     const moderators = room.moderators ?? [];
     const joiners = room.is_channel ? roomJoiners(this.deps.logEntries(`room/${room.id}`), room.id, new Set([room.creator, ...moderators])) : [];
@@ -914,10 +916,10 @@ export class PrivateRoomManager {
   ): Promise<PrivateRoom> {
     const { roomId, name, keyHex, creator, is_channel, linked_room_id, linked_key_hex } = inviteData;
     this.unhideRoom(identity, roomId);
-    if (inviteData.river) throw new Error("River invite links no longer work: River rooms are retired. Ask for the room's new Radica invite.");
+    if (inviteData.river) throw new Error(t("River invite links no longer work: River rooms are retired. Ask for the room's new Radica invite."));
     const roomKey = hexToBytes(keyHex);
     if (roomKey.length !== 32) {
-      throw new Error("Invalid room key in invite link");
+      throw new Error(t("Invalid room key in invite link"));
     }
 
     const encKeyForSelf = await encryptRoomKeyForPeer(identity.secretKey, identity.encPub, roomKey);
@@ -973,17 +975,17 @@ export class PrivateRoomManager {
     text: string,
     replyTo?: string,
   ): Promise<ChatMessage> {
-    if (room.river) throw new Error(RIVER_RETIRED);
+    if (room.river) throw new Error(t(RIVER_RETIRED));
     if (room.is_channel) {
       const isOwner = identity.pubkey === room.creator;
       const isModerator = (room.moderators ?? []).includes(identity.pubkey);
       if (!isOwner && !isModerator) {
-        throw new Error("This broadcast channel is read-only. Only the owner or administrators can post messages.");
+        throw new Error(t("This broadcast channel is read-only. Only the owner or administrators can post messages."));
       }
     }
 
     const roomKey = await this.getPrivateRoomKey(identity, room);
-    if (!roomKey) throw new Error("Unauthorized: no room key found to encrypt message");
+    if (!roomKey) throw new Error(t("Unauthorized: no room key found to encrypt message"));
 
     const encryptedText = await encryptWithSymmetricKey(roomKey, text);
     const id = `msg_${this.now()}_${Math.random().toString(36).substring(2, 8)}`;

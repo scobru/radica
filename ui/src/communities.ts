@@ -4,6 +4,7 @@ import { freenet } from "./freenet";
 import { safeStorage } from "./storage";
 import { MASK_BAD_WORDS_KEY } from "./preferences.ts";
 import { maskProfanity } from "./moderation";
+import { onUiLang, t, tn } from "./i18n.ts";
 import { linkify } from "./caption.ts";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
 import { renderIcon } from "./icons";
@@ -118,7 +119,7 @@ function selectCommunity(comm: Community | null, preserveFilter = false) {
     commBannerSlug.textContent = `r/${S.activeCommunity.slug}`;
     // links in the description are clickable (linkify escapes the text first)
     if (S.activeCommunity.description) commBannerDesc.innerHTML = linkify(S.activeCommunity.description);
-    else commBannerDesc.textContent = "No description provided.";
+    else commBannerDesc.textContent = t("No description provided.");
     const maskBad = safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0";
     commBannerName.textContent = maskBad ? maskProfanity(S.activeCommunity.name) : S.activeCommunity.name;
     commBannerName.style.display = S.activeCommunity.name ? "block" : "none";
@@ -131,11 +132,11 @@ function selectCommunity(comm: Community | null, preserveFilter = false) {
     const isMember = S.currentIdentity && S.activeCommunity.members.includes(S.currentIdentity.pubkey);
 
     if (isOwner) {
-      commRoleBadge.textContent = "Founder / Owner";
+      commRoleBadge.textContent = t("Founder / Owner");
       commRoleBadge.style.display = "inline-block";
       commModBtn.style.display = "inline-block";
     } else if (isMod) {
-      commRoleBadge.textContent = "Moderator";
+      commRoleBadge.textContent = t("Moderator");
       commRoleBadge.style.display = "inline-block";
       commModBtn.style.display = "inline-block";
     } else {
@@ -146,7 +147,7 @@ function selectCommunity(comm: Community | null, preserveFilter = false) {
     commEditBtn.style.display = canEdit ? "inline-flex" : "none";
     syncChatButton(S.activeCommunity);
     commHideBtn.style.display = amGlobalMod() && S.activeCommunity.id !== "c_radica" ? "inline-block" : "none"; // Radica's own home cannot be hidden
-    commJoinBtn.textContent = isMember ? "Joined" : "Join Community";
+    commJoinBtn.textContent = isMember ? t("Joined") : t("Join Community");
     commJoinBtn.className = isMember ? "btn-secondary btn-sm" : "btn-primary btn-sm";
 
     composerCommunitySelect.value = S.activeCommunity.id;
@@ -187,7 +188,7 @@ function syncChatButton(comm: Community) {
   commChatBtn.style.display = show ? "inline-block" : "none";
   commChatBtn.disabled = busy;
   commChatBtn.setAttribute("aria-busy", String(busy));
-  commChatBtn.textContent = busy ? "Creating..." : "Create community chat";
+  commChatBtn.textContent = busy ? t("Creating...") : t("Create community chat");
 }
 
 async function createCommunityChat() {
@@ -197,14 +198,14 @@ async function createCommunityChat() {
   const placeholder = { id: `privroom_${Date.now()}_${"0".repeat(32)}`, creator: identity.pubkey } as PrivateRoom;
   const probe = upsertLinkedRoomInDescription(comm.description, buildPrivateRoomInviteLink(placeholder, new Uint8Array(32), comm.name));
   if (probe.length > COMMUNITY_DESC_MAX) {
-    showToast("No room for an invite link: shorten the description first.", "warning");
+    showToast(t("No room for an invite link: shorten the description first."), "warning");
     return;
   }
   chatPending.add(comm.id);
   syncChatButton(comm);
   let created = false;
   try {
-    if (!(await confirmDialog(`Create a private group for r/${comm.slug}?\n\nIts invite link goes in the community's public description, so anyone who reads it can join.`, { okLabel: "Create chat" }))) return;
+    if (!(await confirmDialog(t("Create a private group for r/{slug}?\n\nIts invite link goes in the community's public description, so anyone who reads it can join.", { slug: comm.slug }), { okLabel: t("Create chat") }))) return;
     if (S.currentIdentity?.pubkey !== identity.pubkey) return;
     const room = await freenet.createPrivateRoom(identity, comm.name, []);
     created = true;
@@ -215,10 +216,10 @@ async function createCommunityChat() {
     const fresh = await freenet.getCommunity(comm.id);
     if (!link || !fresh || S.currentIdentity?.pubkey !== identity.pubkey) throw new Error("Could not link the chat");
     if (extractLinkedRoomIds(fresh.description).length) {
-      showToast("This community already has a linked chat. The new group is in your chats.", "warning");
+      showToast(t("This community already has a linked chat. The new group is in your chats."), "warning");
     } else {
       await freenet.updateCommunity(identity, fresh.id, fresh.name, upsertLinkedRoomInDescription(fresh.description, link), fresh.require_trusted_to_post);
-      showToast("Community chat created and linked.", "info");
+      showToast(t("Community chat created and linked."), "info");
     }
     S.allCommunities = await loadCommunities();
     const updated = S.allCommunities.find((c) => c.id === comm.id);
@@ -229,7 +230,7 @@ async function createCommunityChat() {
     }
   } catch (err: any) {
     console.error("Error creating community chat:", err);
-    showToast(created ? "The group was created but not linked: link it from Edit." : err?.message || "Could not create the community chat.", "error");
+    showToast(created ? t("The group was created but not linked: link it from Edit.") : err?.message ? t(err.message) : t("Could not create the community chat."), "error");
   } finally {
     chatPending.delete(comm.id);
     if (S.activeCommunity) syncChatButton(S.activeCommunity);
@@ -270,7 +271,7 @@ function renderCommunities() {
   const item = (c: Community) => `
     <div class="comm-item ${S.activeCommunity?.id === c.id ? "active" : ""}" data-id="${escapeHtml(c.id)}" title="${escapeHtml(c.name)}">
       <span class="comm-item-title">r/${escapeHtml(c.slug)}</span>
-      <span class="comm-item-badge" title="Members">${c.members.length}</span>
+      <span class="comm-item-badge" title="${t("Members")}">${c.members.length}</span>
     </div>`;
   const joined = found.shown.slice(0, found.pinnedCount);
   const others = found.shown.slice(found.pinnedCount);
@@ -278,18 +279,18 @@ function renderCommunities() {
   const checking = !!found.create && Date.now() - commsCheckedAt > 60_000;
   if (checking) void checkCommunitiesOnNetwork();
   const createTile = checking
-    ? `<div class="comm-section">Looking for r/${escapeHtml(found.create!)} on the network…</div>`
+    ? `<div class="comm-section">${t("Looking for r/{slug} on the network…", { slug: escapeHtml(found.create!) })}</div>`
     : found.create
     ? `<button type="button" class="comm-item comm-item-new" data-create="${escapeHtml(found.create)}">
-         <span class="comm-item-title">+ r/${escapeHtml(found.create)}</span><span class="comm-item-badge">new</span>
+         <span class="comm-item-title">+ r/${escapeHtml(found.create)}</span><span class="comm-item-badge">${t("new")}</span>
        </button>`
     : "";
   const painted = setHtmlIfChanged(communitiesList,
     createTile + // a name nobody has comes first, before everything else
-    (joined.length ? `<div class="comm-section">Joined</div>${joined.map(item).join("")}` : "") +
-    (others.length ? `<div class="comm-section">${findCommInput.value.trim() ? "Found" : "More"}</div>${others.map(item).join("")}` : "") +
-    (found.more > 0 ? `<button type="button" class="comm-more" id="comm-more-btn">Show more (${found.more})</button>` : "") +
-    (!found.shown.length && !createTile ? `<div class="comm-section">No communities yet</div>` : ""));
+    (joined.length ? `<div class="comm-section">${t("Joined")}</div>${joined.map(item).join("")}` : "") +
+    (others.length ? `<div class="comm-section">${findCommInput.value.trim() ? t("Found") : t("More")}</div>${others.map(item).join("")}` : "") +
+    (found.more > 0 ? `<button type="button" class="comm-more" id="comm-more-btn">${t("Show more ({n})", { n: found.more })}</button>` : "") +
+    (!found.shown.length && !createTile ? `<div class="comm-section">${t("No communities yet")}</div>` : ""));
 
   if (painted) {
     communitiesList.querySelectorAll<HTMLElement>(".comm-item[data-id]").forEach((el) => {
@@ -312,7 +313,7 @@ function renderCommunities() {
   const shown = S.allCommunities.filter((c) => isJoined(c) || c.id === S.activeCommunity?.id);
 
   setHtmlIfChanged(composerCommunitySelect, `
-    <option value="">Everyone (public)</option>
+    <option value="">${t("Everyone (public)")}</option>
     ${shown
       .map(
         (c) => `
@@ -347,12 +348,12 @@ function openModerationPanel(comm: Community) {
 
       return `
       <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--card-footer-bg, rgba(0,0,0,0.03)); border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem; gap: 10px;">
-        <div ${isClickable ? `class="author-clickable" data-author="${escapeHtml(modPk)}"` : ""} style="display: flex; align-items: center; gap: 10px; ${isClickable ? "cursor: pointer;" : ""} flex: 1; min-width: 0;" title="${isClickable ? `View Profile: ${escapeHtml(modPk)}` : "System Root"}">
+        <div ${isClickable ? `class="author-clickable" data-author="${escapeHtml(modPk)}"` : ""} style="display: flex; align-items: center; gap: 10px; ${isClickable ? "cursor: pointer;" : ""} flex: 1; min-width: 0;" title="${isClickable ? t("View Profile: {key}", { key: escapeHtml(modPk) }) : t("System Root")}">
           <img src="${safeUrl(avatarUrl)}" loading="lazy" decoding="async" class="following-img" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex-shrink: 0;" onerror="this.onerror=null; this.src='${generateDefaultAvatar(modPk)}'" />
           <div style="display: flex; flex-direction: column; min-width: 0;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span style="font-weight: 700; color: var(--text-main); ${isClickable ? "text-decoration: underline; text-underline-offset: 2px;" : ""}">${escapeHtml(displayName)}</span>
-              ${isOwner ? '<span style="color: var(--primary); font-weight: 700; font-size: 0.75rem;">(Founder / Root)</span>' : '<span style="color: var(--text-muted); font-size: 0.75rem;">(Moderator)</span>'}
+              ${isOwner ? `<span style="color: var(--primary); font-weight: 700; font-size: 0.75rem;">${t("(Founder / Root)")}</span>` : `<span style="color: var(--text-muted); font-size: 0.75rem;">${t("(Moderator)")}</span>`}
             </div>
             <span style="font-family: monospace; font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(modPk)}">@${shortenKey(modPk)}</span>
           </div>
@@ -360,12 +361,12 @@ function openModerationPanel(comm: Community) {
         <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
           ${
             isClickable
-              ? `<button type="button" class="btn-secondary btn-sm mod-view-profile-btn" data-author="${escapeHtml(modPk)}" title="View Profile" style="font-size: 0.75rem; padding: 3px 8px;">Profile</button>`
+              ? `<button type="button" class="btn-secondary btn-sm mod-view-profile-btn" data-author="${escapeHtml(modPk)}" title="${t("View Profile")}" style="font-size: 0.75rem; padding: 3px 8px;">${t("Profile")}</button>`
               : ""
           }
           ${
             canRemove
-              ? `<button type="button" class="remove-mod-btn btn-secondary btn-sm" data-mod="${escapeHtml(modPk)}" style="color: var(--danger); font-size: 0.75rem; padding: 3px 8px;">Remove</button>`
+              ? `<button type="button" class="remove-mod-btn btn-secondary btn-sm" data-mod="${escapeHtml(modPk)}" style="color: var(--danger); font-size: 0.75rem; padding: 3px 8px;">${t("Remove")}</button>`
               : ""
           }
         </div>
@@ -387,9 +388,9 @@ function openModerationPanel(comm: Community) {
   commModsList.querySelectorAll(".remove-mod-btn").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
       const modPk = (e.currentTarget as HTMLElement).dataset.mod!;
-      if (!(await confirmDialog(`Remove @${shortenKey(modPk)} from moderators?`, { danger: true }))) return;
+      if (!(await confirmDialog(t("Remove @{key} from moderators?", { key: shortenKey(modPk) }), { danger: true }))) return;
       const res = await freenet.removeCommunityModerator(S.currentIdentity!, comm.id, modPk);
-      showToast(res.msg, res.success ? "info" : "error");
+      showToast(t(res.msg), res.success ? "info" : "error");
       if (res.success) {
         S.allCommunities = await loadCommunities();
         const updated = S.allCommunities.find((c) => c.id === comm.id)!;
@@ -402,14 +403,14 @@ function openModerationPanel(comm: Community) {
   });
 
   if (comm.deleted_post_ids.length === 0) {
-    commDeletedPostsList.innerHTML = "No posts removed by moderation yet.";
+    commDeletedPostsList.innerHTML = t("No posts removed by moderation yet.");
   } else {
     commDeletedPostsList.innerHTML = comm.deleted_post_ids
       .map(
         (pid) => `
       <div style="padding: 4px 0; border-bottom: 1px solid var(--border); font-family: monospace; display: flex; align-items: center; gap: 6px;">
         ${renderIcon("trash2", { className: "icon-xs" })}
-        <span>Post ID: ${escapeHtml(pid)}</span>
+        <span>${t("Post ID: {id}", { id: escapeHtml(pid) })}</span>
       </div>
     `
       )
@@ -440,7 +441,7 @@ async function myRoomEntries(identity: UserIdentity): Promise<{ id: string; labe
     myRooms.map(async (r) => {
       const name = await freenet
         .getPrivateRoomDecryptedName(identity, r)
-        .catch(() => (r.is_channel ? `Channel (${r.id.slice(9, 15)})` : `Group (${r.id.slice(9, 15)})`));
+        .catch(() => (r.is_channel ? t("Channel ({id})", { id: r.id.slice(9, 15) }) : t("Group ({id})", { id: r.id.slice(9, 15) })));
       return { id: r.id, label: `${r.is_channel ? "📢" : "💬"} ${name}` };
     }),
   );
@@ -453,7 +454,7 @@ async function populateEventRoomPicker() {
   const entries = await myRoomEntries(S.currentIdentity);
   if (seq !== eventRoomPickerSeq) return;
   const keep = postEventRoom.value;
-  postEventRoom.innerHTML = `<option value="">${entries.length ? "None (no linked room)" : "No private groups or channels yet — create one in Chat"}</option>${entries
+  postEventRoom.innerHTML = `<option value="">${entries.length ? t("None (no linked room)") : t("No private groups or channels yet — create one in Chat")}</option>${entries
     .map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.label)}</option>`)
     .join("")}`;
   postEventRoom.disabled = !entries.length;
@@ -472,7 +473,7 @@ async function populateCommunityRoomPicker(currentDesc = commDescInput.value) {
   const entries = await myRoomEntries(identity);
   if (seq !== commRoomPickerSeq || S.currentIdentity?.pubkey !== identity.pubkey) return;
   if (entries.length === 0) {
-    commLinkRoomSelect.innerHTML = `<option value="">No private groups or channels yet — create one in Chat</option>`;
+    commLinkRoomSelect.innerHTML = `<option value="">${t("No private groups or channels yet — create one in Chat")}</option>`;
     commLinkRoomSelect.disabled = true;
     commInsertRoomBtn.disabled = true;
     linkedPickerRoomId = null;
@@ -480,7 +481,7 @@ async function populateCommunityRoomPicker(currentDesc = commDescInput.value) {
   }
   commLinkRoomSelect.disabled = false;
   commInsertRoomBtn.disabled = false;
-  commLinkRoomSelect.innerHTML = `<option value="">None (no linked chat)</option>${entries
+  commLinkRoomSelect.innerHTML = `<option value="">${t("None (no linked chat)")}</option>${entries
     .map((e) => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.label)}</option>`)
     .join("")}`;
   const linkedIds = extractLinkedRoomIds(currentDesc);
@@ -489,7 +490,7 @@ async function populateCommunityRoomPicker(currentDesc = commDescInput.value) {
   linkedPickerRoomId = matched || null;
 }
 function openCreateCommunityDialog(name = "", slug = "", edit?: Community) {
-  if (!edit && !requireIdentity("create a community")) return;
+  if (!edit && !requireIdentity(t("create a community"))) return;
   editingCommunityId = edit?.id ?? null;
   dialogSlug = edit ? edit.slug : slug;
   const initialDesc = edit ? edit.description : "";
@@ -501,12 +502,12 @@ function openCreateCommunityDialog(name = "", slug = "", edit?: Community) {
   const createCommTitle = document.getElementById("create-comm-title");
   if (createCommTitle) {
     const titleSpan = createCommTitle.querySelector("span") ?? createCommTitle;
-    titleSpan.textContent = `${edit ? "Edit" : "Create"} r/${dialogSlug}`;
+    titleSpan.textContent = edit ? t("Edit r/{slug}", { slug: dialogSlug }) : t("Create r/{slug}", { slug: dialogSlug });
   }
   document.getElementById("create-comm-intro")!.textContent = edit
-    ? "Founders and community moderators can update the title, description, rules, and linked private group or broadcast channel."
-    : "As the creator, you become the founder and primary moderator with powers to manage mods and remove posts.";
-  createCommSaveBtn.textContent = edit ? "Save" : "Create Community";
+    ? t("Founders and community moderators can update the title, description, rules, and linked private group or broadcast channel.")
+    : t("As the creator, you become the founder and primary moderator with powers to manage mods and remove posts.");
+  createCommSaveBtn.textContent = edit ? t("Save") : t("Create Community");
   createCommModal.style.display = "flex";
   void populateCommunityRoomPicker(initialDesc);
   commNameInput.focus();
@@ -550,6 +551,13 @@ export function initCommunities(deps: CommunitiesDeps) {
   commDeletedPostsList = document.getElementById("comm-deleted-posts-list") as HTMLElement;
   commModCloseBtn = document.getElementById("comm-mod-close-btn") as HTMLButtonElement;
 
+  // main.ts redraws the lists; the banner, an open moderation panel and the event's room picker are drawn once
+  onUiLang(() => {
+    if (S.activeCommunity) selectCommunity(S.activeCommunity, true);
+    if (moderatingCommunity && isOpen(commModModal)) openModerationPanel(moderatingCommunity);
+    if (postEventRoom.offsetParent) void populateEventRoomPicker();
+  });
+
   findCommInput.addEventListener("input", () => {
     communityTiles = COMMUNITIES_PER_PAGE;
     clearTimeout(findCommTimer);
@@ -583,7 +591,7 @@ export function initCommunities(deps: CommunitiesDeps) {
 
   // Join community button
   commJoinBtn.addEventListener("click", async () => {
-    if (!requireIdentity("join communities") || !S.currentIdentity || !S.activeCommunity) return;
+    if (!requireIdentity(t("join communities")) || !S.currentIdentity || !S.activeCommunity) return;
     await freenet.toggleJoinCommunity(S.currentIdentity, S.activeCommunity.id);
     S.allCommunities = await loadCommunities();
     S.activeCommunity = S.allCommunities.find((c) => c.id === S.activeCommunity!.id) || null;
@@ -614,7 +622,7 @@ export function initCommunities(deps: CommunitiesDeps) {
     if (!modPk) return;
 
     const res = await freenet.addCommunityModerator(S.currentIdentity, targetComm.id, modPk);
-    showToast(res.msg, res.success ? "info" : "error");
+    showToast(t(res.msg), res.success ? "info" : "error");
     if (res.success) {
       addModPubkeyInput.value = "";
       S.allCommunities = await loadCommunities();
@@ -651,19 +659,19 @@ export function initCommunities(deps: CommunitiesDeps) {
     if (!S.currentIdentity || !commLinkRoomSelect) return;
     const roomId = commLinkRoomSelect.value;
     if (!roomId) {
-      showToast("Select a private group or broadcast channel first.", "warning");
+      showToast(t("Select a private group or broadcast channel first."), "warning");
       return;
     }
     const room = S.allPrivateRooms.find((r) => r.id === roomId);
     if (!room) {
-      showToast("Selected room not found.", "error");
+      showToast(t("Selected room not found."), "error");
       return;
     }
     commInsertRoomBtn!.disabled = true;
     try {
       const link = await inviteLinkOf(room);
       if (!link) {
-        showToast("Could not generate an invite link for this room.", "error");
+        showToast(t("Could not generate an invite link for this room."), "error");
         return;
       }
       commDescInput.value = upsertLinkedRoomInDescription(commDescInput.value, link, {
@@ -672,7 +680,7 @@ export function initCommunities(deps: CommunitiesDeps) {
       });
       linkedPickerRoomId = room.id;
       commDescInput.focus();
-      showToast("Invite link added to description.", "info");
+      showToast(t("Invite link added to description."), "info");
     } finally {
       commInsertRoomBtn!.disabled = false;
     }
@@ -693,14 +701,14 @@ export function initCommunities(deps: CommunitiesDeps) {
     let desc = commDescInput.value.trim();
 
     if (!name) {
-      showToast("Please provide a title.", "warning");
+      showToast(t("Please provide a title."), "warning");
       return;
     }
 
     const editing = editingCommunityId;
-    const idle = editing ? "Save" : "Create Community";
+    const idle = editing ? t("Save") : t("Create Community");
     createCommSaveBtn.disabled = true;
-    createCommSaveBtn.textContent = editing ? "Saving..." : "Creating...";
+    createCommSaveBtn.textContent = editing ? t("Saving...") : t("Creating...");
 
     const selectedRoomId = commLinkRoomSelect && !commLinkRoomSelect.disabled ? commLinkRoomSelect.value : "";
     if (selectedRoomId && !extractLinkedRoomIds(desc).includes(selectedRoomId)) {
@@ -745,13 +753,13 @@ export function initCommunities(deps: CommunitiesDeps) {
         selectCommunity(savedComm);
       }
       if (freenet.hasUnsentLog("communities")) {
-        showToast("Saved locally — syncing to Freenet node when connected.", "warning");
+        showToast(t("Saved locally — syncing to Freenet node when connected."), "warning");
       } else {
-        showToast(editing ? "Community saved!" : "Community created!", "info");
+        showToast(editing ? t("Community saved!") : t("Community created!"), "info");
       }
     } catch (err: any) {
       console.error("Error saving community:", err);
-      showToast(err?.message || (editing ? "Could not save the community." : "Could not create community on Freenet."), "error");
+      showToast(err?.message ? t(err.message) : editing ? t("Could not save the community.") : t("Could not create community on Freenet."), "error");
     } finally {
       createCommSaveBtn.disabled = false;
       createCommSaveBtn.textContent = idle;

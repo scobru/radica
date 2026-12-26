@@ -6,6 +6,7 @@ import { showToast } from "./dialogs.ts";
 import { checkUploadImage } from "./moderation.ts";
 import { compressAvatarFile } from "./avatar";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
+import { onUiLang, t, tn } from "./i18n.ts";
 import type { ParsedRoomInvite } from "./nativeRooms.ts";
 import type { PrivateRoom, UserIdentity } from "./types.ts";
 
@@ -89,13 +90,14 @@ export function initRoomModals(deps: RoomModalsDeps) {
     privroomTypeGroupLabel?.classList.toggle("active", !isChannel);
     privroomTypeChannelLabel?.classList.toggle("active", isChannel);
     if (privroomChannelOptions) privroomChannelOptions.style.display = isChannel ? "block" : "none";
-    if (privroomNameLabel) privroomNameLabel.textContent = isChannel ? "Channel Name" : "Room Name";
-    if (privroomNameInput) privroomNameInput.placeholder = isChannel ? "e.g. Radica News, Daily Alpha..." : "e.g. Secret Council, Core Devs...";
+    if (privroomNameLabel) privroomNameLabel.textContent = isChannel ? t("Channel Name") : t("Room Name");
+    if (privroomNameInput) privroomNameInput.placeholder = isChannel ? t("e.g. Radica News, Daily Alpha...") : t("e.g. Secret Council, Core Devs...");
     const submitText = createPrivroomSubmitBtn?.querySelector("span");
-    if (submitText) submitText.textContent = isChannel ? "Create Broadcast Channel" : "Create Encrypted Room";
+    if (submitText) submitText.textContent = isChannel ? t("Create Broadcast Channel") : t("Create Encrypted Room");
   };
   privroomTypeGroup?.addEventListener("change", updatePrivroomTypeUI);
   privroomTypeChannel?.addEventListener("change", updatePrivroomTypeUI);
+  onUiLang(updatePrivroomTypeUI);
 
   function resetPrivroomAvatarUI() {
     privroomAvatarData = null;
@@ -124,7 +126,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
         privroomAvatarPreview.style.border = "2px solid var(--primary)";
         if (privroomAvatarRemoveBtn) privroomAvatarRemoveBtn.style.display = "inline-block";
       } catch (err: any) {
-        showToast(`Could not process image: ${err.message || err}`, "error");
+        showToast(t("Could not process image: {error}", { error: err.message || err }), "error");
       }
     });
   }
@@ -138,7 +140,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
   if (newPrivateRoomBtn && createPrivateRoomModal) {
     newPrivateRoomBtn.addEventListener("click", () => {
       if (!S.currentIdentity) {
-        showToast("Please sign in or create an identity first.", "warning");
+        showToast(t("Please sign in or create an identity first."), "warning");
         return;
       }
       resetPrivroomAvatarUI();
@@ -154,7 +156,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
         ).filter((pk) => pk && pk !== S.currentIdentity!.pubkey);
 
         if (candidates.length === 0) {
-          privroomQuickPick.innerHTML = `<span style="font-size: 0.75rem; color: var(--text-muted);">No contacts yet. You can paste 64-hex public keys directly.</span>`;
+          privroomQuickPick.innerHTML = `<span style="font-size: 0.75rem; color: var(--text-muted);">${t("No contacts yet. You can paste 64-hex public keys directly.")}</span>`;
         } else {
           privroomQuickPick.innerHTML = candidates
             .map((pk) => {
@@ -184,7 +186,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
   if (newChannelBtn && createPrivateRoomModal) {
     newChannelBtn.addEventListener("click", () => {
       if (!S.currentIdentity) {
-        showToast("Please sign in or create an identity first.", "warning");
+        showToast(t("Please sign in or create an identity first."), "warning");
         return;
       }
       resetPrivroomAvatarUI();
@@ -214,7 +216,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
       if (!S.currentIdentity) return;
       const name = privroomNameInput ? privroomNameInput.value.trim() : "";
       if (!name) {
-        showToast("Please enter a room name.", "warning");
+        showToast(t("Please enter a room name."), "warning");
         return;
       }
 
@@ -229,11 +231,11 @@ export function initRoomModals(deps: RoomModalsDeps) {
 
       try {
         const identity = S.currentIdentity;
-        const room = await withBusy(createPrivroomSubmitBtn, linkDiscussion ? "Creating the comments room…" : isChannel ? "Creating channel…" : "Creating room…", async (say) => {
+        const room = await withBusy(createPrivroomSubmitBtn, linkDiscussion ? t("Creating the comments room…") : isChannel ? t("Creating channel…") : t("Creating room…"), async (say) => {
           let discRoom: PrivateRoom | undefined;
           if (linkDiscussion) {
             discRoom = await freenet.createPrivateRoom(identity, `${name} · Comments`, memberKeys, undefined, {});
-            say(isChannel ? "Creating channel…" : "Creating room…");
+            say(isChannel ? t("Creating channel…") : t("Creating room…"));
           }
           const created = await freenet.createPrivateRoom(identity, name, memberKeys, undefined, {
             is_channel: isChannel,
@@ -241,20 +243,23 @@ export function initRoomModals(deps: RoomModalsDeps) {
             avatar_url: privroomAvatarData || undefined,
           });
           if (discRoom) {
-            say("Linking the comments room…");
+            say(t("Linking the comments room…"));
             await freenet.setRoomLinkedDiscussion(identity, discRoom.id, created.id);
           }
           return created;
         });
         createPrivateRoomModal.style.display = "none";
         await selectPrivateRoom(room);
-        showToast(isChannel ? `Broadcast Channel "${name}" created!` : `Private Room "${name}" created with ${room.members.length} member(s)!`, "info");
+        showToast(isChannel ? t("Broadcast Channel \"{name}\" created!", { name }) : tn(room.members.length, "Private Room \"{name}\" created with {n} member(s)!", "Private Room \"{name}\" created with {n} member(s)!", { name }), "info");
       } catch (err: any) {
-        const what = isChannel ? "channel" : "room";
         // a slow node can still publish it after we stop waiting: trying again at once could make a twin
         showToast(/timeout/i.test(String(err?.message ?? err))
-          ? `Your Freenet node is slow to publish the new ${what} (few peers yet, or just started). Wait a minute and look for it in your chat list before trying again.`
-          : `Could not create ${what}: ${err.message || err}`, "error", 10000);
+          ? isChannel
+            ? t("Your Freenet node is slow to publish the new channel (few peers yet, or just started). Wait a minute and look for it in your chat list before trying again.")
+            : t("Your Freenet node is slow to publish the new room (few peers yet, or just started). Wait a minute and look for it in your chat list before trying again.")
+          : isChannel
+            ? t("Could not create channel: {error}", { error: err.message || err })
+            : t("Could not create room: {error}", { error: err.message || err }), "error", 10000);
       }
     });
   }
@@ -302,7 +307,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
       if (!link) return;
       const roomName =
         S.activeChatPrivateRoom && S.currentIdentity
-          ? await freenet.getPrivateRoomDecryptedName(S.currentIdentity, S.activeChatPrivateRoom)
+          ? await freenet.getPrivateRoomDecryptedName(S.currentIdentity, S.activeChatPrivateRoom, true) // English: it is sent
           : "Private Room";
       if (navigator.share) {
         try {
@@ -323,7 +328,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
   if (joinPrivateRoomBtn && joinPrivroomModal) {
     joinPrivateRoomBtn.addEventListener("click", () => {
       if (!S.currentIdentity) {
-        showToast("Please sign in or create an identity first.", "warning");
+        showToast(t("Please sign in or create an identity first."), "warning");
         return;
       }
       if (joinPrivroomInput) joinPrivroomInput.value = "";
@@ -348,13 +353,13 @@ export function initRoomModals(deps: RoomModalsDeps) {
       if (!S.currentIdentity) return;
       const raw = joinPrivroomInput ? joinPrivroomInput.value.trim() : "";
       if (!raw) {
-        showToast("Please paste a private room invite link or fragment.", "warning");
+        showToast(t("Please paste a private room invite link or fragment."), "warning");
         return;
       }
 
       try {
         if (raw.includes("BEGIN RIVER IDENTITY") || riverCodeIn(raw)) {
-          showToast("River invites no longer work: River rooms are retired. Ask the room owner for its new Radica invite link.", "warning", 6000);
+          showToast(t("River invites no longer work: River rooms are retired. Ask the room owner for its new Radica invite link."), "warning", 6000);
           return;
         }
         let fragment = raw;
@@ -366,18 +371,18 @@ export function initRoomModals(deps: RoomModalsDeps) {
 
         const invite = inviteFromParams(new URLSearchParams(fragment));
         if (!invite) {
-          showToast("Invalid invite link format. Missing join_room or valid 64-hex encryption key.", "error");
+          showToast(t("Invalid invite link format. Missing join_room or valid 64-hex encryption key."), "error");
           return;
         }
         const { name } = invite;
         const identity = S.currentIdentity;
-        const room = await withBusy(joinPrivroomSubmitBtn, "Joining…", () => freenet.joinPrivateRoomFromInvite(identity, invite));
+        const room = await withBusy(joinPrivroomSubmitBtn, t("Joining…"), () => freenet.joinPrivateRoomFromInvite(identity, invite));
 
         joinPrivroomModal.style.display = "none";
         await selectPrivateRoom(room);
-        showToast(`Successfully joined private room "${name}"!`, "info");
+        showToast(t("Successfully joined private room \"{name}\"!", { name }), "info");
       } catch (err: any) {
-        showToast(`Could not join private room: ${err.message || err}`, "error");
+        showToast(t("Could not join private room: {error}", { error: err.message || err }), "error");
       }
     });
   }
@@ -399,18 +404,18 @@ export function initRoomModals(deps: RoomModalsDeps) {
       if (!S.currentIdentity || !S.activeChatPrivateRoom) return;
       const key = invitePrivroomKeyInput ? invitePrivroomKeyInput.value.trim() : "";
       if (!key || key.length !== 64) {
-        showToast("Please enter a valid 64-character hex public key.", "warning");
+        showToast(t("Please enter a valid 64-character hex public key."), "warning");
         return;
       }
 
       try {
         const [identity, roomId] = [S.currentIdentity, S.activeChatPrivateRoom.id];
-        const updated = await withBusy(invitePrivroomSubmitBtn, "Inviting…", () => freenet.inviteMemberToPrivateRoom(identity, roomId, key));
+        const updated = await withBusy(invitePrivroomSubmitBtn, t("Inviting…"), () => freenet.inviteMemberToPrivateRoom(identity, roomId, key));
         invitePrivroomModal.style.display = "none";
         await selectPrivateRoom(updated);
-        showToast(`Peer invited! The room key has been encrypted and shared with @${shortenKey(key)}.`, "info");
+        showToast(t("Peer invited! The room key has been encrypted and shared with @{key}.", { key: shortenKey(key) }), "info");
       } catch (err: any) {
-        showToast(`Could not invite member: ${err.message || err}`, "error");
+        showToast(t("Could not invite member: {error}", { error: err.message || err }), "error");
       }
     });
   }

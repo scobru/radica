@@ -8,6 +8,7 @@ import { ed25519 as curveEd25519, x25519 } from "@noble/curves/ed25519.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import type { SecretChatSession, ChatMessage } from "./types.ts";
+import { t } from "./i18n.ts";
 import { safeStorage } from "./storage.ts";
 
 const enc = new TextEncoder();
@@ -27,7 +28,7 @@ export const TTL_PRESETS: { seconds: number; label: string }[] = [
 ];
 
 export function formatTtlLabel(seconds?: number): string {
-  if (!seconds || seconds <= 0) return "Off";
+  if (!seconds || seconds <= 0) return t("Off");
   const match = TTL_PRESETS.find((p) => p.seconds === seconds);
   if (match) return match.label;
   if (seconds < 60) return `${seconds}s`;

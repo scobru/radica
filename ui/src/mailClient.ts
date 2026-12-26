@@ -161,6 +161,7 @@ export function isValidMailAddress(address: string): boolean {
 }
 
 import { BIP39_WORDLIST } from "./bip39Words.ts";
+import { t, uiLocale } from "./i18n.ts";
 
 /**
  * Normalize an address to extract the clean recipient address.
@@ -364,7 +365,7 @@ export function getRecipientSuggestions(
     const myFull = `${myIdentity.alias}@${myIdentity.address}`;
     if (!q || "myself me you self test".includes(q) || myIdentity.alias.toLowerCase().includes(q)) {
       results.push({
-        displayName: `${myIdentity.alias} (You)`,
+        displayName: t("{name} (You)", { name: myIdentity.alias }),
         address: myFull,
         handle: `@${myIdentity.alias}`,
         source: "self",
@@ -657,7 +658,7 @@ export async function ensureTokenRecordPublished(
     return null;
   } catch (err: any) {
     console.warn("[MailClient] token record publish:", err);
-    return `Could not publish the sender's token record (${err?.message || err}); the recipient's node may report missing contracts.`;
+    return t("Could not publish the sender's token record ({error}); the recipient's node may report missing contracts.", { error: err?.message || String(err) });
   }
 }
 
@@ -676,7 +677,7 @@ export async function ensureInboxPublished(freenet: any, identity: FreenetMailId
     return null;
   } catch (err: any) {
     console.warn("[MailClient] inbox publish:", err);
-    return `Could not publish your inbox (${err?.message || err}); others cannot add or mail this address yet.`;
+    return t("Could not publish your inbox ({error}); others cannot add or mail this address yet.", { error: err?.message || String(err) });
   }
 }
 
@@ -696,7 +697,7 @@ export async function sendMailMessage(
 ): Promise<FmailSendResult> {
   let cleanTo = normalizeMailAddress(to);
   if (!cleanTo) {
-    return { success: false, error: "Recipient address cannot be empty." };
+    return { success: false, error: t("Recipient address cannot be empty.") };
   }
 
   // Resolve recipient if given as a contact name, handle, or peer name
@@ -707,7 +708,7 @@ export async function sendMailMessage(
   } else if (!isValidMailAddress(cleanTo)) {
     return {
       success: false,
-      error: `Could not resolve recipient "${cleanTo}". Please enter a valid Freenet Mail address or contact token.`,
+      error: t('Could not resolve recipient "{recipient}". Please enter a valid Freenet Mail address or contact token.', { recipient: cleanTo }),
     };
   }
 
@@ -717,15 +718,15 @@ export async function sendMailMessage(
   if (target.length === ADDRESS_CHARS && target !== identity.address) {
     return {
       success: false,
-      error: "That is a 36-character Freenet Mail v2 address, which Radica Mail cannot deliver to yet. Use their Inbox Address instead (alias@ followed by 44 characters, shown in their Mail header and contact card).",
+      error: t("That is a 36-character Freenet Mail v2 address, which Radica Mail cannot deliver to yet. Use their Inbox Address instead (alias@ followed by 44 characters, shown in their Mail header and contact card)."),
     };
   }
 
   if (!subject.trim()) {
-    return { success: false, error: "Subject cannot be empty." };
+    return { success: false, error: t("Subject cannot be empty.") };
   }
   if (!content.trim()) {
-    return { success: false, error: "Message content cannot be empty." };
+    return { success: false, error: t("Message content cannot be empty.") };
   }
 
   const store = loadMailStore(pubkey, identity);
@@ -788,7 +789,7 @@ export async function sendMailMessage(
   }
 
   let networkDelivered = false;
-  let networkDetails = "Stored in local mailbox.";
+  let networkDetails = t("Stored in local mailbox.");
 
   const getContractFn = freenet ? (freenet.getByInstance || freenet.appContract) : undefined;
   const updateContractFn = freenet ? (freenet.updateRaw || freenet.updateAppContract) : undefined;
@@ -849,21 +850,21 @@ export async function sendMailMessage(
             await updateContractFn!.call(freenet, key, new TextEncoder().encode(encrypted.deltaJson));
           }
           networkDelivered = true;
-          networkDetails = "Delivered to recipient's Freenet Mail inbox contract on the network." + (recordNote ? ` ${recordNote}` : "");
+          networkDetails = t("Delivered to recipient's Freenet Mail inbox contract on the network.") + (recordNote ? ` ${recordNote}` : "");
         } else {
-          networkDetails = "Recipient inbox contract found, but has no valid post-quantum encapsulation key.";
+          networkDetails = t("Recipient inbox contract found, but has no valid post-quantum encapsulation key.");
         }
       } else {
-        networkDetails = "Recipient inbox contract not found on the network (they may need to open Freenet Mail once with their Recovery Key to publish their inbox).";
+        networkDetails = t("Recipient inbox contract not found on the network (they may need to open Freenet Mail once with their Recovery Key to publish their inbox).");
       }
     } catch (netErr: any) {
       console.warn("[MailClient] Network send attempt:", netErr);
       networkDetails = `Network dispatch note: ${netErr?.message || netErr}`;
     }
   } else if (targetContractId.length >= 43 && targetContractId.length <= 44) {
-    networkDetails = "Freenet network client offline or not ready. Message stored locally in Sent.";
+    networkDetails = t("Freenet network client offline or not ready. Message stored locally in Sent.");
   } else if (!isSelf && !cleanTo.endsWith("@official")) {
-    networkDetails = "Recipient address is not a 44-char Inbox Address. Ask them for their Inbox Address (Tokens & Keys) to deliver over the network. Stored in local mailbox.";
+    networkDetails = t("Recipient address is not a 44-char Inbox Address. Ask them for their Inbox Address (Tokens & Keys) to deliver over the network. Stored in local mailbox.");
   }
 
   return {
@@ -896,10 +897,10 @@ async function syncInbox(
 ): Promise<{ newCount: number; error?: string }> {
   const getContractFn = freenet ? (freenet.getByInstance || freenet.appContract) : undefined;
   if (!getContractFn) {
-    return { newCount: 0, error: "Freenet network client not available." };
+    return { newCount: 0, error: t("Freenet network client not available.") };
   }
   if (!identity.inboxAddress) {
-    return { newCount: 0, error: "Inbox contract address not available." };
+    return { newCount: 0, error: t("Inbox contract address not available.") };
   }
 
   try {
@@ -910,7 +911,7 @@ async function syncInbox(
       // a GET for a contract nobody holds can time out instead of answering "not found": publish anyway, since a
       // PUT of an inbox that does exist only merges into it (same owner, no messages)
       const note = await ensureInboxPublished(freenet, identity);
-      return { newCount: 0, error: note ?? `Could not read your inbox (${err?.message || err}).` };
+      return { newCount: 0, error: note ?? t("Could not read your inbox ({error}).", { error: err?.message || String(err) }) };
     }
     if (!rawState) {
       // no inbox on the network yet: publish it, so this address can be imported and mailed
@@ -1093,16 +1094,16 @@ export function formatMailDate(timestamp: number): string {
     date.getMonth() === now.getMonth() &&
     date.getFullYear() === now.getFullYear()
   ) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return date.toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" });
   }
 
   // If this year: format "Month Day" (e.g. "Nov 11")
   if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString([], { month: "short", day: "numeric" });
+    return date.toLocaleDateString(uiLocale(), { month: "short", day: "numeric" });
   }
 
   // Otherwise: format "MM/DD/YYYY"
-  return date.toLocaleDateString([], { year: "numeric", month: "numeric", day: "numeric" });
+  return date.toLocaleDateString(uiLocale(), { year: "numeric", month: "numeric", day: "numeric" });
 }
 
 /**

@@ -60,6 +60,7 @@ import { withBusy } from "./busy.ts";
 import { TESTNET } from "./testnetConfig.ts";
 import { openExternalUrl } from "./platformBridge.ts";
 import { goTo } from "./whoiam.ts";
+import { onUiLang, t } from "./i18n.ts";
 
 /** What the glue needs from main.ts. */
 export interface FediGlueDeps {
@@ -126,15 +127,15 @@ export function fediErrorText(e: unknown): string {
       case "invalid":
         return e.message;
       case "not-claimed":
-        return "Claim your fediverse handle first (Identity → Fediverse).";
+        return t("Claim your fediverse handle first (Identity → Fediverse).");
       case "not-connected":
-        return "The bridge is not connected right now. Try Refresh in Identity → Fediverse.";
+        return t("The bridge is not connected right now. Try Refresh in Identity → Fediverse.");
       case "signin-needed":
-        return "Sign in again to use the fediverse from this device: your sign-in does not cover this device's key.";
+        return t("Sign in again to use the fediverse from this device: your sign-in does not cover this device's key.");
       case "signed-out":
-        return "Sign in first.";
+        return t("Sign in first.");
       case "write-failed":
-        return "The bridge command did not stick; try again.";
+        return t("The bridge command did not stick; try again.");
       default:
         return e.message;
     }
@@ -411,14 +412,14 @@ export function fediHiddenRow(key: string): HTMLElement {
   label.title = key.slice("fedi:".length);
   const small = document.createElement("small");
   small.setAttribute("style", "color: var(--text-muted);");
-  small.textContent = " fediverse";
+  small.textContent = ` ${t("fediverse")}`;
   label.append(small);
   const btn = document.createElement("button");
   btn.className = "btn-secondary btn-sm";
   btn.dataset.act = "unhide-user";
   btn.dataset.pk = key;
-  btn.textContent = "Unhide";
-  btn.setAttribute("aria-label", `Unhide ${label.firstChild?.textContent ?? "author"}`);
+  btn.textContent = t("Unhide");
+  btn.setAttribute("aria-label", t("Unhide {name}", { name: label.firstChild?.textContent ?? t("author") }));
   row.append(label, btn);
   return row;
 }
@@ -434,13 +435,14 @@ export function fediReportRow(author: string, id: string, reason: string): HTMLE
   const small = document.createElement("small");
   small.setAttribute("style", "color: var(--text-muted);");
   small.textContent = reason ? ` : "${reason.slice(0, 40)}"` : "";
-  label.append("Fediverse post by ", b, small);
+  const [before, after] = t("Fediverse post by {name}", { name: "{name}" }).split("{name}"); // the name stays bold
+  label.append(before, b, after, small);
   const btn = document.createElement("button");
   btn.className = "btn-secondary btn-sm";
   btn.dataset.act = "unreport";
   btn.dataset.author = author;
   btn.dataset.postId = id;
-  btn.textContent = "Unreport";
+  btn.textContent = t("Unreport");
   row.append(label, btn);
   return row;
 }
@@ -580,7 +582,7 @@ function toggleCw(card: HTMLElement, key: string, item: FediItem): void {
   if (body) body.hidden = !open;
   const b = card.querySelector<HTMLElement>('[data-fedi-act="cw"]');
   if (b) {
-    b.textContent = open ? "Hide" : "Show";
+    b.textContent = open ? t("Hide") : t("Show");
     b.setAttribute("aria-expanded", String(open));
   }
   if (open && fedlinkMediaAuto()) for (const a of item.attachments) if (a.kind === "image") void loadPicture(a.url, a.contract);
@@ -589,14 +591,14 @@ function toggleCw(card: HTMLElement, key: string, item: FediItem): void {
 function needClient(action: string): FedlinkClient | null {
   if (!deps.requireIdentity(action)) return null;
   if (!client || snapshot?.claim.state !== "claimed") {
-    showToast("Claim your fediverse handle first: Identity → Fediverse.", "info");
+    showToast(t("Claim your fediverse handle first: Identity → Fediverse."), "info");
     return null;
   }
   return client;
 }
 
 async function toggleLike(item: FediItem): Promise<void> {
-  const c = needClient("like fediverse posts");
+  const c = needClient(t("like fediverse posts"));
   if (!c || likePending.has(item.object)) return;
   const want = !outboxState.liked.has(item.object);
   likePending.set(item.object, want);
@@ -607,7 +609,7 @@ async function toggleLike(item: FediItem): Promise<void> {
     outboxState = fediOutboxState(c.outboxes ?? snapshot?.outboxes ?? []);
     if (snapshot && c.outboxes) snapshot = { ...snapshot, outboxes: c.outboxes };
   } catch (e) {
-    showToast(`Could not ${want ? "like" : "unlike"} it: ${fediErrorText(e)}`, "error");
+    showToast(want ? t("Could not like it: {error}", { error: fediErrorText(e) }) : t("Could not unlike it: {error}", { error: fediErrorText(e) }), "error");
   } finally {
     likePending.delete(item.object);
     deps.renderTimeline();
@@ -623,21 +625,17 @@ function toggleComposer(card: HTMLElement, key: string, item: FediItem): void {
     replyBtn?.setAttribute("aria-expanded", "false");
     return;
   }
-  if (!needClient("reply on the fediverse")) return;
+  if (!needClient(t("reply on the fediverse"))) return;
   const box = document.createElement("div");
   box.className = "fedi-reply-composer";
   const input = document.createElement("textarea");
   input.className = "composer-input fedi-reply-input";
   input.rows = 2;
   input.maxLength = MAX_REPLY_CHARS;
-  input.placeholder = "Write a reply…";
-  input.setAttribute("aria-label", `Reply to ${item.actor.handle}`);
   const count = document.createElement("span");
   count.className = "fedi-reply-count";
   count.setAttribute("aria-live", "polite");
-  const counter = () => void (count.textContent = replyCountText(input.value));
-  counter();
-  input.addEventListener("input", counter);
+  input.addEventListener("input", () => void (count.textContent = replyCountText(input.value)));
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
       ev.preventDefault();
@@ -651,51 +649,60 @@ function toggleComposer(card: HTMLElement, key: string, item: FediItem): void {
   send.type = "button";
   send.className = "btn-primary btn-sm";
   send.dataset.fediAct = "reply-send";
-  send.textContent = "Send";
   const cancel = document.createElement("button");
   cancel.type = "button";
   cancel.className = "btn-secondary btn-sm";
   cancel.dataset.fediAct = "reply-cancel";
-  cancel.textContent = "Cancel";
   box.append(input, send, cancel, count);
+  paintComposer(box, item);
   composers.set(key, box);
   card.append(box);
   replyBtn?.setAttribute("aria-expanded", "true");
   input.focus();
 }
 
-const replyCountText = (text: string): string => `${[...text].length}/${MAX_REPLY_CHARS} · public on the fediverse; the bridge adds the mention`;
+/** The words of a reply box, at first and after a language switch: the box itself stays, with what was typed. */
+function paintComposer(box: HTMLElement, item: FediItem): void {
+  const input = box.querySelector("textarea")!;
+  input.placeholder = t("Write a reply…");
+  input.setAttribute("aria-label", t("Reply to {name}", { name: item.actor.handle }));
+  box.querySelector<HTMLElement>('[data-fedi-act="reply-send"]')!.textContent = t("Send");
+  box.querySelector<HTMLElement>('[data-fedi-act="reply-cancel"]')!.textContent = t("Cancel");
+  box.querySelector<HTMLElement>(".fedi-reply-count")!.textContent = replyCountText(input.value);
+}
+
+const replyCountText = (text: string): string => t("{count}/{max} · public on the fediverse; the bridge adds the mention", { count: [...text].length, max: MAX_REPLY_CHARS });
 
 /** Check and send a reply to `object` (a card's composer or the "Reply to a post" form); true once it is sent. */
 async function sendReplyText(c: FedlinkClient, object: string, value: string, btn: HTMLElement | null): Promise<boolean> {
   const text = value.trim();
   if (!text) {
-    showToast("Write something first.", "info");
+    showToast(t("Write something first."), "info");
     return false;
   }
   if ([...text].length > MAX_REPLY_CHARS) {
-    showToast(`Replies are at most ${MAX_REPLY_CHARS} characters.`, "warning");
+    showToast(t("Replies are at most {max} characters.", { max: MAX_REPLY_CHARS }), "warning");
     return false;
   }
   const check = analyzeTextContent(text);
   if (check.containsPII || check.isToxic) {
-    const ok = await confirmDialog(`Local moderation warning: ${check.warnings.join(", ") || "flagged content"}. Your reply is public on the fediverse. Send anyway?`, { okLabel: "Send anyway" });
+    const ok = await confirmDialog(t("Local moderation warning: {warnings}. Your reply is public on the fediverse. Send anyway?", { warnings: check.warnings.map((w) => t(w)).join(", ") || t("flagged content") }), { okLabel: t("Send anyway") });
     if (!ok) return false;
   }
   try {
-    await withBusy(btn, "Sending…", () => c.reply(object, text));
+    await withBusy(btn, t("Sending…"), () => c.reply(object, text));
   } catch (e) {
-    showToast(`Could not send the reply: ${fediErrorText(e)}`, "error");
+    showToast(t("Could not send the reply: {error}", { error: fediErrorText(e) }), "error");
     return false;
   }
   outboxState = fediOutboxState(c.outboxes ?? snapshot?.outboxes ?? []);
   if (snapshot && c.outboxes) snapshot = { ...snapshot, outboxes: c.outboxes };
-  showToast("Reply sent through the bridge: it reaches the fediverse within a minute or two.", "info");
+  showToast(t("Reply sent through the bridge: it reaches the fediverse within a minute or two."), "info");
   return true;
 }
 
 async function sendReply(card: HTMLElement, key: string, item: FediItem, btn: HTMLElement): Promise<void> {
-  const c = needClient("reply on the fediverse");
+  const c = needClient(t("reply on the fediverse"));
   const input = composers.get(key)?.querySelector<HTMLTextAreaElement>("textarea");
   if (!c || !input || !(await sendReplyText(c, item.object, input.value, btn))) return;
   composers.get(key)?.remove();
@@ -706,19 +713,19 @@ async function sendReply(card: HTMLElement, key: string, item: FediItem, btn: HT
 
 async function hideAuthor(item: FediItem): Promise<void> {
   const name = item.actor.handle;
-  if (!(await confirmDialog(`Hide everything from ${name} on this device?\n\nTheir fediverse posts and activity disappear here. You can unhide them in Blocklists.`, { danger: true }))) return;
+  if (!(await confirmDialog(t("Hide everything from {name} on this device?\n\nTheir fediverse posts and activity disappear here. You can unhide them in Blocklists.", { name }), { danger: true }))) return;
   setHiddenUser(safeStorage, item.authorKey, true);
-  showToast(`Hidden ${name} on this device.`, "info");
+  showToast(t("Hidden {name} on this device.", { name }), "info");
   deps.renderTimeline();
   deps.moderationChanged();
 }
 
 async function report(item: FediItem): Promise<void> {
   const me = deps.me();
-  if (!me || !deps.requireIdentity("report content")) return;
+  if (!me || !deps.requireIdentity(t("report content"))) return;
   const handle = item.actor.handle;
   const reason = await promptDialog(
-    `Report this fediverse post by ${handle}?\n\nWhy (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's maintainer and moderators are notified.`,
+    t("Report this fediverse post by {handle}?\n\nWhy (spam, abuse, illegal content…)? It is hidden for you and for whoever trusts your blocklist; Radica's maintainer and moderators are notified.", { handle }),
   );
   if (reason === null) return;
   try {
@@ -732,9 +739,9 @@ async function report(item: FediItem): Promise<void> {
       sink: freenet,
       extra: { fedi: { url: item.url ?? item.object, handle } },
     });
-    showToast("Post reported.");
+    showToast(t("Post reported."));
   } catch (e) {
-    showToast(`Could not report: ${(e as Error)?.message || e}`, "error");
+    showToast(t("Could not report: {error}", { error: (e as Error)?.message || String(e) }), "error");
   }
   deps.renderTimeline();
   deps.moderationChanged();
@@ -742,7 +749,7 @@ async function report(item: FediItem): Promise<void> {
 
 async function removeForAll(item: FediItem): Promise<void> {
   if (!deps.amGlobalMod()) return;
-  if (!(await confirmDialog(`Remove this fediverse post by ${item.actor.handle} for everyone who follows Radica's moderation?`, { danger: true }))) return;
+  if (!(await confirmDialog(t("Remove this fediverse post by {handle} for everyone who follows Radica's moderation?", { handle: item.actor.handle }), { danger: true }))) return;
   await deps.globalRemove(item.authorKey, item.object, { fedi: { url: item.url ?? item.object, handle: item.actor.handle } });
   deps.moderationChanged();
 }
@@ -759,13 +766,13 @@ function setText(id: string, text: string, tone?: "error"): void {
 
 function connectionNote(s: FedlinkSnapshot | null): { text: string; error: boolean } | null {
   const c = s?.connection;
-  if (!c) return s?.error ? { text: `Cannot reach the bridge right now (${s.error}). Radica tries again every minute.`, error: true } : null;
+  if (!c) return s?.error ? { text: t("Cannot reach the bridge right now ({error}). Radica tries again every minute.", { error: s.error }), error: true } : null;
   if (c.state === "unsupported") {
     return c.reason === "domain" && c.domain
-      ? { text: `The bridge says it is ${c.domain}: check the bridge domain in Settings.`, error: true }
-      : { text: "This bridge does not support Radica yet.", error: true };
+      ? { text: t("The bridge says it is {domain}: check the bridge domain in Settings.", { domain: c.domain }), error: true }
+      : { text: t("This bridge does not support Radica yet."), error: true };
   }
-  if (c.state === "unreachable") return { text: "Cannot reach the bridge right now. Radica tries again every minute.", error: true };
+  if (c.state === "unreachable") return { text: t("Cannot reach the bridge right now. Radica tries again every minute."), error: true };
   return null;
 }
 
@@ -774,7 +781,7 @@ function renderTab(): void {
   if (!deps) return;
   const bridge = loadFedlinkBridge();
   const noBridge = !bridge;
-  setText("fedi-bridge-domain", bridge ? bridge.domain : "none");
+  setText("fedi-bridge-domain", bridge ? bridge.domain : t("none"));
   if (TESTNET) {
     const manualInput = $<HTMLInputElement>("fedi-manual-handle-input");
     if (manualInput) manualInput.placeholder = exampleHandle();
@@ -792,7 +799,7 @@ function renderTab(): void {
           : (s.connection?.state ?? "unreachable");
     status.dataset.state = state;
     status.textContent =
-      { none: "No bridge", idle: "Not connected", connecting: "Connecting…", connected: "Connected", unsupported: "Not supported", unreachable: "Unreachable" }[state] ?? state;
+      { none: t("No bridge"), idle: t("Not connected"), connecting: t("Connecting…"), connected: t("Connected"), unsupported: t("Not supported"), unreachable: t("Unreachable") }[state] ?? state;
   }
   const refresh = $<HTMLButtonElement>("fedi-refresh-btn");
   if (refresh && refresh.getAttribute("aria-busy") !== "true") refresh.disabled = !signedIn || noBridge;
@@ -801,7 +808,7 @@ function renderTab(): void {
   const claim = s?.claim ?? { state: "none" as const };
   const claimed = claim.state === "claimed";
   const handle = claimed ? fediHandle(claim.handle) : "";
-  setText("fedi-handle-val", claimed ? handle : claim.state === "pending" ? "Claim pending…" : "Not claimed");
+  setText("fedi-handle-val", claimed ? handle : claim.state === "pending" ? t("Claim pending…") : t("Not claimed"));
   const copy = $<HTMLButtonElement>("fedi-copy-handle-btn");
   if (copy) copy.hidden = !claimed;
   const claimBtn = $<HTMLButtonElement>("fedi-claim-btn");
@@ -815,15 +822,15 @@ function renderTab(): void {
   if (manualBtn && manualBtn.getAttribute("aria-busy") !== "true") manualBtn.disabled = !connected || claim.state !== "needs-handle";
 
   const note = connectionNote(s);
-  if (noBridge) setText("fedi-claim-status", TESTNET_NO_BRIDGE_TEXT);
+  if (noBridge) setText("fedi-claim-status", t(TESTNET_NO_BRIDGE_TEXT));
   else if (!signedIn) setText("fedi-claim-status", "");
   else if (note) setText("fedi-claim-status", note.text, note.error ? "error" : undefined);
   else if (s?.errorCode === "signin-needed") setText("fedi-claim-status", fediErrorText(new FedlinkError("signin-needed", "")), "error");
-  else if (claim.state === "none" && claim.reason) setText("fedi-claim-status", `The bridge refused the claim: ${claim.reason}`, "error");
-  else if (claim.state === "pending") setText("fedi-claim-status", "Claim sent. Waiting for the bridge; this can take a few minutes.");
-  else if (claim.state === "needs-handle") setText("fedi-claim-status", "This bridge is older: type the handle it mirrors for you below.", "error");
-  else if (claimed) setText("fedi-claim-status", "Claimed: people on the fediverse can follow this handle.");
-  else setText("fedi-claim-status", connected ? "" : s ? "" : "Connecting to the bridge…");
+  else if (claim.state === "none" && claim.reason) setText("fedi-claim-status", t("The bridge refused the claim: {reason}", { reason: claim.reason }), "error");
+  else if (claim.state === "pending") setText("fedi-claim-status", t("Claim sent. Waiting for the bridge; this can take a few minutes."));
+  else if (claim.state === "needs-handle") setText("fedi-claim-status", t("This bridge is older: type the handle it mirrors for you below."), "error");
+  else if (claimed) setText("fedi-claim-status", t("Claimed: people on the fediverse can follow this handle."));
+  else setText("fedi-claim-status", connected ? "" : s ? "" : t("Connecting to the bridge…"));
 
   const canFollow = !noBridge && connected && claimed;
   const input = $<HTMLInputElement>("fedi-follow-input");
@@ -848,7 +855,7 @@ function renderTab(): void {
   const accountError = s?.account?.error || (s?.error && connected ? s.error : "");
   const errEl = $("fedi-account-error");
   if (errEl) {
-    errEl.textContent = accountError ? `The bridge reports: ${accountError}` : "";
+    errEl.textContent = accountError ? t("The bridge reports: {error}", { error: accountError }) : "";
     errEl.hidden = !accountError;
   }
   renderFollowing();
@@ -867,20 +874,20 @@ function renderAliases(enabled: boolean): void {
   const last = snapshot?.status?.requests.find((r) => r.request?.op === "set_aliases"); // newest first
   const o = last?.outcome;
   if (!last) setText("fedi-alias-status", "");
-  else if (!o || !isFinal(o)) setText("fedi-alias-status", "Saving… the bridge looks the accounts up; this can take a few minutes.");
-  else if (isUnreadableRequest(o)) setText("fedi-alias-status", "This bridge cannot do this yet.", "error");
-  else if (o.status === "done") setText("fedi-alias-status", (snapshot?.account?.also_known_as.length ?? 0) ? "Saved: your old account can move here now." : "Saved.");
-  else setText("fedi-alias-status", `The bridge refused: ${(o as { reason?: string; error?: string }).reason ?? (o as { error?: string }).error}`, "error");
+  else if (!o || !isFinal(o)) setText("fedi-alias-status", t("Saving… the bridge looks the accounts up; this can take a few minutes."));
+  else if (isUnreadableRequest(o)) setText("fedi-alias-status", t("This bridge cannot do this yet."), "error");
+  else if (o.status === "done") setText("fedi-alias-status", (snapshot?.account?.also_known_as.length ?? 0) ? t("Saved: your old account can move here now.") : t("Saved."));
+  else setText("fedi-alias-status", t("The bridge refused: {reason}", { reason: String((o as { reason?: string; error?: string }).reason ?? (o as { error?: string }).error) }), "error");
 }
 
 async function saveAliases(e: Event): Promise<void> {
   e.preventDefault();
   const input = $<HTMLInputElement>("fedi-alias-input");
-  const c = needClient("move followers here");
+  const c = needClient(t("move followers here"));
   if (!input || !c) return;
   const aliases = input.value.split(/[\s,]+/).filter(Boolean);
   try {
-    await withBusy($("fedi-alias-btn"), "Saving…", async () => {
+    await withBusy($("fedi-alias-btn"), t("Saving…"), async () => {
       await c.setAliases(aliases);
       aliasEdited = false;
       onSnapshot(await c.refresh());
@@ -916,11 +923,18 @@ function renderLimits(): void {
   }
   const s = snapshot;
   if (!s?.account) {
-    span.textContent = `Limits: ${FOLLOWS_PER_DAY} follows and unfollows a day, ${LIKES_PER_DAY} likes a day, ${MAX_FOLLOWING} followed accounts.`;
+    span.textContent = t("Limits: {follows} follows and unfollows a day, {likes} likes a day, {following} followed accounts.", { follows: FOLLOWS_PER_DAY, likes: LIKES_PER_DAY, following: MAX_FOLLOWING });
     return;
   }
   const c = outboxCounts(s.outboxes, Math.floor(Date.now() / 1000), s.account.following.length);
-  span.textContent = `Today: ${c.follows} of ${FOLLOWS_PER_DAY} follows and unfollows, ${c.likes} of ${LIKES_PER_DAY} likes; following ${c.following} of ${MAX_FOLLOWING}.`;
+  span.textContent = t("Today: {follows} of {maxFollows} follows and unfollows, {likes} of {maxLikes} likes; following {following} of {maxFollowing}.", {
+    follows: c.follows,
+    maxFollows: FOLLOWS_PER_DAY,
+    likes: c.likes,
+    maxLikes: LIKES_PER_DAY,
+    following: c.following,
+    maxFollowing: MAX_FOLLOWING,
+  });
 }
 
 function accountRow(name: string, title: string, state: string, action: HTMLElement | null): HTMLLIElement {
@@ -947,12 +961,12 @@ function renderFollowing(): void {
   list.replaceChildren(
     ...follows.map((f) => {
       const name = f.handle ?? f.actor ?? f.target;
-      const state = f.unfollowing ? "Unfollowing…" : f.pending ? "Pending" : f.accepted ? "Following" : "Waiting for approval";
+      const state = f.unfollowing ? t("Unfollowing…") : f.pending ? t("Pending") : f.accepted ? t("Following##state") : t("Waiting for approval");
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn-secondary btn-sm";
-      btn.textContent = "Unfollow";
-      btn.setAttribute("aria-label", `Unfollow ${name}`);
+      btn.textContent = t("Unfollow");
+      btn.setAttribute("aria-label", t("Unfollow {name}", { name }));
       btn.disabled = f.unfollowing;
       btn.addEventListener("click", () => void unfollow(f.target, name, btn));
       return accountRow(name, f.actor ?? f.target, state, btn);
@@ -984,8 +998,8 @@ function renderFollowers(): void {
         link.href = a.url;
         link.target = "_blank";
         link.rel = "noopener noreferrer nofollow";
-        link.textContent = "Profile";
-        link.setAttribute("aria-label", `Open the profile of ${a.handle}`);
+        link.textContent = t("Profile");
+        link.setAttribute("aria-label", t("Open the profile of {name}", { name: a.handle }));
       }
       return accountRow(a.name ? `${mask(a.name)} (${a.handle})` : a.handle, a.handle, "", link);
     }),
@@ -1001,8 +1015,10 @@ function privacyKey(me: string): string {
 async function privacyOk(me: string, action: "Follow" | "Reply"): Promise<boolean> {
   if (safeStorage.getItem(privacyKey(me)) === "1") return true;
   const ok = await confirmDialog(
-    `${action}ing through a public bridge publishes your fediverse handle, who you follow, your likes and your replies on the fediverse, under a name linked to your Radica persona. The bridge operator sees them too.\n\n${action} anyway?`,
-    { okLabel: action },
+    action === "Follow"
+      ? t("Following through a public bridge publishes your fediverse handle, who you follow, your likes and your replies on the fediverse, under a name linked to your Radica persona. The bridge operator sees them too.\n\nFollow anyway?")
+      : t("Replying through a public bridge publishes your fediverse handle, who you follow, your likes and your replies on the fediverse, under a name linked to your Radica persona. The bridge operator sees them too.\n\nReply anyway?"),
+    { okLabel: action === "Follow" ? t("Follow") : t("Reply") },
   );
   if (ok) safeStorage.setItem(privacyKey(me), "1");
   return ok;
@@ -1032,16 +1048,16 @@ async function follow(e: Event): Promise<void> {
   if (!me || !input || !client) return;
   const value = input.value.trim();
   showFollowError("");
-  if (!value) return showFollowError("Type a handle like user@mastodon.social or a profile address.");
+  if (!value) return showFollowError(t("Type a handle like user@mastodon.social or a profile address."));
   if (!(await privacyOk(me, "Follow"))) return;
   try {
-    await withBusy(btn, "Following…", () => client!.follow(value));
+    await withBusy(btn, t("Following…"), () => client!.follow(value));
   } catch (err) {
     return showFollowError(fediErrorText(err));
   }
   input.value = "";
   if (snapshot && client.outboxes) snapshot = { ...snapshot, outboxes: client.outboxes };
-  showToast(`Follow sent for ${value}. It shows as accepted once their server answers.`, "info");
+  showToast(t("Follow sent for {account}. It shows as accepted once their server answers.", { account: value }), "info");
   renderTab();
 }
 
@@ -1069,10 +1085,10 @@ async function replyToPost(e: Event): Promise<void> {
   const me = deps.me();
   const url = $<HTMLInputElement>("fedi-reply-url");
   const text = $<HTMLTextAreaElement>("fedi-reply-text");
-  const c = needClient("reply on the fediverse");
+  const c = needClient(t("reply on the fediverse"));
   if (!me || !url || !text || !c) return;
   const post = replyFormPost();
-  showReplyError(post ? "" : "Paste the address of a post, like https://mastodon.social/@user/123456.");
+  showReplyError(post ? "" : t("Paste the address of a post, like https://mastodon.social/@user/123456."));
   if (!post || !(await privacyOk(me, "Reply"))) return;
   if (!(await sendReplyText(c, post, text.value, $("fedi-reply-btn")))) return;
   url.value = text.value = "";
@@ -1085,9 +1101,9 @@ async function replyToPost(e: Event): Promise<void> {
  *  link here, so it only fills: it never sends, follows or claims. */
 export function openFediLinkTarget(value: string): void {
   const target = linkTarget(value);
-  if (!target) return showToast("This link is not a fediverse post or account.", "warning");
+  if (!target) return showToast(t("This link is not a fediverse post or account."), "warning");
   deps.openFediTab();
-  if (!deps.me()) return showToast("Sign in, then open the link again.", "info");
+  if (!deps.me()) return showToast(t("Sign in, then open the link again."), "info");
   if (!loadFedlinkBridge()) return;
   const post = target.kind === "post";
   const field = $<HTMLInputElement>(post ? "fedi-reply-url" : "fedi-follow-input");
@@ -1104,9 +1120,9 @@ async function unfollow(target: string, name: string, btn: HTMLButtonElement): P
   const c = client;
   if (!c) return;
   try {
-    await withBusy(btn, "Unfollowing…", () => c.unfollow(target));
+    await withBusy(btn, t("Unfollowing…"), () => c.unfollow(target));
   } catch (err) {
-    return void showToast(`Could not unfollow ${name}: ${fediErrorText(err)}`, "error");
+    return void showToast(t("Could not unfollow {name}: {error}", { name, error: fediErrorText(err) }), "error");
   }
   if (snapshot && c.outboxes) snapshot = { ...snapshot, outboxes: c.outboxes };
   rebuildFeed();
@@ -1120,21 +1136,21 @@ async function refreshNow(btn: HTMLElement | null): Promise<void> {
   if (!c.polling) return void start();
   connecting = !snapshot;
   renderTab();
-  await withBusy(btn, "Refreshing…", async () => onSnapshot(await c.refresh())).catch(() => {});
+  await withBusy(btn, t("Refreshing…"), async () => onSnapshot(await c.refresh())).catch(() => {});
 }
 
 async function claim(btn: HTMLElement | null, handle?: string): Promise<void> {
   const c = await ensureClient();
   if (!c) return;
   try {
-    await withBusy(btn, "Claiming…", async () => {
+    await withBusy(btn, t("Claiming…"), async () => {
       if (c.connection?.state !== "connected") onSnapshot(await c.refresh());
       if (handle !== undefined) await c.claimWithHandle(handle);
       else await c.claim();
       onSnapshot(await c.refresh());
     });
   } catch (err) {
-    setText("fedi-claim-status", `Could not send the claim: ${fediErrorText(err)}`, "error");
+    setText("fedi-claim-status", t("Could not send the claim: {error}", { error: fediErrorText(err) }), "error");
     return;
   }
   if (!c.polling) void start();
@@ -1148,7 +1164,7 @@ function fillSettings(): void {
   const key = $<HTMLInputElement>("fedi-bridge-key-input");
   if (domain) domain.value = b?.domain ?? "";
   if (key) key.value = b?.key ?? "";
-  if (!b) setText("fedi-bridge-msg", TESTNET_NO_BRIDGE_TEXT);
+  if (!b) setText("fedi-bridge-msg", t(TESTNET_NO_BRIDGE_TEXT));
   const media = $<HTMLInputElement>("fedi-media-toggle");
   if (media) media.checked = fedlinkMediaAuto();
 }
@@ -1166,13 +1182,13 @@ function showBridgeError(error: FedlinkBridgeError | null, keyInput = ""): void 
   const field = bridgeErrorField(error, keyInput);
   const text =
     error === "production"
-      ? "A testnet build never talks to the production bridge (freenet-fedlink.com)."
+      ? t("A testnet build never talks to the production bridge (freenet-fedlink.com).")
       : error === "domain"
         ? TESTNET
-          ? "Enter the bridge's domain, like localhost:7721."
-          : "Enter the bridge's domain, like freenet-fedlink.com."
+          ? t("Enter the bridge's domain, like localhost:7721.")
+          : t("Enter the bridge's domain, like freenet-fedlink.com.")
         : error === "key"
-          ? "The bridge key is the bridge's public key in base58 (32 bytes)."
+          ? t("The bridge key is the bridge's public key in base58 (32 bytes).")
           : "";
   if (el) {
     el.textContent = text;
@@ -1204,7 +1220,7 @@ function initSettings(): void {
     }
     showBridgeError(null);
     fillSettings();
-    setText("fedi-bridge-msg", r.changed ? "Saved. Radica now talks to this bridge." : "No change.");
+    setText("fedi-bridge-msg", r.changed ? t("Saved. Radica now talks to this bridge.") : t("No change."));
     if (r.changed) restartClient();
   });
   $("fedi-bridge-reset-btn")?.addEventListener("click", () => {
@@ -1215,7 +1231,7 @@ function initSettings(): void {
     const changed = before?.domain !== after?.domain || before?.key !== after?.key;
     setText(
       "fedi-bridge-msg",
-      !after ? `This testnet has no default bridge. ${TESTNET_NO_BRIDGE_TEXT}` : changed ? "Back to the default bridge." : "Already the default bridge.",
+      !after ? `${t("This testnet has no default bridge.")} ${t(TESTNET_NO_BRIDGE_TEXT)}` : changed ? t("Back to the default bridge.") : t("Already the default bridge."),
     );
     if (changed) restartClient();
   });
@@ -1250,11 +1266,22 @@ export function initFediGlue(d: FediGlueDeps): void {
   deps = d;
   initSettings();
   renderTab();
+  onUiLang(() => {
+    // the limits were appended to this hint, so the static text's own switch leaves it alone
+    const hint = $("fedi-follow-hint");
+    if (hint) hint.innerHTML = t("Their public posts appear in your feed with a <b>Fediverse</b> badge. Who you follow is public on the fediverse.");
+    renderTab();
+    paintReplyForm();
+    composers.forEach((box, key) => {
+      const item = itemsByKey.get(key);
+      if (item) paintComposer(box, item);
+    });
+  });
   $("fedi-refresh-btn")?.addEventListener("click", (e) => void refreshNow(e.currentTarget as HTMLElement));
   $("fedi-claim-btn")?.addEventListener("click", (e) => void claim(e.currentTarget as HTMLElement));
   $("fedi-manual-claim-btn")?.addEventListener("click", (e) => {
     const v = $<HTMLInputElement>("fedi-manual-handle-input")?.value.trim() ?? "";
-    if (!v) return setText("fedi-claim-status", `Type the handle first, like ${exampleHandle()}.`, "error");
+    if (!v) return setText("fedi-claim-status", t("Type the handle first, like {example}.", { example: exampleHandle() }), "error");
     void claim(e.currentTarget as HTMLElement, v);
   });
   $("fedi-manual-handle-input")?.addEventListener("input", () => {
@@ -1266,7 +1293,7 @@ export function initFediGlue(d: FediGlueDeps): void {
     if (!h) return;
     try {
       await navigator.clipboard.writeText(h);
-      showToast("Fediverse handle copied.", "info");
+      showToast(t("Fediverse handle copied."), "info");
     } catch {
       showToast(h, "info", 8000);
     }

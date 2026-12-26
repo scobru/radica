@@ -3,6 +3,7 @@
 // the callee's accept picks one. Only then do devices open, on the chosen leg alone; the others close (their peer
 // connection or rtc-node WebSocket with them). Also the callee's "Enable … and answer". Imports only types: the media
 // factories come in through deps, so `ui/tests` drives it with fakes. Single-transport calls do not use this file.
+import { msg } from "./i18n.ts";
 import type { CallDevices } from "./callDevices.ts";
 import type { CallMedia, CallMediaDeps } from "./callMedia.ts";
 import type { CallNodeAccess } from "./callLibp2p.ts";
@@ -72,7 +73,7 @@ export function createCallLegs(open: WindowOpen, deps: CallLegsDeps) {
     return {
       onState(state) {
         if (chosen === t) deps.media.onState(state);
-        else if (!chosen && state === "failed") fail(t, new Error("The connection failed"));
+        else if (!chosen && state === "failed") fail(t, new Error(msg("The connection failed")));
       },
       onRemoteStream(stream) {
         if (chosen === t) deps.media.onRemoteStream(stream);
@@ -139,7 +140,7 @@ export function createCallLegs(open: WindowOpen, deps: CallLegsDeps) {
      *  (and opens its devices). "host": the host carries it, the window shows controls only. */
     async answer(t: CallTransport, answer: CallDescription & { media?: CallMediaKind }): Promise<ChosenLeg> {
       const leg = legs[t];
-      if (chosen || closed || !leg || leg === "pending") throw new Error("The call has no answer");
+      if (chosen || closed || !leg || leg === "pending") throw new Error(msg("The call has no answer"));
       chosen = t;
       for (const other of Object.keys(legs) as CallTransport[]) drop(other);
       if (leg === "host") {
@@ -216,7 +217,7 @@ export function createEnableCallee(open: WindowOpen, deps: CallLegsDeps) {
     m.setCameraOff(cameraOff);
     if (devices) void m.setDevices(devices); // before capture: stored, `answer` opens it
     const d = await m.answer(open.media, offer);
-    if (closed) throw new Error("The call has ended");
+    if (closed) throw new Error(msg("The call has ended"));
     deps.post({ ev: "answer", ...d });
     return m;
   }
@@ -226,7 +227,7 @@ export function createEnableCallee(open: WindowOpen, deps: CallLegsDeps) {
     transport: open.enable ?? (open.backend === "libp2p" ? "libp2p" : "webrtc"),
     /** The user's click. Resolves with the media once answered ("host": controls only). */
     enable(): Promise<ChosenLeg> {
-      if (clicked || closed) return Promise.reject(new Error("The call has ended"));
+      if (clicked || closed) return Promise.reject(new Error(msg("The call has ended")));
       clicked = true;
       deps.post({ ev: "enable" });
       if (host) {
@@ -269,7 +270,7 @@ export function createEnableCallee(open: WindowOpen, deps: CallLegsDeps) {
     close(): Promise<void> {
       closed = true;
       const done = rtc?.close();
-      waiting?.reject(new Error("The call has ended"));
+      waiting?.reject(new Error(msg("The call has ended")));
       waiting = null;
       return settledOf(done);
     },

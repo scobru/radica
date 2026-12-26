@@ -1,4 +1,5 @@
 // Curated Boards & Collections (Pinterest / Are.na) — TASK-007.
+import { t } from "./i18n.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { maskProfanity } from "./moderation.ts";
 import { safeStorage } from "./storage.ts";
@@ -183,14 +184,14 @@ export function saveLocalBoards(pubkey: string, boards: CuratedBoard[]): void {
 
 export function renderBoardSummaryCardHtml(board: CuratedBoard, maskBadWords = true, isOwner = false): string {
   const clean = (s: string) => (maskBadWords ? maskProfanity(s) : s);
-  const badge = board.visibility === "private" ? "🔒 Private" : "🌐 Public";
+  const badge = board.visibility === "private" ? t("🔒 Private") : t("🌐 Public");
   const visibleItems = isOwner ? board.items : board.items.slice(0, 4);
   const itemsPreview = visibleItems
     .map((it) => {
-      const text = clean(it.captionPreview || "Post");
+      const text = clean(it.captionPreview || t("Post"));
       const note = it.note ? `<div class="board-item-note">📝 ${esc(clean(it.note))}</div>` : "";
       const removeBtn = isOwner
-        ? `<button type="button" class="board-item-remove-btn" data-board-id="${esc(board.id)}" data-author="${esc(it.author)}" data-post-id="${esc(it.postId)}" title="Remove from board" aria-label="Remove from board">✕</button>`
+        ? `<button type="button" class="board-item-remove-btn" data-board-id="${esc(board.id)}" data-author="${esc(it.author)}" data-post-id="${esc(it.postId)}" title="${t("Remove from board")}" aria-label="${t("Remove from board")}">✕</button>`
         : "";
       return (
         `<div class="board-item-wrap">` +
@@ -205,21 +206,21 @@ export function renderBoardSummaryCardHtml(board: CuratedBoard, maskBadWords = t
     .join("");
 
   const ownerActions = isOwner
-    ? `<button type="button" class="btn-secondary btn-sm board-edit-btn" data-board-id="${esc(board.id)}">✏️ Edit</button>` +
-      `<button type="button" class="btn-secondary btn-sm board-delete-btn" data-board-id="${esc(board.id)}">🗑️ Delete</button>`
+    ? `<button type="button" class="btn-secondary btn-sm board-edit-btn" data-board-id="${esc(board.id)}">✏️ ${t("Edit")}</button>` +
+      `<button type="button" class="btn-secondary btn-sm board-delete-btn" data-board-id="${esc(board.id)}">🗑️ ${t("Delete")}</button>`
     : "";
 
   const editForm = isOwner
     ? `<form class="board-edit-form" data-board-id="${esc(board.id)}" style="display: none;">` +
-        `<input type="text" class="board-edit-title" value="${esc(board.title)}" placeholder="Board title" maxlength="80" required />` +
-        `<input type="text" class="board-edit-desc" value="${esc(board.description)}" placeholder="Description (optional)" maxlength="200" />` +
+        `<input type="text" class="board-edit-title" value="${esc(board.title)}" placeholder="${t("Board title")}" maxlength="80" required />` +
+        `<input type="text" class="board-edit-desc" value="${esc(board.description)}" placeholder="${t("Description (optional)")}" maxlength="200" />` +
         `<div class="board-edit-row">` +
-          `<select class="board-edit-vis" aria-label="Visibility">` +
-            `<option value="public"${board.visibility === "public" ? " selected" : ""}>🌐 Public</option>` +
-            `<option value="private"${board.visibility === "private" ? " selected" : ""}>🔒 Private</option>` +
+          `<select class="board-edit-vis" aria-label="${t("Visibility")}">` +
+            `<option value="public"${board.visibility === "public" ? " selected" : ""}>${t("🌐 Public")}</option>` +
+            `<option value="private"${board.visibility === "private" ? " selected" : ""}>${t("🔒 Private")}</option>` +
           `</select>` +
-          `<button type="submit" class="btn-primary btn-sm">Save</button>` +
-          `<button type="button" class="btn-secondary btn-sm board-edit-cancel-btn">Cancel</button>` +
+          `<button type="submit" class="btn-primary btn-sm">${t("Save")}</button>` +
+          `<button type="button" class="btn-secondary btn-sm board-edit-cancel-btn">${t("Cancel")}</button>` +
         `</div>` +
       `</form>`
     : "";
@@ -234,10 +235,10 @@ export function renderBoardSummaryCardHtml(board: CuratedBoard, maskBadWords = t
         `<span class="board-vis-badge">${badge} · ${board.items.length}</span>` +
       `</div>` +
       editForm +
-      (itemsPreview ? `<div class="board-items-grid">${itemsPreview}</div>` : `<div class="board-empty-items">No items collected yet.</div>`) +
+      (itemsPreview ? `<div class="board-items-grid">${itemsPreview}</div>` : `<div class="board-empty-items">${t("No items collected yet.")}</div>`) +
       `<div class="board-card-actions">` +
         ownerActions +
-        `<button type="button" class="btn-secondary btn-sm board-copy-link-btn" data-board-id="${esc(board.id)}" data-owner="${esc(board.owner)}">🔗 Share Link</button>` +
+        `<button type="button" class="btn-secondary btn-sm board-copy-link-btn" data-board-id="${esc(board.id)}" data-owner="${esc(board.owner)}">🔗 ${t("Share Link")}</button>` +
       `</div>` +
     `</article>`
   );

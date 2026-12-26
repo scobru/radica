@@ -1,6 +1,7 @@
 // In-app dialogs (TASK-012): promise-based replacements for native confirm/prompt/alert.
 // No DOM access at import time: Node tests import this module. Keep it out of ui/cli.
 
+import { t } from "./i18n.ts";
 import { imeComposing } from "./messengerLogic.ts";
 
 export type ToastType = "info" | "warning" | "error";
@@ -102,14 +103,14 @@ function renderDialog(req: DialogRequest): Promise<DialogResult> {
       cancelBtn.type = "button";
       cancelBtn.className = "app-dialog-cancel";
       cancelBtn.setAttribute("data-dialog-cancel", "");
-      cancelBtn.textContent = req.cancelLabel ?? "Cancel";
+      cancelBtn.textContent = req.cancelLabel ?? t("Cancel");
       actions.appendChild(cancelBtn);
     }
     const okBtn = document.createElement("button");
     okBtn.type = "button";
     okBtn.className = req.kind === "confirm" && req.danger ? "app-dialog-ok danger" : "app-dialog-ok";
     okBtn.setAttribute("data-dialog-ok", "");
-    okBtn.textContent = readOnly ? "Close" : (req.okLabel ?? "OK");
+    okBtn.textContent = readOnly ? t("Close") : (req.okLabel ?? t("OK"));
     actions.appendChild(okBtn);
     dialog.appendChild(actions);
     backdrop.appendChild(dialog);
