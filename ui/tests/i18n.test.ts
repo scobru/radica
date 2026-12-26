@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { registerHooks } from "node:module";
 import ts from "typescript";
 import { isDurableStorageKey, isHashSafeStorageKey, isPerDeviceStorageKey, isSensitiveStorageKey } from "../src/storageKeys.ts";
-import { initUiLang, onUiLang, setUiLang, t, tn, uiLang, uiLocale } from "../src/i18n.ts";
+import { UI_LANGS, initUiLang, onUiLang, setUiLang, t, tn, uiLang, uiLocale } from "../src/i18n.ts";
 
 // one language state for the whole module: the tests run in this order
 test("i18n: English before initUiLang, placeholders filled, unknown ones kept", () => {
@@ -39,18 +39,76 @@ test("i18n: a newer choice wins over a load still running", async () => {
   assert.equal(uiLang(), "en");
 });
 
-test("i18n: Automatic follows the browser", async (c) => {
+test("i18n: Automatic follows navigator.languages and falls back to English", async (c) => {
   const own = Object.getOwnPropertyDescriptor(globalThis, "navigator")!;
   c.after(() => Object.defineProperty(globalThis, "navigator", own));
-  Object.defineProperty(globalThis, "navigator", { value: { language: "it-CH" }, configurable: true });
+  const setNav = (nav: { language: string; languages?: string[] }) =>
+    Object.defineProperty(globalThis, "navigator", { value: nav, configurable: true });
+
+  setNav({ language: "it-CH" });
   await setUiLang(null);
   assert.equal(uiLang(), "it");
   assert.equal(uiLocale(), "it-CH");
+
   await setUiLang("en");
   assert.equal(uiLocale(), "en");
-  Object.defineProperty(globalThis, "navigator", { value: { language: "fr-FR" }, configurable: true });
+
+  setNav({ language: "fr-FR" });
+  await setUiLang("auto");
+  assert.equal(uiLang(), "fr");
+  assert.equal(uiLocale(), "fr-FR");
+
+  setNav({ language: "pt-BR" });
+  await setUiLang("auto");
+  assert.equal(uiLang(), "pt");
+  assert.equal(uiLocale(), "pt-BR");
+
+  setNav({ language: "en-US" });
+  await setUiLang("pt");
+  assert.equal(uiLang(), "pt");
+  assert.equal(uiLocale(), "pt-BR");
+
+  await setUiLang("FR_ca");
+  assert.equal(uiLang(), "fr");
+  assert.equal(uiLocale(), "fr");
+
+  setNav({ language: "es-419" });
+  await setUiLang("auto");
+  assert.equal(uiLang(), "es");
+  assert.equal(uiLocale(), "es-419");
+
+  setNav({ language: "de-AT" });
+  await setUiLang("auto");
+  assert.equal(uiLang(), "de");
+  assert.equal(uiLocale(), "de-AT");
+
+  setNav({ language: "ca-ES", languages: ["ca-ES", "es-ES", "en-US"] });
+  await setUiLang("auto");
+  assert.equal(uiLang(), "es");
+  assert.equal(uiLocale(), "es-ES");
+
+  setNav({ language: "en-GB", languages: ["en-GB", "fr-FR"] });
   await setUiLang("auto");
   assert.equal(uiLang(), "en");
+  assert.equal(uiLocale(), "en-GB");
+
+  setNav({ language: "ja-JP" });
+  await setUiLang("auto");
+  assert.equal(uiLang(), "en");
+  assert.equal(uiLocale(), "en");
+});
+
+test("i18n: all supported languages switch cleanly and keep {n} for 0", async (c) => {
+  c.after(() => setUiLang("en"));
+  for (const lang of Object.keys(UI_LANGS)) {
+    await setUiLang(lang);
+    assert.equal(uiLang(), lang);
+    if (lang !== "en") assert.notEqual(t("Cancel"), "Cancel", lang);
+    assert.ok(!t("Following##state").includes("##"), lang);
+    assert.match(tn(0, "{n} report", "{n} reports"), /^0 /, `${lang} n=0`);
+    assert.match(tn(1, "{n} report", "{n} reports"), /^1 /, `${lang} n=1`);
+    assert.match(tn(2, "{n} report", "{n} reports"), /^2 /, `${lang} n=2`);
+  }
 });
 
 // a second copy of the module (`?name`) whose catalogue is replaced by `source`
@@ -100,7 +158,7 @@ test("i18n: the choice is kept on the node, and never travels in a link", () => 
   assert.equal(isSensitiveStorageKey("radica_ui_lang"), false);
 });
 
-// ---- Coverage: every t()/tn()/msg() in ui/src against ui/src/locales/it (rules: tasks/143, Plan sections 4 and 8) ----
+// ---- Coverage: every t()/tn()/msg() in ui/src against every ui/src/locales/<lang> (rules: TASK-144, TASK-146) ----
 // Only this file: node --experimental-strip-types --test tests/i18n.test.ts
 
 const short = (s: string) => {
@@ -113,6 +171,7 @@ const holes = (s: string) => [...new Set(s.match(/\{\w+\}/g))].sort().join(" ");
 const tags = (s: string) =>
   (s.match(/<\/?[a-z][^>]*>/gi) ?? []).map((g) => g.replace(/\b(title|alt|placeholder|aria-label)="[^"]*"/g, "$1")).sort().join(" ");
 const str = (n: ts.Node | undefined) => (n && ts.isStringLiteralLike(n) ? n.text : undefined);
+const langLabel = (l: string) => (l === "it" ? "Italian" : l);
 
 /** (x), x!, x as T, x satisfies T → x */
 function bare(n: ts.Expression): ts.Expression {
@@ -153,7 +212,7 @@ function shadowed(n: ts.Node, name: string): boolean {
   return false;
 }
 
-/** `files`: path → source; a path under locales/ is a catalogue. Returns one `file:line  "key"  reason` per problem. */
+/** `files`: path → source; paths under locales/<lang>/ are catalogues grouped by `<lang>`. Returns one `file:line  "key"  reason` per problem. */
 function i18nProblems(files: Record<string, string>): string[] {
   const out: string[] = [];
   const parsed = Object.entries(files).map(([f, src]) => ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true));
@@ -161,34 +220,56 @@ function i18nProblems(files: Record<string, string>): string[] {
     const file = n.getSourceFile();
     out.push(`${file.fileName}:${file.getLineAndCharacterOfPosition(n.getStart()).line + 1}  ${short(key)}  ${why}`);
   };
-  const isCatalogue = (f: ts.SourceFile) => f.fileName.includes("locales/");
+  const langOf = (f: ts.SourceFile) => /locales\/([^/]+)\//.exec(f.fileName)?.[1];
+  const isCatalogue = (f: ts.SourceFile) => langOf(f) !== undefined;
 
-  const italian = new Map<string, { it: string; at: string }>();
+  const byLang = new Map<string, Map<string, { val: string; at: string }>>();
   for (const file of parsed.filter(isCatalogue)) {
+    const lang = langOf(file)!;
+    let dict = byLang.get(lang);
+    if (!dict) {
+      dict = new Map();
+      byLang.set(lang, dict);
+    }
     const visit = (n: ts.Node): void => {
       if (!ts.isObjectLiteralExpression(n)) return ts.forEachChild(n, visit);
       for (const p of n.properties) {
         const name = p.name && (ts.isIdentifier(p.name) ? p.name.text : str(p.name));
-        const it = ts.isPropertyAssignment(p) ? str(p.initializer) : undefined;
-        if (name === undefined || it === undefined) {
-          report(p, p.getText(), `a catalogue holds only "English": "Italian" literals`);
+        const val = ts.isPropertyAssignment(p) ? str(p.initializer) : undefined;
+        if (name === undefined || val === undefined) {
+          report(p, p.getText(), `a catalogue holds only "English": "Translation" literals`);
           continue;
         }
-        const first = italian.get(name);
-        if (first && first.it !== it) report(p, name, `conflicting duplicate: ${short(it)} here, ${short(first.it)} at ${first.at}`);
-        if (!first) italian.set(name, { it, at: `${file.fileName}:${file.getLineAndCharacterOfPosition(p.getStart()).line + 1}` });
-        if (!it.trim()) report(p, name, "empty translation");
-        if (tags(name) !== tags(it)) report(p, name, `tags differ: ${tags(name) || "none"} / ${tags(it) || "none"}`);
-        else for (const c of `<>"`) if (it.includes(c) && !name.includes(c)) report(p, name, `the Italian has a ${c} the key does not have`);
+        const first = dict!.get(name);
+        if (first && first.val !== val) report(p, name, `conflicting duplicate: ${short(val)} here, ${short(first.val)} at ${first.at}`);
+        if (!first) dict!.set(name, { val, at: `${file.fileName}:${file.getLineAndCharacterOfPosition(p.getStart()).line + 1}` });
+        if (!val.trim()) report(p, name, "empty translation");
+        if (tags(name) !== tags(val)) report(p, name, `tags differ: ${tags(name) || "none"} / ${tags(val) || "none"}`);
+        else for (const c of `<>"`) if (val.includes(c) && !name.includes(c)) report(p, name, `the ${langLabel(lang)} has a ${c} the key does not have`);
       }
     };
     visit(file);
   }
 
+  const langs = [...byLang.keys()].sort();
+  if (langs.length > 1) {
+    const union = new Map<string, string>();
+    for (const lang of langs) {
+      for (const [k, { at }] of byLang.get(lang)!) if (!union.has(k)) union.set(k, at);
+    }
+    for (const [k, at] of union) {
+      for (const lang of langs) {
+        if (!byLang.get(lang)!.has(k)) out.push(`${at}  ${short(k)}  missing in ${lang}`);
+      }
+    }
+  }
+
   const plurals = new Set<string>();
   const wanted = (n: ts.Node, key: string) => {
     if (key !== key.trim()) report(n, key, "starts or ends with a space: a glued piece, use one whole sentence with {placeholders}");
-    if (!italian.has(key)) report(n, key, "no Italian entry");
+    for (const lang of langs) {
+      if (!byLang.get(lang)!.has(key)) report(n, key, `no ${langLabel(lang)} entry`);
+    }
   };
   for (const file of parsed.filter((f) => !isCatalogue(f))) {
     const own = new Map<string, string>(); // local name → t | tn | msg
@@ -243,20 +324,25 @@ function i18nProblems(files: Record<string, string>): string[] {
     visit(file);
   }
 
-  for (const [en, { it, at }] of italian) {
-    const bad = (why: string) => out.push(`${at}  ${short(en)}  ${why}`);
-    const differ = (a: string, b: string) => holes(a) !== holes(b) && bad(`placeholders differ: ${holes(a) || "none"} / ${holes(b) || "none"}`);
-    if (!plurals.has(en)) {
-      differ(en, it);
-      continue;
-    }
-    const [one, other] = en.split("|");
-    const forms = it.split("|");
-    if (forms.length !== 2) bad(`a plural needs "one|other", got ${short(it)}`);
-    else {
-      const noN = (s: string) => s.replaceAll("{n}", ""); // "1 vote" and "{n} voto" are both right for one
-      differ(noN(one), noN(forms[0]));
-      differ(other, forms[1]);
+  for (const lang of langs) {
+    const zeroIsOne = new Intl.PluralRules(lang).select(0) === "one";
+    for (const [en, { val, at }] of byLang.get(lang)!) {
+      const bad = (why: string) => out.push(`${at}  ${short(en)}  ${why}`);
+      const differ = (a: string, b: string) => holes(a) !== holes(b) && bad(`placeholders differ: ${holes(a) || "none"} / ${holes(b) || "none"}`);
+      if (!plurals.has(en)) {
+        differ(en, val);
+        continue;
+      }
+      const [one, other] = en.split("|");
+      const forms = val.split("|");
+      if (forms.length !== 2) bad(`a plural needs "one|other", got ${short(val)}`);
+      else {
+        const noN = (s: string) => s.replaceAll("{n}", ""); // "1 vote" and "{n} voto" are both right for one (except zeroIsOne languages)
+        differ(noN(one), noN(forms[0]));
+        differ(other, forms[1]);
+        if (zeroIsOne && one.includes("{n}") && !forms[0].includes("{n}"))
+          bad(`zero-plural (${lang} selects "one" for 0) needs {n} in the first form, got ${short(forms[0])}`);
+      }
     }
   }
   return out;
@@ -264,11 +350,15 @@ function i18nProblems(files: Record<string, string>): string[] {
 
 const SRC = new URL("../src/", import.meta.url);
 
-test("i18n coverage: every t(), tn() and msg() is well formed and has its Italian", () => {
+test("i18n coverage: every t(), tn() and msg() is well formed and translated in all UI languages", () => {
   const files: Record<string, string> = {};
   for (const f of (fs.readdirSync(SRC, { recursive: true }) as string[]).map((f) => f.replaceAll("\\", "/")).sort())
     if (f.endsWith(".ts") && f !== "i18n.ts" && !/^locales\/\w+\/index\.ts$/.test(f)) files[`src/${f}`] = fs.readFileSync(new URL(f, SRC), "utf8");
-  assert.ok(files["src/locales/it/static.ts"] && files["src/main.ts"]);
+  assert.ok(files["src/main.ts"]);
+  for (const lang of Object.keys(UI_LANGS).filter((l) => l !== "en")) {
+    assert.ok(files[`src/locales/${lang}/static.ts`], `missing static.ts for ${lang}`);
+    assert.ok(files[`src/locales/${lang}/guide.ts`], `missing guide.ts for ${lang}`);
+  }
   const problems = i18nProblems(files);
   if (!problems.length) return;
   const e = new Error(`${problems.length} i18n problem(s)\n${problems.join("\n")}`);
@@ -317,7 +407,7 @@ test("i18n coverage: the check catches each trap", () => {
     [`"<b>A</b> x": "A x"`, /tags differ/],
     [`"A": "l'\\"a\\""`, /has a "/],
     [`"A": ""`, /empty/],
-    [`"A": \`x\${y}\``, /only "English": "Italian"/],
+    [`"A": \`x\${y}\``, /only "English": "Translation"/],
     [`"{n} vote|{n} votes": "voti"`, /a plural needs/],
     [`"{n} vote|{n} votes": "un voto|voti"`, /placeholders differ/],
   ];
@@ -329,4 +419,16 @@ test("i18n coverage: the check catches each trap", () => {
   const twice = (it: string) => i18nProblems({ "src/locales/it/a.ts": IT, "src/locales/it/b.ts": `export default { "Hi": "${it}" };` });
   assert.deepEqual(twice("Ciao"), []);
   assert.match(twice("Salve")[0], /^src\/locales\/it\/b\.ts:1 {2}"Hi" {2}conflicting duplicate: "Salve" here, "Ciao" at src\/locales\/it\/a\.ts:1$/);
+
+  const missingInFr = i18nProblems({
+    "src/locales/it/a.ts": `export default { "Hi": "Ciao", "OnlyIt": "Solo IT" };`,
+    "src/locales/fr/a.ts": `export default { "Hi": "Salut" };`,
+  });
+  assert.ok(missingInFr.some((p) => /"OnlyIt".*missing in fr/.test(p)), missingInFr.join(" | "));
+
+  const frZeroPlural = i18nProblems({
+    "src/locales/fr/a.ts": `export default { "{n} vote|{n} votes": "un vote|{n} votes" };`,
+    "src/a.ts": `import { tn } from "./i18n.ts";\nconst f = () => tn(0, "{n} vote", "{n} votes");`,
+  });
+  assert.ok(frZeroPlural.some((p) => /zero-plural \(fr selects "one" for 0\)/.test(p)), frZeroPlural.join(" | "));
 });

@@ -44,20 +44,31 @@ const VOICE = encodeChatMediaToken({ kind: "voice", mime: "audio/webm", hash: HA
 test.beforeEach(() => initUiLang("it"));
 test.after(() => setUiLang("en"));
 
-test('"Following##state" shows "Following" in English and has its own Italian', async () => {
+test('"Following##state" shows "Following" in English and has its own translation', async () => {
   assert.equal(t("Following##state"), "Segui già");
   assert.notEqual(t("Following"), t("Following##state"));
+  for (const lang of ["fr", "pt", "es", "de"]) {
+    await setUiLang(lang);
+    assert.ok(!t("Following##state").includes("##"), lang);
+    assert.notEqual(t("Following##state"), "Following", lang);
+  }
   await setUiLang("en");
   assert.equal(t("Following##state"), "Following");
   assert.equal(t("not in any catalogue {n}##verb", { n: 2 }), "not in any catalogue 2");
 });
 
-test("summarizeChatMediaText: Italian on screen, English when asked", () => {
+test("summarizeChatMediaText: translated on screen, English when asked", async () => {
   assert.equal(summarizeChatMediaText(PHOTO), "📷 Foto");
   assert.equal(summarizeChatMediaText(PHOTO, undefined, true), "📷 Photo");
   assert.equal(summarizeChatMediaText(VOICE, undefined, true), "🎙️ Voice message (0:42)");
   assert.notEqual(summarizeChatMediaText(VOICE), "🎙️ Voice message (0:42)");
   assert.equal(summarizeChatMediaText(`Photo\n${PHOTO}`), "📷 Photo", "a caption is the author's, never translated");
+  for (const lang of ["fr", "pt", "es", "de"]) {
+    await setUiLang(lang);
+    assert.equal(summarizeChatMediaText(PHOTO, undefined, true), "📷 Photo", lang);
+    assert.equal(summarizeChatMediaText(VOICE, undefined, true), "🎙️ Voice message (0:42)", lang);
+    assert.notEqual(summarizeChatMediaText(VOICE), "🎙️ Voice message (0:42)", lang);
+  }
 });
 
 /** The real client, no network: what it stores for me and what it appends to other people's inboxes. */
@@ -72,43 +83,52 @@ function client() {
   return { c, stored, sent };
 }
 
-test("notifications are stored in English, and translated only when shown", () => {
-  const { c, stored } = client();
-  const chat = (id: string, text: string, room_id = ROOM) =>
-    c.handlePeerEvent({ type: "chat", message: { id, sender: PEER, recipient: ME, room_id, text, timestamp: 5 } });
-  chat("1", PHOTO);
-  chat("2", "e2e:xyz");
-  chat("3", "secret:v2:xyz", getSecretRoomId(ME, PEER));
-  assert.deepEqual(stored.map((n) => n.text), ['sent you a message: "📷 Photo"', "sent you an encrypted direct message", "sent you a secret chat message"]);
-  for (const n of stored) assert.notEqual(notifLabel(n.text), n.text);
+test("notifications are stored in English, and translated only when shown", async () => {
+  for (const lang of ["it", "fr", "pt", "es", "de"]) {
+    await setUiLang(lang);
+    const { c, stored } = client();
+    const chat = (id: string, text: string, room_id = ROOM) =>
+      c.handlePeerEvent({ type: "chat", message: { id, sender: PEER, recipient: ME, room_id, text, timestamp: 5 } });
+    chat("1", PHOTO);
+    chat("2", "e2e:xyz");
+    chat("3", "secret:v2:xyz", getSecretRoomId(ME, PEER));
+    assert.deepEqual(stored.map((n) => n.text), ['sent you a message: "📷 Photo"', "sent you an encrypted direct message", "sent you a secret chat message"], lang);
+    for (const n of stored) assert.notEqual(notifLabel(n.text), n.text, `${lang}: ${n.text}`);
+  }
 });
 
 test("notifications sent to others stay English", async () => {
-  const { c, sent } = client();
-  await c.notifyMentions(`hello @${PEER}`, "p1", ME);
-  await c.toggleCommentLike({ pubkey: ME }, PEER, "p1", "c1", PEER, "Photo");
-  assert.equal(sent.length, 2);
-  assert.match(sent[0].text, /^mentioned you: "hello /);
-  assert.equal(sent[1].text, 'liked your comment: "Photo"');
+  for (const lang of ["it", "fr", "pt", "es", "de"]) {
+    await setUiLang(lang);
+    const { c, sent } = client();
+    await c.notifyMentions(`hello @${PEER}`, "p1", ME);
+    await c.toggleCommentLike({ pubkey: ME }, PEER, "p1", "c1", PEER, "Photo");
+    assert.equal(sent.length, 2, lang);
+    assert.match(sent[0].text, /^mentioned you: "hello /, lang);
+    assert.equal(sent[1].text, 'liked your comment: "Photo"', lang);
+  }
 });
 
-test("the stand-in for an unreadable room name: Italian on screen, English in an invite link", async () => {
+test("the stand-in for an unreadable room name: translated on screen, English in an invite link", async () => {
   const { c } = client();
   const me = { pubkey: ME, secretKey: new Uint8Array(32) } as unknown as UserIdentity;
   const key = generateRoomKey();
-  c.privateRooms.getPrivateRoomKey = async () => null;
   const room = { id: "privroom_abcdef123", creator: ME, members: [ME], encrypted_keys: {}, name_encrypted: "x" } as unknown as PrivateRoom;
-  assert.equal(await c.getPrivateRoomDecryptedName(me, room), `${t("Private Room")} (abcdef)`);
-  assert.notEqual(t("Private Room"), "Private Room");
-  const name = await c.getPrivateRoomDecryptedName(me, room, true);
-  assert.equal(name, "Private Room (abcdef)");
-  const link: string = c.getPrivateRoomInviteLink(room, key, name);
-  assert.equal(parseRoomInviteParams(new URLSearchParams(link.split("#")[1]))!.name, "Private Room (abcdef)");
-  assert.equal(await c.getPrivateRoomDecryptedName(me, { ...room, river: {} }, true), "River archive (def123)");
-  // a name that can be read is the room's own: the same in both
-  c.privateRooms.getPrivateRoomKey = async () => key;
-  room.name_encrypted = await encryptWithSymmetricKey(key, "Private Room");
-  assert.equal(await c.getPrivateRoomDecryptedName(me, room), "Private Room");
+  for (const lang of ["it", "fr", "pt", "es", "de"]) {
+    await setUiLang(lang);
+    c.privateRooms.getPrivateRoomKey = async () => null;
+    assert.equal(await c.getPrivateRoomDecryptedName(me, room), `${t("Private Room")} (abcdef)`, lang);
+    assert.notEqual(t("Private Room"), "Private Room", lang);
+    const name = await c.getPrivateRoomDecryptedName(me, room, true);
+    assert.equal(name, "Private Room (abcdef)", lang);
+    const link: string = c.getPrivateRoomInviteLink(room, key, name);
+    assert.equal(parseRoomInviteParams(new URLSearchParams(link.split("#")[1]))!.name, "Private Room (abcdef)", lang);
+    assert.equal(await c.getPrivateRoomDecryptedName(me, { ...room, river: {} }, true), "River archive (def123)", lang);
+    // a name that can be read is the room's own: the same in both
+    c.privateRooms.getPrivateRoomKey = async () => key;
+    room.name_encrypted = await encryptWithSymmetricKey(key, "Private Room");
+    assert.equal(await c.getPrivateRoomDecryptedName(me, room), "Private Room", lang);
+  }
   assert.equal(bytesToHex(key).length, 64);
 });
 
@@ -128,9 +148,9 @@ test("refused media: the code decides, not the words", async () => {
   for (const e of [new Error("Video is over the limit, blocked by on-device moderation"), "refused", { code: "other" }, null, undefined]) assert.equal(isRefusedMedia(e), false);
 
   const scan = async () => assert.fail("nothing to scan");
-  for (const lang of ["it", "en"]) {
+  for (const lang of ["it", "fr", "pt", "es", "de", "en"]) {
     await setUiLang(lang);
-    // no fallback to the raw file, in either language
+    // no fallback to the raw file, in any language
     await assert.rejects(prepareChatVideoNote(wav(), { scan }), (e: Error) => isRefusedMedia(e) && e.message === t("No video track found in this clip."));
     await assert.rejects(prepareVideo(wav(), scan, 0.8), (e: Error) => isRefusedMedia(e) && e.message === t("No video track in this file."));
   }

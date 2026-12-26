@@ -1,6 +1,6 @@
 # TASK-146: Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations
 
-**Status:** 🟡 IN_PROGRESS
+**Status:** 🟢 DONE (2026-12-26)
 
 ## Context & Goal
 Starting from the Italian localization shipped in PR #590 (`TASK-144`, merged at `91e9703`), Radica's interface needs to scale cleanly to multiple languages (*scelta, caricamento, peso*) and ship full interface + Guide translations (~3,596 unique texts each) for:
@@ -78,19 +78,19 @@ No new user content: all 3 moderation layers unchanged. No contract, wire-format
 - [x] [ui] **ui-1**: `ui/index.html` (`#ui-lang-select` options and `#guide-modal` Interface language bullets); `ui/src/locales/it/guide.ts` (update the 2 changed bullets); `ui/src/updates.ts` (2026-12-26 entry).
 
 **Phase 2: translations** (all after `core-1`, `ui-1`; 12 parallel worktrees)
-- [~] ui-fr-1 [ui] **ui-fr-1**: `ui/src/locales/fr/{common,static,guide}.ts`.
-- [~] core-fr-2 [core] **core-fr-2**: `ui/src/locales/fr/{main,chat,messenger}.ts`.
-- [~] core-fr-3 [core] **core-fr-3**: `ui/src/locales/fr/{feed,identity,pages,index}.ts`.
-- [~] ui-pt-1 [ui] **ui-pt-1**: `ui/src/locales/pt/{common,static,guide}.ts`.
-- [~] core-pt-2 [core] **core-pt-2**: `ui/src/locales/pt/{main,chat,messenger}.ts`.
-- [~] core-pt-3 [core] **core-pt-3**: `ui/src/locales/pt/{feed,identity,pages,index}.ts`.
-- [~] ui-es-1 [ui] **ui-es-1**: `ui/src/locales/es/{common,static,guide}.ts`.
-- [~] core-es-2 [core] **core-es-2**: `ui/src/locales/es/{main,chat,messenger}.ts`.
-- [~] core-es-3 [core] **core-es-3**: `ui/src/locales/es/{feed,identity,pages,index}.ts`.
-- [~] ui-de-1 [ui] **ui-de-1**: `ui/src/locales/de/{common,static,guide}.ts`.
-- [~] core-de-2 [core] **core-de-2**: `ui/src/locales/de/{main,chat,messenger}.ts`.
-- [~] core-de-3 [core] **core-de-3**: `ui/src/locales/de/{feed,identity,pages,index}.ts`.
+- [x] [ui] **ui-fr-1**: `ui/src/locales/fr/{common,static,guide}.ts`.
+- [x] [core] **core-fr-2**: `ui/src/locales/fr/{main,chat,messenger}.ts`.
+- [x] [core] **core-fr-3**: `ui/src/locales/fr/{feed,identity,pages,index}.ts`.
+- [x] [ui] **ui-pt-1**: `ui/src/locales/pt/{common,static,guide}.ts`.
+- [x] [core] **core-pt-2**: `ui/src/locales/pt/{main,chat,messenger}.ts`.
+- [x] [core] **core-pt-3**: `ui/src/locales/pt/{feed,identity,pages,index}.ts`.
+- [x] [ui] **ui-es-1**: `ui/src/locales/es/{common,static,guide}.ts`.
+- [x] [core] **core-es-2**: `ui/src/locales/es/{main,chat,messenger}.ts`.
+- [x] [core] **core-es-3**: `ui/src/locales/es/{feed,identity,pages,index}.ts`.
+- [x] [ui] **ui-de-1**: `ui/src/locales/de/{common,static,guide}.ts`.
+- [x] [core] **core-de-2**: `ui/src/locales/de/{main,chat,messenger}.ts`.
+- [x] [core] **core-de-3**: `ui/src/locales/de/{feed,identity,pages,index}.ts`.
 
 **Phase 3: verification, tests, docs** (after Phase 2 merged)
-- [ ] [test] **test-1**: update `ui/tests/i18n.test.ts`, `ui/tests/i18nSentText.test.ts`, `ui/e2e/i18n.spec.ts`; add `ui/tests/i18nBuild.test.ts`.
-- [ ] [test] **test-2**: `CHANGELOG.md`, `README.md`, `docs/STACK.md` check; run `npm test`, `npm run build`, `npm run cli:build`, `split-freenet-dist.mjs app --testnet`, `cargo test` (`call.rs`), Playwright `e2e/i18n.spec.ts`; close spec & `ISSUES.md`.
+- [x] [test] **test-1**: update `ui/tests/i18n.test.ts`, `ui/tests/i18nSentText.test.ts`, `ui/e2e/i18n.spec.ts`; add `ui/tests/i18nBuild.test.ts`.
+- [x] [test] **test-2**: `CHANGELOG.md`, `README.md`, `docs/STACK.md` check; `npm test` (1891/0), `npm run build`, `npm run cli:build`, `split-freenet-dist.mjs app --testnet` (97 files, 8.4 MiB / 46.0 MiB), Playwright `e2e/i18n.spec.ts` (8/8) pass; `cargo test -p radica-desktop` blocked by missing system `glib-2.0` dev package (`apps/` unchanged on this branch); close spec & `ISSUES.md`.
