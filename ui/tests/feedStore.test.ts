@@ -807,3 +807,72 @@ describe("FeedStore", () => {
     assert.deepEqual(Object.keys((await store.getFeed(me.pubkey)).posts).sort(), ["p1", "pi"]);
   });
 });
+
+describe("FeedStore own profile (TASK-145)", () => {
+  function setup(getText: FeedNetworkAdapter["getText"], online = true) {
+    const storage = makeStorage();
+    const me = makeIdentity(31);
+    const store = new FeedStore({
+      storage,
+      net: { getText, push: async () => {}, liveAge: () => null, liveIds: () => [] },
+      isConnected: () => online,
+      me: () => me.pubkey,
+      onPeerProfile: () => {},
+      onChanged: () => {},
+      yieldToMain: async () => {},
+      schedule: () => {},
+    });
+    const keep = (profile?: ProfileInfo) => storage.setItem(`freenet_feed_${me.pubkey}`, JSON.stringify({ owner: me.pubkey, posts: {}, following: [], ...(profile && { profile }) }));
+    const saveApart = (profile: ProfileInfo) => storage.setItem(`radica_profile_${me.pubkey}`, JSON.stringify(profile));
+    const shown = async () => (await store.getFeed(me.pubkey)).profile?.display_name;
+    const stored = (): FeedState => JSON.parse(storage.getItem(`freenet_feed_${me.pubkey}`)!);
+    return { store, me, keep, saveApart, shown, stored };
+  }
+
+  it("refresh says whether the network answered", async () => {
+    const pk = makeIdentity(31).pubkey;
+    const text = setup(async () => JSON.stringify({ owner: pk, posts: {}, following: [] }));
+    assert.equal(await text.store.refresh(pk), true);
+    assert.equal(await text.store.refresh(pk), false, "throttled");
+    assert.equal(await text.store.refresh(pk, true), true, "forced");
+    text.store.feedsPaused = true;
+    assert.equal(await text.store.refresh("a".repeat(64)), false, "paused");
+    assert.equal(await setup(async () => null).store.refresh(pk), true, "no such feed is an answer");
+    assert.equal(await setup(async () => null, false).store.refresh(pk, true, true), false, "offline");
+    assert.equal(await setup(async () => { throw new Error("timeout"); }).store.refresh(pk, true, true), false, "failed read");
+    assert.equal(await setup(async () => "{oops").store.refresh(pk, true, true), false, "unreadable answer");
+  });
+
+  it("getFeed takes the profile saved apart only when it is newer and signed by its owner", async () => {
+    const h = setup(async () => null, false);
+    const at = (name: string, ts: number) => signProfile(h.me, name, ts);
+    h.saveApart(await at("only", 10));
+    assert.equal(await h.shown(), "only", "no stored feed");
+    h.keep();
+    assert.equal(await h.shown(), "only", "a stored feed without a profile");
+    h.keep(await at("feed", 20));
+    assert.equal(await h.shown(), "feed", "older one ignored");
+    h.saveApart(await at("newer", 30));
+    assert.equal(await h.shown(), "newer");
+    h.saveApart({ ...(await at("newer", 30)), display_name: "forged" });
+    assert.equal(await h.shown(), "feed", "badly signed one ignored");
+  });
+
+  it("migrateOwnFeed leaves a v3 profile as it is and signs an older one", async () => {
+    let h = setup(async () => null, false);
+    const v3 = await signProfile(h.me, "Ada", 10);
+    h.keep(v3);
+    await h.store.migrateOwnFeed(h.me);
+    assert.equal(JSON.stringify(h.stored().profile), JSON.stringify(v3));
+
+    const { v: _v, ...old } = { ...v3, bio: "hello" };
+    old.sig = await h.me.sign(formatProfileSignatureMessage(h.me.pubkey, old.display_name, old.bio, old.avatar_url, old.enc_pub!, old.updated_at));
+    h = setup(async () => null, false); // it runs once per browser
+    h.keep(old);
+    await h.store.migrateOwnFeed(h.me);
+    const p = h.stored().profile!;
+    assert.deepEqual([p.v, p.display_name, p.bio], [3, "Ada", "hello"]);
+    assert.ok(p.updated_at > 10);
+    assert.equal(await ed.verifyAsync(p.sig, enc.encode(profileMsg4(h.me.pubkey, p)), h.me.pubkey), true);
+  });
+});

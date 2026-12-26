@@ -89,7 +89,7 @@ import {
 } from "./whoiam";
 import { atCustomDomain } from "./nodeAddress.ts";
 import { ensureHeavy, heavyAvailable, heavyReason, heavyUrl } from "./heavyAssets.ts";
-import { freenet } from "./freenet";
+import { freenet, ProfileUnreadError } from "./freenet";
 import { linfaOf, linfaGreenhouseWeight, stageOf } from "./linfa.ts";
 import { linfaPanel } from "./plant.ts";
 import { repostBody, repostCaption, repostCard, repostLink, repostRef, repostText, repostCountsOf, hasUserReposted, type RepostRef } from "./repost.ts";
@@ -1710,7 +1710,9 @@ document.getElementById("welcome-name-btn")!.addEventListener("click", async (e)
       showToast(t("Handle @{handle} registered!", { handle: normalizeHandle(handleVal) ?? "" }), "info");
     }
     if (name) {
-      applyProfile(await freenet.updateProfile(currentIdentity, name, currentProfile?.bio ?? "", currentProfile?.avatar_url ?? ""));
+      const updated = await saveProfileEdit({ display_name: name });
+      if (!updated) return;
+      applyProfile(updated);
     }
     if (isMessengerApp) finishWelcome();
     else if (!name) welcomeStep(2);
@@ -5851,6 +5853,7 @@ const modalDirtyFields = new Set<string>();
 let modalOpenGen = 0;
 let freetunesAutoSuggested = false;
 
+modalNameInput.addEventListener("input", () => { modalDirtyFields.add("name"); });
 modalDeltaInput?.addEventListener("input", () => { modalDirtyFields.add("delta"); });
 modalOrtoInput?.addEventListener("input", () => { modalDirtyFields.add("orto"); });
 modalAsocialInput?.addEventListener("input", () => { modalDirtyFields.add("asocial"); });
@@ -5865,18 +5868,46 @@ modalWallets?.addEventListener("input", (e) => {
   if (kind) modalDirtyFields.add(`wallet:${kind}`);
 });
 
+function fitBioHeight() {
+  modalBioInput.style.height = "auto";
+  modalBioInput.style.height = `${Math.max(110, Math.min(320, modalBioInput.scrollHeight + 6))}px`;
+}
+
+/** Fill the open Edit Profile window from my profile, which may arrive late: fields already edited are left alone. */
+function fillProfileFields() {
+  if (profileModal.style.display !== "flex") return;
+  if (!modalDirtyFields.has("name")) modalNameInput.value = currentProfile?.display_name || "";
+  if (!modalDirtyFields.has("bio")) {
+    modalBioInput.value = currentProfile?.bio || "";
+    fitBioHeight();
+  }
+  if (!modalDirtyFields.has("avatar")) {
+    modalAvatarInput.value = currentProfile?.avatar_url || "";
+    modalAvatarPreview.src = currentProfile?.avatar_url || generateDefaultAvatar(currentIdentity?.pubkey || "radica");
+  }
+}
+
+/** Publish only the edited fields. Null: my published profile could not be read, and the user chose not to replace it. */
+async function saveProfileEdit(edit: { display_name?: string; bio?: string; avatar_url?: string }): Promise<ProfileInfo | null> {
+  const identity = currentIdentity!;
+  try {
+    return await freenet.updateProfile(identity, edit);
+  } catch (err) {
+    if (!(err instanceof ProfileUnreadError)) throw err;
+    const ok = await confirmDialog(
+      t("Radica could not check whether you already have a published profile. If you do, saving now replaces it, and any name, bio or picture you did not enter here is lost. If you are new, you can save."),
+      { okLabel: t("Save anyway") }
+    );
+    return ok ? freenet.updateProfile(identity, edit, true) : null;
+  }
+}
+
 editProfileBtn.addEventListener("click", () => {
   if (!requireIdentity(t("edit your profile"))) return;
   modalDirtyFields.clear();
   const gen = ++modalOpenGen;
   freetunesAutoSuggested = false;
 
-  modalNameInput.value = currentProfile?.display_name || "";
-  modalBioInput.value = currentProfile?.bio || "";
-  if (modalBioInput) {
-    modalBioInput.style.height = "auto";
-    modalBioInput.style.height = `${Math.max(110, Math.min(320, modalBioInput.scrollHeight + 6))}px`;
-  }
   const me = currentIdentity?.pubkey;
   if (modalHandleInput) modalHandleInput.value = (me && freenet.handleOf(me)) || "";
   if (modalHandleStatus) {
@@ -5935,10 +5966,8 @@ editProfileBtn.addEventListener("click", () => {
     }
   }
 
-  modalAvatarInput.value = currentProfile?.avatar_url || "";
-  const currentAvatar = currentProfile?.avatar_url || generateDefaultAvatar(currentIdentity?.pubkey || "radica");
-  modalAvatarPreview.src = currentAvatar;
   profileModal.style.display = "flex";
+  fillProfileFields();
 });
 
 modalAvatarFileInput.addEventListener("change", async () => {
@@ -5948,6 +5977,7 @@ modalAvatarFileInput.addEventListener("change", async () => {
   if (block) { showToast(block, "error"); modalAvatarFileInput.value = ""; return; }
   try {
     const compressed = await compressAvatarFile(file);
+    modalDirtyFields.add("avatar");
     modalAvatarInput.value = compressed;
     modalAvatarPreview.src = compressed;
   } catch (err) {
@@ -5957,19 +5987,21 @@ modalAvatarFileInput.addEventListener("change", async () => {
 });
 
 modalAvatarResetBtn.addEventListener("click", () => {
+  modalDirtyFields.add("avatar");
   modalAvatarInput.value = "";
   modalAvatarFileInput.value = "";
   modalAvatarPreview.src = generateDefaultAvatar(currentIdentity?.pubkey || "radica");
 });
 
 modalAvatarInput.addEventListener("input", () => {
+  modalDirtyFields.add("avatar");
   const val = modalAvatarInput.value.trim();
   modalAvatarPreview.src = val || generateDefaultAvatar(currentIdentity?.pubkey || "radica");
 });
 
 modalBioInput.addEventListener("input", () => {
-  modalBioInput.style.height = "auto";
-  modalBioInput.style.height = `${Math.max(110, Math.min(320, modalBioInput.scrollHeight + 6))}px`;
+  modalDirtyFields.add("bio");
+  fitBioHeight();
 });
 
 modalAvatarPreview.onerror = () => {
@@ -6085,9 +6117,10 @@ modalSaveBtn.addEventListener("click", async () => {
   if (!currentIdentity) return;
   const messengerOnly = isMessengerMode();
   const me = currentIdentity.pubkey;
-  const name = modalNameInput.value.trim() || `Persona @${shortenKey(personaName(me))}`;
-  const bio = modalBioInput.value.trim();
-  const avatar = modalAvatarInput.value.trim();
+  const edit: Parameters<typeof saveProfileEdit>[0] = {};
+  if (modalDirtyFields.has("name")) edit.display_name = modalNameInput.value.trim();
+  if (modalDirtyFields.has("bio")) edit.bio = modalBioInput.value.trim();
+  if (modalDirtyFields.has("avatar")) edit.avatar_url = modalAvatarInput.value.trim();
   let delta: string | null = null;
   let asocialKey: string | null = null;
   let walletFields: { kind: keyof Wallets; raw: string }[] = [];
@@ -6113,7 +6146,8 @@ modalSaveBtn.addEventListener("click", async () => {
   modalSaveBtn.textContent = t("Signing & Saving...");
 
   try {
-    const updated = await freenet.updateProfile(currentIdentity, name, bio, avatar);
+    const updated = Object.keys(edit).length ? await saveProfileEdit(edit) : undefined;
+    if (updated === null) return; // nothing saved: the window stays open
 
     const desiredHandle = modalHandleInput?.value.trim() || "";
     const currentHandle = freenet.handleOf(me) || "";
@@ -6223,7 +6257,8 @@ modalSaveBtn.addEventListener("click", async () => {
       }
     }
 
-    applyProfile(updated);
+    const shown = updated ?? currentProfile;
+    if (shown) applyProfile(shown);
     if (!messengerOnly) refreshOpenProfileExtrasUI();
     profileModal.style.display = "none";
     const hasQueued = !messengerOnly && PROFILE_EXTRA_LOGS.some((k) => freenet.hasUnsentLog(`${k}/${me}`));
@@ -9583,6 +9618,7 @@ async function init() {
     }
   }
   currentProfile = savedProfile;
+  fillProfileFields(); // Edit Profile can be opened before this read ends
   if (currentProfile) {
     freenet.knownPeers[currentIdentity.pubkey] = {
       display_name: currentProfile.display_name,
@@ -9660,6 +9696,7 @@ async function init() {
     const mine = await freenet.getFeed(currentIdentity!.pubkey);
     if (mine.profile && (!currentProfile || (mine.profile.updated_at ?? 0) > (currentProfile.updated_at ?? 0))) {
       currentProfile = mine.profile;
+      fillProfileFields();
       sidebarName.textContent = mine.profile.display_name;
       setProfileBio(sidebarBio, mine.profile.bio, t("No bio yet."));
       if (profilePage && !profilePage.hidden) {

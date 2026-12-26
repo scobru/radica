@@ -86,7 +86,7 @@ async function act(me: UserIdentity, a: SeedAction, out: { posts: PostIds; commu
     case "profile": {
       const p = (await freenet.getFeed(me.pubkey)).profile;
       if (p?.display_name === a.name && p.bio === a.bio) return false;
-      await freenet.updateProfile(me, a.name, a.bio, "");
+      await freenet.updateProfile(me, { display_name: a.name, bio: a.bio, avatar_url: "" });
       return true;
     }
     case "hello": {

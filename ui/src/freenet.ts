@@ -102,6 +102,7 @@ import { namesOf, registryKey, resolveName, sitesOf, zoneKey } from "./freenames
 import type { ContractKey } from "@freenetorg/freenet-stdlib";
 import { MEDIA_PREFIX, dataUrlBytes, keepMedia, mediaHashOf, mediaUris } from "./media.ts";
 import { revokeChatMediaInText, summarizeChatMediaText } from "./chatMedia.ts";
+import { shortenKey } from "./html.ts";
 import { t } from "./i18n.ts";
 import { mentionsIn, plainMentions } from "./caption.ts";
 import { repostRef } from "./repost.ts";
@@ -184,6 +185,9 @@ const GENESIS: Community[] = [
     sig: "genesis",
   },
 ];
+
+/** Thrown by `updateProfile`: some fields were left out and the published ones could not be read. */
+export class ProfileUnreadError extends Error {}
 
 export class FreenetClient {
   private isConnected = false;
@@ -750,7 +754,7 @@ export class FreenetClient {
     this.feeds.feedsPaused = v;
   }
 
-  public refresh(owner: string, force = false, urgent = false): Promise<void> {
+  public refresh(owner: string, force = false, urgent = false): Promise<boolean> {
     return this.feeds.refresh(owner, force, urgent);
   }
 
@@ -2241,20 +2245,33 @@ export class FreenetClient {
     return `inbox/${this.me}`;
   }
 
-  // Update user profile info
+  /** Publish my profile. A field left out keeps its published value, `""` clears it. Throws `ProfileUnreadError`, with
+   *  nothing signed, when a field is left out and no profile could be read; `force` publishes anyway. */
   public async updateProfile(
     identity: UserIdentity,
-    displayName: string,
-    bio: string,
-    avatarUrl: string
+    edit: { display_name?: string; bio?: string; avatar_url?: string },
+    force = false
   ): Promise<ProfileInfo> {
+    const pk = identity.pubkey;
+    let published: ProfileInfo | undefined;
+    if (edit.display_name === undefined || edit.bio === undefined || edit.avatar_url === undefined) {
+      published = (await this.getFeed(pk)).profile;
+      if (!published && !force) {
+        const answered = await this.feeds.refresh(pk, true, true);
+        published = (await this.getFeed(pk)).profile;
+        if (!published && !answered) throw new ProfileUnreadError("The published profile could not be read");
+      }
+    }
+    const display_name = (edit.display_name ?? published?.display_name) || `Persona @${shortenKey(personaName(pk))}`;
+    const bio = edit.bio ?? published?.bio ?? "";
+    const avatar_url = edit.avatar_url ?? published?.avatar_url ?? "";
     const updatedAt = Date.now();
-    const sig = await identity.sign(profileMsg4(identity.pubkey, { display_name: displayName, bio, avatar_url: avatarUrl, enc_pub: identity.encPub, updated_at: updatedAt }));
+    const sig = await identity.sign(profileMsg4(pk, { display_name, bio, avatar_url, enc_pub: identity.encPub, updated_at: updatedAt }));
 
     const profile: ProfileInfo = {
-      display_name: displayName,
+      display_name,
       bio,
-      avatar_url: avatarUrl,
+      avatar_url,
       enc_pub: identity.encPub,
       updated_at: updatedAt,
       sig,
@@ -3413,7 +3430,7 @@ export class FreenetClient {
 
   /** Fetch the feeds of people whose name or avatar is not known yet (knownPeers lives in memory only); each feed is fetched at most once a minute. */
   public warmPeers(pubkeys: string[]): Promise<void> {
-    const jobs: Promise<void>[] = [];
+    const jobs: Promise<unknown>[] = [];
     for (const pk of pubkeys.slice(0, 30)) {
       const k = this.knownPeers[pk];
       if (pk === this.me || (k?.avatar_url && !k.display_name.startsWith("Persona @"))) continue;

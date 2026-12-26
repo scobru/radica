@@ -147,15 +147,15 @@ export class FeedStore {
     return { feed, raw: cleanRaw };
   }
 
-  /** Fetch a feed from the network into local storage, throttled unless `force` or unsent local deltas exist. */
-  public async refresh(owner: string, force = false, urgent = false): Promise<void> {
-    if (!this.deps.isConnected()) return;
-    if (this.feedsPaused && !force && !urgent) return;
+  /** Fetch a feed from the network into local storage, throttled unless `force` or unsent local deltas exist. True when the network answered (also "no such feed") and the answer was stored. */
+  public async refresh(owner: string, force = false, urgent = false): Promise<boolean> {
+    if (!this.deps.isConnected()) return false;
+    if (this.feedsPaused && !force && !urgent) return false;
     const me = this.deps.me();
     const now = this.now();
     const last = this.lastRefresh.get(owner) ?? 0;
     const unsent = (this.pending.get(owner)?.length ?? 0) > 0;
-    if (!shouldFetch({ force, sinceLast: now - last, liveAge: this.deps.net.liveAge(`feed:${owner}`), unsent })) return;
+    if (!shouldFetch({ force, sinceLast: now - last, liveAge: this.deps.net.liveAge(`feed:${owner}`), unsent })) return false;
     this.lastRefresh.set(owner, now);
     let text: string | null;
     try {
@@ -168,12 +168,14 @@ export class FeedStore {
         else this.lastRefresh.delete(owner);
       }
       console.warn("[Freenet] Could not fetch feed", owner, e);
-      return;
+      return false;
     }
     try {
       if (text !== null) await this.takeFeed(owner, text);
+      return true;
     } catch (e) {
       console.warn("[Freenet] Could not fetch feed", owner, e);
+      return false;
     }
   }
 
@@ -201,7 +203,7 @@ export class FeedStore {
         console.warn("[Freenet] Could not apply the change of feed", owner, e);
       }
     }
-    return this.refresh(owner, true);
+    await this.refresh(owner, true);
   }
 
   /** Store a feed's text, overlay unsent deltas/deletions, update caches/names, and notify listeners on change. */
@@ -301,28 +303,31 @@ export class FeedStore {
           this.postTotals.set(ownerPubkey, Object.keys(parsed.posts ?? {}).length);
         }
         const out: FeedState = { ...parsed, following: [...(parsed.following ?? [])] };
-        if (!out.profile) {
-          const profRaw = this.deps.storage.getItem(`${PROFILE_FALLBACK_PREFIX}${ownerPubkey}`);
-          if (profRaw) {
-            try {
-              const prof = JSON.parse(profRaw);
-              if (await verifyFeedProfile(ownerPubkey, prof, this.verify)) {
-                out.profile = prof;
-              }
-            } catch {}
-          }
-        }
+        const profile = await this.newestProfile(ownerPubkey, out.profile);
+        if (profile) out.profile = profile;
         if (out.profile) this.deps.onPeerProfile(ownerPubkey, out.profile);
         void this.refresh(ownerPubkey);
         return out;
       } catch {}
     }
+    const profile = await this.newestProfile(ownerPubkey);
+    if (profile) this.deps.onPeerProfile(ownerPubkey, profile);
     void this.refresh(ownerPubkey);
     return {
       owner: ownerPubkey,
       posts: {},
       following: [],
+      ...(profile && { profile }),
     };
+  }
+
+  /** `profile`, or the one the last save kept apart when that is newer: a stale read may have put the older one back in the stored feed. */
+  private async newestProfile(owner: string, profile?: ProfileInfo): Promise<ProfileInfo | undefined> {
+    try {
+      const saved = JSON.parse(this.deps.storage.getItem(`${PROFILE_FALLBACK_PREFIX}${owner}`) ?? "null");
+      if (saved && (!profile || (saved.updated_at ?? 0) > (profile.updated_at ?? 0)) && (await verifyFeedProfile(owner, saved, this.verify))) return saved;
+    } catch {}
+    return profile;
   }
 
   /** Newest posts of another person's stored feed, verified and parsed off the main thread when available. */
@@ -427,7 +432,8 @@ export class FeedStore {
     }
     feed.posts = posts;
     const now = this.now();
-    if (feed.profile) {
+    // signing a v3 profile again would date it now, and an old copy would beat a newer one
+    if (feed.profile && feed.profile.v !== 3) {
       const pr = { ...feed.profile };
       pr.enc_pub = identity.encPub;
       pr.cert = identity.cert;

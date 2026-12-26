@@ -399,6 +399,7 @@ const main: Record<string, string> = {
   "Profile saved locally — node offline or busy, will sync automatically.": "Profilo salvato su questo dispositivo: il nodo è offline o occupato, si sincronizzerà da solo.",
   "Profile saved and synced to node.": "Profilo salvato e sincronizzato con il nodo.",
   "Profile & details saved and synced to node.": "Profilo e dettagli salvati e sincronizzati con il nodo.",
+  "Radica could not check whether you already have a published profile. If you do, saving now replaces it, and any name, bio or picture you did not enter here is lost. If you are new, you can save.": "Radica non è riuscita a controllare se hai già un profilo pubblicato. Se ce l'hai, salvando ora lo sostituisci, e il nome, la bio o l'immagine che non hai inserito qui vanno persi. Se sei nuovo, puoi salvare.",
   "Could not save profile.": "Impossibile salvare il profilo.",
   "You cannot follow yourself.": "Non puoi seguire te stesso.",
   "You are already following this persona.": "Segui già questa persona.",
