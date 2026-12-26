@@ -53,7 +53,7 @@ function setup(me: UserIdentity, getText: FeedNetworkAdapter["getText"]) {
     yieldToMain: async () => {},
     schedule: (fn) => void scheduled.push(fn),
   });
-  const runs: Promise<void>[] = [];
+  const runs: Promise<unknown>[] = [];
   const refresh = store.refresh.bind(store);
   store.refresh = (...a) => {
     const p = refresh(...a);

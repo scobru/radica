@@ -178,6 +178,7 @@ test("a new identity is welcomed: name, people, first post, and not again", asyn
   await expect(welcome).toBeVisible({ timeout: 20_000 });
   await page.fill("#welcome-name-input", "Ada");
   await page.click("#welcome-name-btn");
+  await page.locator("[data-dialog-ok]").click(); // offline, whether a profile is already published cannot be checked
   await expect(page.locator("#welcome-suggestions")).toBeVisible();
   await expect(page.locator("[data-welcome-follow]").first()).toBeVisible(); // Radica's maintainer at least
   await page.click("#welcome-people-btn");
@@ -188,6 +189,45 @@ test("a new identity is welcomed: name, people, first post, and not again", asyn
   await page.reload();
   await expect(page.locator("#post-caption")).toBeVisible();
   await expect(welcome).toBeHidden();
+});
+
+test("Edit Profile publishes only what was edited, and asks when my profile cannot be read", async ({ page }) => {
+  await signIn(page);
+  const modal = page.locator("#profile-modal");
+  const saved = () => page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => /^radica_profile_[0-9a-f]{64}$/.test(k));
+    return key ? localStorage.getItem(key) : null;
+  });
+  const save = async () => {
+    await page.click("#modal-save-btn");
+    await expect(modal).toBeHidden({ timeout: 30_000 });
+  };
+
+  await page.click("#edit-profile-btn");
+  await page.fill("#modal-name-input", "Ada");
+  await page.click("#modal-save-btn");
+  await page.locator("[data-dialog-cancel]").click();
+  await expect(page.locator("#modal-save-btn")).toBeEnabled();
+  await expect(modal).toBeVisible(); // nothing saved, nothing typed is lost
+  await expect(page.locator("#modal-name-input")).toHaveValue("Ada");
+  expect(await saved()).toBeNull();
+
+  await page.fill("#modal-bio-input", "I grow basil");
+  await page.click("#modal-save-btn");
+  await page.locator("[data-dialog-ok]").click();
+  await expect(modal).toBeHidden({ timeout: 30_000 });
+
+  await page.click("#edit-profile-btn");
+  await page.fill("#modal-bio-input", "I grow mint");
+  await save(); // a known profile: no question
+  await expect(page.locator("#sidebar-name")).toHaveText("Ada");
+  const before = await saved();
+  expect(JSON.parse(before!)).toMatchObject({ display_name: "Ada", bio: "I grow mint" });
+
+  await page.click("#edit-profile-btn");
+  await page.fill("#modal-orto-input", "https://orto.example/blog/ada");
+  await save();
+  expect(await saved()).toBe(before); // only a link edited: the profile is not signed again
 });
 
 test("an unpublished post survives a reload, and publishing clears it", async ({ page }) => {
