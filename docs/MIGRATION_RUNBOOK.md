@@ -44,7 +44,7 @@ Built with `rustc 1.100.0 (0ef1bc386 2026-11-09)` and `RUSTFLAGS="--remap-path-p
 
 ---
 
-## 3. Phase 0 — Pre-Migration Notice (≥ 3 Days Before Deploy)
+## 3. Phase 0 — Pre-Migration Notice (≥ 3 Days Before Deploy) — *Active (2026-12-27)*
 
 Using the **current** published Radica while signed in as `RADICA_MAINTAINER`:
 
@@ -54,23 +54,17 @@ Using the **current** published Radica while signed in as `RADICA_MAINTAINER`:
 
 ---
 
-## 4. Phase 1 — External Fediverse Bump (`clover-extract` & `fedlink`)
+## 4. Phase 1 — External Fediverse Bump (`clover-extract` & `fedlink`) — *Completed (2026-12-27)*
 
-Until this phase lands, `ui/tests/testnetFedlink.test.ts` (`the committed clover-pins.json matches Radica's committed contract.wasm / log.wasm`) **intentionally fails** as an honest merge gate.
+Completed via:
+- `free-network/clover-search#3` merged at `9662201c68bcb315b26769b1f409706dfe621f8f` (base `feat/radica-app-path`: v5/v4 hashes, `directory` `C1YAvpMCrMzAwKYdzFyaVF5nZTuGF1Y2nt1kgXPGgUP2`, stable v3 `item_key_feed_id_in`).
+- `free-network/fedlink#3` merged at `e966aa957e4890829a2558e74dbeb3dd85d37aeb` (pinned `clover-extract` to `9662201c68bcb315b26769b1f409706dfe621f8f`, `[v5, v4]` reads with v3 item keys, `extract_feed_edited_in(app_path, ...)`).
+- Updated `flake.nix`, `flake.lock`, and `ui/testnet/fedlink/clover-pins.json` in `scobru/radica#594`.
 
-1. **Open a PR on `clover-extract`** (`src/radica.rs`):
-   - Set `FEED_CODE_HASH` to `b3a184f386cdb88fcb2ff2b021c807652a6c1ddaf05e72db34470d725b3ab121`.
-   - Include `1de9075bc1c26691d00dccfc15bccb11a8a6aea13424d2eab1de835b6a581bce` in `PREVIOUS_FEED`.
-   - Set `LOG_CODE_HASH` to `84efb902b685e88766d01113c6d734bf33a619a925ecc203f418f2dfd7218e23`.
-   - Note: `clover-extract` should also ignore/tolerate any legacy records already filtered out by `shared/legacyFilter.js`.
-2. **Bump `clover-extract` in `free-network/fedlink`** and record the new `fedlink` commit SHA and `clover-extract` rev.
-3. **Update pins in this repo** (on branch `feat/contract-rekey-security-migration`):
-   - Update the `fedlink` flake input in `flake.nix` (and `flake.lock` if pinned).
-   - Update `ui/testnet/fedlink/clover-pins.json`: `fedlinkRev`, `cloverRev`, `feed`, and `log`.
-4. Confirm the gate passes:
-   ```bash
-   node --experimental-strip-types --test ui/tests/testnetFedlink.test.ts
-   ```
+Confirm the gate passes:
+```bash
+node --experimental-strip-types --test ui/tests/testnetFedlink.test.ts
+```
 
 ---
 

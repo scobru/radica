@@ -1,6 +1,6 @@
 # TASK-148: WASM contract re-key security migration (FDA-R-02, FDA-R-03, FDA-R-05, FDA-R-06 / TASK-066, FDA-R-08, FDA-R-04 doc fix)
 
-**Status:** 🟡 IN_PROGRESS (code & WASMs ready; awaiting external `clover-extract`/`fedlink` bump and 3-day pre-migration banner before merge)
+**Status:** 🟡 IN_PROGRESS (code, WASMs, and external `clover-extract`/`fedlink` pins ready; Phase 0 banner active, awaiting ≥ 3-day backup window before merge/deploy)
 
 ## Context & Goal
 Following the 2026-12-26 `freenet-loophole` security audit (`docs/SECURITY_AUDIT_2026-12-26.md`) and the deferred `TASK-066` write-limit item, batch all contract-level security fixes into one coordinated `contract.wasm` + `log.wasm` re-key:
@@ -38,4 +38,4 @@ Radica's web container address (`Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`),
 - [x] [ui] **ui-1**: update `#guide-modal` hashes in `ui/index.html` and `ui/src/locales/{de,es,fr,it,pt}/guide.ts`; add `ui/src/updates.ts` entry.
 - [x] [test] **test-1**: add `ui/tests/legacyFilter.test.ts`; update `legacy.test.ts`, `legacyCarry.test.ts`, `logStore.test.ts`, `archive.test.ts`, `feedVerify.test.ts`, `handles.test.ts`, `fedlinkSetup.test.ts`, `attester/src/core.test.js`.
 - [x] [test] **test-2**: write `docs/MIGRATION_RUNBOOK.md`; update `docs/SELF-HOSTING.md`, `docs/SECURITY_AUDIT_2026-12-26.md`, `CHANGELOG.md`, `CONTEXT.md`; run contract, attester, UI tests (1899/1900 pass, only intentional `clover-pins.json` gate fails), `ui` build, `cli` build.
-- [ ] [ext] **ext-1**: external `clover-extract` & `fedlink` bump + update `flake.nix` and `ui/testnet/fedlink/clover-pins.json` (maintainer step before merge; tracked honestly by `ui/tests/testnetFedlink.test.ts`).
+- [x] [ext] **ext-1**: external `clover-extract` & `fedlink` bump merged (`free-network/clover-search#3` `9662201c68bcb315b26769b1f409706dfe621f8f`, `free-network/fedlink#3` `e966aa957e4890829a2558e74dbeb3dd85d37aeb`); updated `flake.nix`, `flake.lock`, and `ui/testnet/fedlink/clover-pins.json`.
