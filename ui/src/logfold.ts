@@ -755,6 +755,7 @@ const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   chat_clear: (b) => b.room,
   chat_remove: (b) => b.peer,
   notif_read: () => "",
+  notif_read_id: (b) => b.id,
   notif_clear: () => "",
   notif_dismiss: (b) => b.id,
   room_ref: (b) => b.roomId,
@@ -842,6 +843,28 @@ export function foldDismissedNotifs(entries: LogEntry[], me: string): Set<string
   return out;
 }
 
+/** Notification IDs the owner individually marked read in their inbox log (`notif_read_id`). */
+export function foldReadNotifs(entries: LogEntry[], me: string): Set<string> {
+  const out = new Set<string>();
+  for (const { e, b } of bodies(entries)) {
+    if (e.author === me && b?.type === "notif_read_id" && typeof b.id === "string" && b.id.length > 0) {
+      out.add(b.id);
+    }
+  }
+  return out;
+}
+
+/** The newest "mark all read" (`notif_read`) or "clear all" (`notif_clear`) watermark signed by `me` (0 if none). */
+export function foldInboxUpTo(entries: LogEntry[], me: string, type: "notif_read" | "notif_clear"): number {
+  let upto = 0;
+  for (const { e, b } of bodies(entries)) {
+    if (e.author === me && b?.type === type && typeof b.upto === "number" && Number.isFinite(b.upto) && b.upto > 0) {
+      upto = Math.max(upto, b.upto);
+    }
+  }
+  return upto;
+}
+
 /** A log as it moves to a new contract generation, without what no longer counts: the newest state entry per author
  *  and subject (read marks, hidden rooms…). An inbox also leaves behind its conversations, which now have logs of
  *  their own (their history stays readable in the previous generation, and an entry's signature names its log, so it
@@ -850,6 +873,7 @@ export function compactLog(name: string, entries: Record<string, LogEntry>): Rec
   const owner = name.startsWith("inbox/") ? name.slice("inbox/".length) : null;
   const newest = new Map<string, string>(); // author|type|subject -> entry key
   let cleared = -1; // the owner's "clear all notifications"
+  let readUpTo = -1; // the owner's "mark all read"
   const dismissed = new Set<string>(); // the owner's individually deleted notifications
   const parsed: [string, LogEntry, any][] = [];
   for (const [k, e] of Object.entries(entries)) {
@@ -864,7 +888,8 @@ export function compactLog(name: string, entries: Record<string, LogEntry>): Rec
       const cur = newest.get(g);
       if (!cur || e.ts > entries[cur].ts || (e.ts === entries[cur].ts && e.sig > entries[cur].sig)) newest.set(g, k);
     }
-    if (owner && b?.type === "notif_clear" && e.author === owner && typeof b.upto === "number") cleared = Math.max(cleared, b.upto);
+    if (owner && b?.type === "notif_clear" && e.author === owner && typeof b.upto === "number" && Number.isFinite(b.upto)) cleared = Math.max(cleared, b.upto);
+    if (owner && b?.type === "notif_read" && e.author === owner && typeof b.upto === "number" && Number.isFinite(b.upto)) readUpTo = Math.max(readUpTo, b.upto);
     if (owner && b?.type === "notif_dismiss" && e.author === owner && typeof b.id === "string") dismissed.add(b.id);
   }
   const keep = new Set(newest.values());
@@ -872,6 +897,7 @@ export function compactLog(name: string, entries: Record<string, LogEntry>): Rec
   for (const [k, e, b] of parsed) {
     if (b && STATE_SUBJECT[b.type] && !keep.has(k)) continue;
     if (owner && b && (DM_ENTRY_TYPES.has(b.type) || (b.type === "notif" && (e.ts <= cleared || dismissed.has(`n_${e.author}:${e.id}`))))) continue;
+    if (owner && e.author === owner && b?.type === "notif_read_id" && typeof b.id === "string" && (dismissed.has(b.id) || (typeof b.ts === "number" && Number.isFinite(b.ts) && (b.ts <= cleared || b.ts <= readUpTo)))) continue;
     out[k] = e;
   }
   return out;

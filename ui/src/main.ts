@@ -8063,6 +8063,7 @@ function notificationHasTarget(n: NotificationItem): boolean {
 async function openNotification(n: NotificationItem) {
   if (!currentIdentity) return;
   freenet.markNotificationRead(currentIdentity, n.id);
+  n.read = true;
   notifsModal.style.display = "none";
   void updateNotificationsBadge();
   if (n.type === "mail" || n.linkMailId) {
@@ -8165,18 +8166,32 @@ document.getElementById("notifs-clear-btn")!.addEventListener("click", async () 
 });
 
 notifsMarkReadBtn.addEventListener("click", async () => {
-  if (!currentIdentity) return;
-  const written = freenet.markNotificationsAsRead(currentIdentity); // the local copy is marked at once, the log write goes over the network
-  for (const n of shownNotifs) {
-    n.read = true;
-    if ((n.type === "mail" || n.linkMailId) && n.linkMailId) {
-      setMailReadStatus(currentIdentity.pubkey, n.linkMailId, true);
+  if (!currentIdentity || notifsMarkReadBtn.disabled) return;
+  const me = currentIdentity;
+  notifsMarkReadBtn.disabled = true;
+  try {
+    const allNotifs = await freenet.getNotifications(me);
+    const seenMailIds = new Set<string>();
+    for (const n of [...shownNotifs, ...allNotifs]) {
+      n.read = true;
+      if ((n.type === "mail" || n.linkMailId) && n.linkMailId && !seenMailIds.has(n.linkMailId)) {
+        seenMailIds.add(n.linkMailId);
+        setMailReadStatus(me.pubkey, n.linkMailId, true);
+      }
     }
+    const timestamps = [...shownNotifs, ...allNotifs].map((n) => n.timestamp);
+    const written = freenet.markNotificationsAsRead(me, timestamps);
+    void renderNotifs(shownNotifs);
+    updateMailBadges();
+    void updateNotificationsBadge();
+    await written;
+    if (currentIdentity?.pubkey === me.pubkey) {
+      updateMailBadges();
+      void updateNotificationsBadge();
+    }
+  } finally {
+    notifsMarkReadBtn.disabled = false;
   }
-  void renderNotifs(shownNotifs);
-  await written;
-  updateMailBadges();
-  updateNotificationsBadge();
 });
 
 function updateNotifsSoundBtn() {

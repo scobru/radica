@@ -203,3 +203,28 @@ test("migration notice: dismissal is remembered per id", () => {
   dismissNotice(store, "m1");
   assert.equal(dismissedNoticeId(store), "m1");
 });
+
+test("backup: notification read IDs merge as a union and read/clear watermarks keep the max", async () => {
+  const readIdsKey = `freenet_notifs_read_ids_${ME}`;
+  const readUpToKey = `freenet_notifs_read_upto_${ME}`;
+  const clearUpToKey = `freenet_notifs_clear_upto_${ME}`;
+  const store = mem({
+    [readIdsKey]: ["n1", "n2"],
+    [readUpToKey]: "500",
+    [clearUpToKey]: "100",
+  });
+  const exported = exportStateBackup(store, ME, 10);
+  assert.equal(exported.storage[readIdsKey], JSON.stringify(["n1", "n2"]));
+  assert.equal(exported.storage[readUpToKey], "500");
+  assert.equal(exported.storage[clearUpToKey], "100");
+
+  // Older backup never regresses higher local readUpTo; higher backup advances clearUpTo and unions readIds
+  await restore(store, {
+    [readIdsKey]: ["n2", "n3"],
+    [readUpToKey]: "250",
+    [clearUpToKey]: "300",
+  });
+  assert.deepEqual(store.json(readIdsKey).sort(), ["n1", "n2", "n3"]);
+  assert.equal(store.getItem(readUpToKey), "500");
+  assert.equal(store.getItem(clearUpToKey), "300");
+});
