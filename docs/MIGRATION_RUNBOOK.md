@@ -122,7 +122,7 @@ It only reads (GET requests), a few people at a time, and can take 15 minutes or
 1. Read the output. It prints totals only. `NOT REACHED` counts the feeds and reaction logs without an answer: what they hold is not in the copy. If it is much more than before, run it again; every run replaces the whole file. If a shared log or your blocklist does not answer, it stops and leaves the file as it was.
 2. The file is `ui/legacy-snapshot.json`. **Never commit it** (git ignores it): the repository is public and its history is permanent. It holds people's comments, likes and signatures; a sign-in certificate in it can name the address of the node its owner used. Keep it: `--prune` starts from it.
 3. Left out: everything by people you block (except the communities they created or moderate, or anyone could take their names), what you reported, edits of deleted posts, and private data (rooms, direct messages, inboxes, mail, devices are never read).
-4. Publish it (the certificates are taken out first):
+4. Publish it (a certificate that names a person's node is taken out first; the others stay, or nobody could check a Viso signature):
    ```bash
    fdev website init radica-legacy
    npm run legacy:publish   # prints the radica-legacy contract key
@@ -137,7 +137,7 @@ Do not run the full capture again after publishing: use `--prune` (section 7.4).
 ## 6. Phase 3 — Deploy Day (Coordinated Rollout)
 
 1. **Merge the PR** (`feat/contract-rekey-security-migration`) into `master` (only after Phase 1 and Phase 2 are all green).
-2. Set the date of the migration entry in `ui/src/updates.ts` to the publish day and move it to the top, then **publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
+2. The migration entry in `ui/src/updates.ts` is dated 2026-12-30: change it if you publish on another day. Then **publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
    - Recommended: trigger the **`Publish to Freenet`** GitHub Action (`.github/workflows/freenet-publish.yml`) on `master` or push a `v*` tag.
    - Or manually: `npm run freenet:update` (never `fdev website init`).
 3. **Redeploy backend services** from the merged commit (so they pick up the new `ui/src/wasm/{contract,log}.wasm`, `ui/src/legacy.ts`, and `shared/legacyFilter.js`):
@@ -166,7 +166,7 @@ Do not run the full capture again after publishing: use `--prune` (section 7.4).
 2. **User action:** ask users (already noted in `ui/src/updates.ts`) to **open their direct messages and rooms once** after updating so each conversation's legacy log carries forward into `log.wasm` v4.
 3. **Expected filtered records:**
    - Pre-`2026-11-20` non-owner legacy v1 log entries (`v == None`) are dropped during carry-forward (`FDA-R-03`), and so are legacy feed comments and likes without owner-binding/PoW (`v != 3`, `FDA-R-05`). Radica still shows the public ones from its copy (section 5.1), read only. Liliput shows the old comments and likes from the same container. The archive and the attester do not have it.
-   - Old entries of **private rooms** are not in the copy: they do not move, and new versions of Radica do not show them.
+   - Old entries of **direct messages and rooms** (`v == None`, before 2026-11-20; the descriptor of an old room and its members' keys among them) are not in the copy and do not move. Radica reads them from the earlier contracts (`ui/src/oldChats.ts`), read only, for as long as nodes keep those. The Matrix and Telegram bridges do not: an old room whose creator never invited or changed anyone since then needs its creator to invite someone or add the bridge again, which writes the descriptor in the new format. Liliput's handling of them was not checked.
    - Non-participant entries in `dm/*` logs are dropped (`FDA-R-06` / `TASK-066`).
    - Future-dated non-owner entries (`ts > now + MAX_SKEW_MS`) are pruned (`FDA-R-02`).
    - Delegated (Viso `cert`) records with a small-order app key or signature R, the owner's own included, and records with a `nonce` or `cert.ts` over 2^53-1 are dropped (`TASK-153`): v5 / v4 would refuse the whole state for one of them. Normal clients never write these.

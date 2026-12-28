@@ -3,7 +3,8 @@
 // It is in a web container of its own (radica-legacy), not in the repository or the app: whoever asks can be taken out of it.
 
 import type { LogEntry } from "./logfold.ts";
-import type { Comment, Like } from "./types.ts";
+import { logOwner } from "../../shared/legacyFilter.js";
+import type { Comment, FeedState, Like } from "./types.ts";
 import { appPath, RADICA_APP_PATH } from "./whoiam.ts";
 
 /** The part of the copy that belongs to one feed: post id -> what others left on it. */
@@ -18,6 +19,8 @@ export interface SnapshotFile {
 /** The only logs the copy may hold, besides `reactions/<pubkey>`: all public. */
 export const SNAPSHOT_LOGS = ["communities", "post-edits", "directory", "supporters", "supporter-receipts", "poh", "ghostkeys", "delegations", "greenhouse", "reports"];
 export const isSnapshotLog = (name: string): boolean => SNAPSHOT_LOGS.includes(name) || /^reactions\/[0-9a-f]{64}$/.test(name);
+
+const OWN_OLD_PREFIX = "radica_own_old_records_";
 
 /** An entry's body, or null when it is not an object. */
 export function snapshotBody(e: LogEntry): Record<string, unknown> | null {
@@ -44,6 +47,43 @@ export function belongsTo(name: string, e: LogEntry, pk: string): boolean {
 export function removedWith(name: string, e: LogEntry, pk: string): boolean {
   if (name === "post-edits" || name === "reports" || !belongsTo(name, e, pk)) return false;
   return name !== "communities" || /^community_(join|leave)$/.test(String(snapshotBody(e)?.type));
+}
+
+/** Keep `me`'s own old-format records found in local storage under one key, before the stores drop them (TASK-154): what a
+ *  later re-signing starts from when neither the network nor the copy has them. Never shown or pushed. */
+export function keepOwnOldRecords(store: { keys(): string[]; getItem(k: string): string | null; setItem(k: string, v: string): void }, me: string): void {
+  const key = `${OWN_OLD_PREFIX}${me}`;
+  const before = store.getItem(key);
+  let kept: Pick<SnapshotFile, "logs" | "feeds"> = { logs: {}, feeds: {} };
+  try {
+    if (before) kept = JSON.parse(before);
+  } catch {}
+  for (const k of store.keys()) {
+    try {
+      if (k.startsWith("freenet_log_")) {
+        const name = k.slice("freenet_log_".length);
+        if (logOwner(name) === me) continue; // an owner's old entries move with their log
+        const log = JSON.parse(store.getItem(k) ?? "{}") as Record<string, LogEntry>;
+        const have = kept.logs[name] ?? [];
+        const more = Object.values(log).filter((e) => e?.author === me && e.v !== 2 && !have.some((h) => h.id === e.id && h.sig === e.sig));
+        if (more.length) kept.logs[name] = [...have, ...more];
+      } else if (k.startsWith("freenet_feed_")) {
+        const owner = k.slice("freenet_feed_".length);
+        const feed = JSON.parse(store.getItem(k) ?? "{}") as FeedState;
+        for (const [id, p] of Object.entries(feed.posts ?? {})) {
+          const comments = Object.entries(p.comments ?? {}).filter(([, c]) => c?.author === me && c.v !== 3);
+          const like = p.likes?.[me];
+          const old = like && like.v !== 3 ? like : undefined;
+          if (!comments.length && !old) continue;
+          const at = ((kept.feeds[owner] ??= {})[id] ??= {});
+          if (comments.length) at.comments = { ...at.comments, ...Object.fromEntries(comments) };
+          if (old) at.likes = { [me]: old };
+        }
+      }
+    } catch {} // one unreadable cache must not stop the rest
+  }
+  const after = JSON.stringify(kept);
+  if (after !== before && (Object.keys(kept.logs).length || Object.keys(kept.feeds).length)) store.setItem(key, after);
 }
 
 const NONE: LogEntry[] = [];

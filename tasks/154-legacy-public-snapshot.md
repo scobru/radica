@@ -2,8 +2,8 @@
 
 **Status:** 🟢 DONE (2026-12-28)
 
-**Not done yet, for the maintainer:** the copy is captured (2026-12-28), but its container is not published, so nothing old shows (runbook,
-section 5.1). Stacked on PR #594 / TASK-148; whether the migration ships with it is still open.
+The copy is captured and its container is published (2026-12-28, `CKP3cxDoyngtJbWmpfdMmDkuwWTydM6tDrcPUCrcqeGB`; runbook, section 5.1).
+Stacked on PR #594 / TASK-148 and ships with it, on 2026-12-30.
 
 ## Context & Goal
 Feed v5 / log v4 (TASK-148) refuse old-format records: comments and likes with `v != 3`, and log entries with `v != 2` by anyone but
@@ -181,6 +181,12 @@ layer 3, Report and Hide Author sit on the same cards. The capture leaves out wh
 - `--remove` of a community's creator frees its name. The runbook must say so.
 - Someone who lost their key cannot sign a removal, and the maintainer has no proof that the request is theirs.
 - Until the copy and `post-edits` have loaded, old records are missing or removed ones may show for a moment.
+
+## Amendment (2026-12-28, after a review by Maciej)
+- **Provenance:** without its certificate a Viso signature cannot be checked: 78 of the 940 published records could be. `publishable` now keeps certificates whose `base` is a loopback address (928 of 940 can be checked) and still drops those naming a person's node (12).
+- **Last local copy:** the first load of a feed or log under the new rules rewrites the stored one without old-format records. `keepOwnOldRecords` first puts one's own aside under `radica_own_old_records_<pubkey>` (local only, never shown, pushed or in a State Backup), for a re-signing that is not built yet. Logs are not kept between runs by the apps, nor anything in a sandboxed browser page, so there it helps only within the session.
+
+- **Old direct messages and rooms** (found by a rehearsal on a local node: data written by `master` in both formats, then updated to this branch): log v4 drops old-format entries of `dm/*` and `room/*`. Devices with their own storage still showed them, a browser did not, and on a node without the backup of the room list a room whose descriptor is old would not open. `OldChats` (`ui/src/oldChats.ts`) reads them from the earlier contracts through `LogStore`'s `frozen`, verified and never stored as a log or pushed. This replaces "Private rooms are not covered" above. After it, the rehearsal showed the same messages, members and room names in a browser, on the same device and with an empty store. Secret Chats and Viso accounts were not part of it.
 
 ## Tasks
 - [x] [core] **core-1**: `ui/src/legacySnapshot.ts` and the empty `ui/src/legacySnapshot.json` (`{ "v": 1, "made": 0, "logs": {}, "feeds": {} }`).

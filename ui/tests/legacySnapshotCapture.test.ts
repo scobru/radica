@@ -383,7 +383,7 @@ async function check(f: SnapshotFile) {
   }
 }
 
-it("what is published names no sign-in certificate, and Liliput's file only what it shows", async () => {
+it("what is published names no person's node, and Liliput's file only what it shows", async () => {
   const cert = { base: "http://a-node.example:7509/", challenge: "wd1", ts: 1, sig: "00" };
   const entry = await oldEntry("directory", BOB, "h", { type: "hello" });
   const comment = await oldComment(BOB, "p1", "c1"), like = await oldLike(BOB, ALICE, "p1");
@@ -393,6 +393,9 @@ it("what is published names no sign-in certificate, and Liliput's file only what
   assert.equal(JSON.stringify(out).includes("a-node"), false);
   assert.deepEqual(out["legacy.json"].logs, { directory: [entry] });
   assert.deepEqual(out["legacy.json"].feeds[ALICE.pubkey].p1, { comments: { [key]: comment }, likes: { [BOB.pubkey]: like } });
+  const own = { ...cert, base: "http://127.0.0.1:7509/v1/contract/web/x/" };
+  assert.deepEqual(publishable(snapshot({ directory: [{ ...entry, cert: own }] }))["legacy.json"].logs, { directory: [{ ...entry, cert: own }] }, "needed to check a Viso signature");
+  assert.deepEqual(publishable(snapshot({ directory: [{ ...entry, cert: { ...cert, base: "http://127.0.0.1.example/" } }] }))["legacy.json"].logs, { directory: [entry] });
   assert.deepEqual(out["liliput.json"], { feeds: { [ALICE.pubkey]: {
     p1: { comments: { [key]: { author: BOB.pubkey, text: "text c1", timestamp: 100 } }, likes: { [BOB.pubkey]: { liked: true, ts: 100 } } },
     p2: { comments: {}, likes: {} },
