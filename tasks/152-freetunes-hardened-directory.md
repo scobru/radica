@@ -1,4 +1,4 @@
-# TASK-151: Switch FreeTunes directory reader to hardened contract
+# TASK-152: Switch FreeTunes directory reader to hardened contract
 
 ## Context & Goal
 FreeTunes hardened its global `directory`, `labels`, and `reports` contracts in commit `17cf7b0` (FT-02/03/04). The release contract (`release.wasm`, code hash `0be267085ccf265ba82c0d5be27cf6c035b66a2cda6436375b13b7c6e5115ab7`) is unchanged, so existing audio and releases remain intact, while the public release directory moved to a new contract:
@@ -48,14 +48,14 @@ Update Radica's FreeTunes directory derivation and parser (`ui/src/freetunes.ts`
   2. **Layer 2 (AI helper + trusted curator / WoT + contract blocklist)**: strengthened at directory parse time by enforcing `raw.blocked?.owners` (case-insensitive) alongside `raw.blocked?.list` and `e.removed === true`; existing `filterFreetunesReleases` (`ui/src/audioPlayer.ts:116`) continues dropping `hiddenAuthors` and `reportedTargets` (except own releases) for Music and FreeTunes Radio, and `ui/src/livingTree.ts:140` continues filtering `!isHiddenAuthor(r.owner)`.
   3. **Layer 3 (manual)**: unchanged; `ui/src/musicPage.ts` keeps **Report** (`reportRelease` / `reportComment`) and **Hide author** (`hideAuthor`).
 - **New `CONTEXT.md` term**:
-  - **FreeTunes release directory (`TASK-151`)** under `## Moderation`.
+  - **FreeTunes release directory (`TASK-152`)** under `## Moderation`.
 
 ## Tasks
 - [x] [core] core-1: In `ui/src/freetunes.ts`, update `FREETUNES_DIR_CODE_HASH` to `bfac41f81231ffff06c43d52e23c00d88f94f5f08b094b1e3e5fcc9ae4caea03`, export `FREETUNES_RELEASE_CODE_HASH = "0be267085ccf265ba82c0d5be27cf6c035b66a2cda6436375b13b7c6e5115ab7"`, derive `freetunesDirKey()` from 64-byte params `FREETUNES_DIR_ADMIN || FREETUNES_RELEASE_CODE_HASH`, and filter `raw.blocked?.owners` (case-insensitive) in `parseFreetunesDirectory`.
 - [x] [core] core-2: In `attester/scripts/ft-seed-probe.js`, update default `DIRECTORY` to `"HSd7J53cUMHhakraWyMhWgdPQo3wNhYb6Z4UNx67Bpw"`.
 - [x] [ui] ui-1: In `ui/src/updates.ts`, add a `"2026-12-28"` entry at the top of `UPDATES` covering the switch to FreeTunes' hardened public release directory and `blocked.owners` filtering (do not edit `ui/index.html` or `ui/src/locales/*/guide.ts`).
 - [x] [test] test-1: In `ui/tests/freetunes.test.ts`, assert `FREETUNES_DIR_CODE_HASH`, `FREETUNES_RELEASE_CODE_HASH`, `freetunesDirKey().encode() === "HSd7J53cUMHhakraWyMhWgdPQo3wNhYb6Z4UNx67Bpw"`, and case-insensitive `blocked.owners` filtering in `parseFreetunesDirectory` alongside `blocked.list` (after: core-1).
-- [x] [test] test-2: Run `npm test` and `npm run build` in `ui/`, verify no stale `EUaPiZR7q2yEbsi18Za8yUudza65G85HkVaQVBHQiRyr` / `b743ada1` refs remain outside `graphify-out/`, add `CHANGELOG.md` entry, verify `AGENTS.md` rules (`updates.ts`, generic `#guide-modal` left intact, `CONTEXT.md`, 3-layer moderation), and close `TASK-151` in spec and `ISSUES.md` (after: core-2, ui-1, test-1).
+- [x] [test] test-2: Run `npm test` and `npm run build` in `ui/`, verify no stale `EUaPiZR7q2yEbsi18Za8yUudza65G85HkVaQVBHQiRyr` / `b743ada1` refs remain outside `graphify-out/`, add `CHANGELOG.md` entry, verify `AGENTS.md` rules (`updates.ts`, generic `#guide-modal` left intact, `CONTEXT.md`, 3-layer moderation), and close `TASK-152` in spec and `ISSUES.md` (after: core-2, ui-1, test-1).
 
 ## Status
 🟢 DONE (2026-12-28)
