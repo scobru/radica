@@ -56,7 +56,7 @@ import { createVisoLookup } from "./visoLookup.ts";
 import { cleanWallets, type Wallets } from "./wallets.ts";
 import { CURRENT, BEFORE_DM_SPLIT } from "./legacy.ts";
 import { explorePeerKeys } from "./circleMode.ts";
-import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
+import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
@@ -126,6 +126,22 @@ import {
   roomChatNotifText,
   shouldStoreNotification,
 } from "./notifTrust.ts";
+import {
+  applyNotifStateToList,
+  computeNotifWatermark,
+  effectiveNotifState,
+  isNotificationRead,
+  notifsClearUpToKey,
+  notifsDismissedKey,
+  notifsKey,
+  notifsReadIdsKey,
+  notifsReadUpToKey,
+  readNotifMark,
+  writeMaxNotifMark,
+  writeNotifIdList,
+  type EffectiveNotifState,
+  type InboxNotifState,
+} from "./notifState.ts";
 import { durable } from "./durable.ts";
 import { exportStateBackup, importStateBackup, type StateBackupResult, type StateBackupV1 } from "./stateBackup.ts";
 import { acceptHello, acceptMeshPacket, HELLO_EVERY_MS, HELLO_FRESH_MS, helloPacket, helloSigMessage, meshBroadcast, meshSend, onMeshPacket } from "./lanMesh.ts";
@@ -239,7 +255,13 @@ export class FreenetClient {
     },
     onLoaded: (name) => {
       // an inbox that loaded empty never reaches applyLog: it still counts as seeded, so a later first dm_ref forces its dm/ read
-      if (this.me && name === `inbox/${this.me}`) this.dmRefSeeded = true;
+      if (this.me && name === `inbox/${this.me}`) {
+        this.dmRefSeeded = true;
+        this.syncDurableFromInbox(this.me, this.inboxNotifState());
+        const reconciled = this.reconcileLocalNotifications(this.me);
+        this.selfHealInboxWatermarks();
+        if (reconciled) this.notifyListeners();
+      }
       if (this.me && isProfileExtraLog(name) && name.endsWith(`/${this.me}`)) {
         backupOwnProfileExtras(localStorage, this.me, (n) => this.logEntries(n));
       }
@@ -851,7 +873,9 @@ export class FreenetClient {
     }, () => {});
     this.privateRooms.startRestore();
     this.secretReady = durable.start(identity.pubkey).then(() => {
-      if (restoreOwnProfileExtras(localStorage, identity.pubkey)) this.notifyListeners();
+      const notifChanged = this.reconcileLocalNotifications(identity.pubkey);
+      this.selfHealInboxWatermarks();
+      if (restoreOwnProfileExtras(localStorage, identity.pubkey) || notifChanged) this.notifyListeners();
       return this.restoreSecretFromNode();
     });
     this.joinedReady = this.restoreJoined();
@@ -1851,31 +1875,9 @@ export class FreenetClient {
   private applyLog(name: string): void {
     const entries = this.logEntries(name);
     if (name === `inbox/${this.me}`) {
-      this.readUpTo = this.foldReadUpTo(); // before storing: notifications older than "mark all read" are stored read
-      this.clearUpTo = this.foldInboxUpTo("notif_clear"); // and those older than "clear all" are not stored
-      const dismissed = foldDismissedNotifs(entries, this.me);
-      this.dismissedInInbox = dismissed;
-      if (dismissed.size > 0) {
-        const localDismissed = this.dismissedNotifications(this.me);
-        const merged = [...localDismissed];
-        let changed = false;
-        for (const id of dismissed) {
-          if (!merged.includes(id)) {
-            merged.push(id);
-            changed = true;
-          }
-        }
-        if (changed) localStorage.setItem(`freenet_notifs_dismissed_${this.me}`, JSON.stringify(merged.slice(-500)));
-        const nKey = `freenet_notifs_${this.me}`;
-        const curRaw = localStorage.getItem(nKey);
-        if (curRaw) {
-          try {
-            const cur: NotificationItem[] = JSON.parse(curRaw);
-            const pruned = cur.filter((n) => !dismissed.has(n.id) && n.timestamp > (this.clearUpTo ?? 0));
-            if (pruned.length !== cur.length) localStorage.setItem(nKey, JSON.stringify(pruned));
-          } catch {}
-        }
-      }
+      const inboxNotif = this.inboxNotifState();
+      this.syncDurableFromInbox(this.me, inboxNotif);
+      this.reconcileLocalNotifications(this.me);
       // my clears and removals first: a message newer than a removal, below, brings the conversation back
       const hides = foldChatHides(entries, this.me);
       const atLeast = (key: string, upto: number) => upto > Number(localStorage.getItem(key) ?? 0) && localStorage.setItem(key, String(upto));
@@ -1974,8 +1976,8 @@ export class FreenetClient {
         }
       }
       this.dmRefSeeded = true;
-      // "mark all read" is a signed entry of mine, so it survives a re-login or a new device
-      if (this.readUpTo) this.markNotificationsReadUpTo(this.me, this.readUpTo);
+      // "mark all read" and individual reads are signed entries of mine, so they survive a re-login or a new device
+      this.reconcileLocalNotifications(this.me);
       for (const roomId of rooms) this.applyDm(roomId);
       this.deliverCallSignals();
     } else if (name === PEOPLE_LOG || name === "directory") {
@@ -3484,26 +3486,77 @@ export class FreenetClient {
 
   // ---- Notifications / Activity Feed ----
 
+  private inboxNotifState(): InboxNotifState {
+    if (!this.me) {
+      return { readUpTo: 0, clearUpTo: 0, readIds: new Set(), dismissedIds: new Set() };
+    }
+    return this.logs.memo(`inbox/${this.me}`, `notif-inbox:${this.me}`, (entries) => ({
+      readUpTo: foldInboxUpTo(entries, this.me, "notif_read"),
+      clearUpTo: foldInboxUpTo(entries, this.me, "notif_clear"),
+      readIds: foldReadNotifs(entries, this.me),
+      dismissedIds: foldDismissedNotifs(entries, this.me),
+    }));
+  }
+
+  private notifStateFor(owner: string): EffectiveNotifState {
+    return effectiveNotifState(localStorage, owner, owner === this.me ? this.inboxNotifState() : undefined);
+  }
+
+  private syncDurableFromInbox(owner: string, inbox: InboxNotifState): void {
+    writeMaxNotifMark(localStorage, notifsReadUpToKey(owner), inbox.readUpTo);
+    writeMaxNotifMark(localStorage, notifsClearUpToKey(owner), inbox.clearUpTo);
+    writeNotifIdList(localStorage, notifsReadIdsKey(owner), inbox.readIds);
+    writeNotifIdList(localStorage, notifsDismissedKey(owner), inbox.dismissedIds);
+  }
+
+  private reconcileLocalNotifications(owner: string): boolean {
+    const key = notifsKey(owner);
+    const raw = localStorage.getItem(key);
+    if (!raw) return false;
+    let list: NotificationItem[];
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return false;
+      list = parsed;
+    } catch {
+      return false;
+    }
+    const applied = applyNotifStateToList(list, this.notifStateFor(owner));
+    if (applied.changed) localStorage.setItem(key, JSON.stringify(applied.list));
+    return applied.changed;
+  }
+
+  private selfHealInboxWatermarks(): void {
+    if (!this.me || this.identity?.pubkey !== this.me || !this.logs.hasLoaded(`inbox/${this.me}`)) return;
+    const inbox = this.inboxNotifState();
+    const durableReadUpTo = readNotifMark(localStorage, notifsReadUpToKey(this.me));
+    if (durableReadUpTo > inbox.readUpTo) {
+      void this.logAppend(`inbox/${this.me}`, { type: "notif_read", upto: durableReadUpTo }).catch((e) =>
+        console.warn("[Freenet] notif_read sync:", e)
+      );
+    }
+    const durableClearUpTo = readNotifMark(localStorage, notifsClearUpToKey(this.me));
+    if (durableClearUpTo > inbox.clearUpTo) {
+      void this.logAppend(`inbox/${this.me}`, { type: "notif_clear", upto: durableClearUpTo }).catch((e) =>
+        console.warn("[Freenet] notif_clear sync:", e)
+      );
+    }
+  }
+
   public async getNotifications(identity: UserIdentity): Promise<NotificationItem[]> {
     void this.refreshLog(`inbox/${identity.pubkey}`);
-    const key = `freenet_notifs_${identity.pubkey}`;
+    const key = notifsKey(identity.pubkey);
     const raw = localStorage.getItem(key);
-    // filtered here too: the dismissed list and "clear all" can come back from the node after the inbox was stored
-    const dismissed = this.allDismissedNotifications(identity.pubkey);
-    const cleared = identity.pubkey === this.me ? (this.clearUpTo ??= this.foldInboxUpTo("notif_clear")) : 0;
     const list: NotificationItem[] = raw ? JSON.parse(raw) : [];
     const deduped = dedupeNotifications(list);
-    if (deduped.length !== list.length) {
-      localStorage.setItem(key, JSON.stringify(deduped));
+    // reconciled here too: durable/inbox read, dismissed and clear marks may arrive after items were stored
+    const applied = applyNotifStateToList(deduped, this.notifStateFor(identity.pubkey));
+    if (deduped.length !== list.length || applied.changed) {
+      localStorage.setItem(key, JSON.stringify(applied.list));
     }
     const policy = this.moderationPolicy(identity.pubkey);
-    return deduped
-      .filter(
-        (n) =>
-          !dismissed.has(n.id) &&
-          n.timestamp > cleared &&
-          (n.type === "mail" || !policy.isAuthorHidden(n.from)),
-      )
+    return applied.list
+      .filter((n) => n.type === "mail" || !policy.isAuthorHidden(n.from))
       .sort((a, b) => b.timestamp - a.timestamp);
   }
 
@@ -3529,23 +3582,6 @@ export class FreenetClient {
       }).catch((e) => console.warn("[Freenet] mention:", e));
   }
 
-  /** The newest "mark all read" (notif_read) or "clear all" (notif_clear) of mine in my inbox log (0 if none). */
-  private foldInboxUpTo(type: "notif_read" | "notif_clear"): number {
-    let upto = 0;
-    for (const e of this.logEntries(`inbox/${this.me}`)) {
-      if (e.author !== this.me || !e.body.includes(type)) continue;
-      try {
-        const b = JSON.parse(e.body);
-        if (b.type === type && typeof b.upto === "number") upto = Math.max(upto, b.upto);
-      } catch {}
-    }
-    return upto;
-  }
-  private foldReadUpTo = () => this.foldInboxUpTo("notif_read");
-  private readUpTo?: number;
-  private clearUpTo?: number;
-  private dismissedInInbox?: Set<string>;
-
   /** Store a local notification on this device (e.g. for post-quantum mail or direct app notices). */
   public recordLocalNotification(owner: string, item: NotificationItem): void {
     this.storeNotification(owner, item);
@@ -3554,42 +3590,25 @@ export class FreenetClient {
   private storeNotification(owner: string, item: NotificationItem): void {
     if (isLegacyRoomMessageNotif(item)) return;
     if (item.type !== "mail" && this.moderationPolicy(owner).isAuthorHidden(item.from)) return;
-    if (this.allDismissedNotifications(owner).has(item.id)) return; // the log would bring it back otherwise
-    if (owner === this.me && item.timestamp <= (this.clearUpTo ??= this.foldInboxUpTo("notif_clear"))) return;
-    // a notification made after the inbox was read still honours "mark all read"
-    if (owner === this.me && item.timestamp <= (this.readUpTo ??= this.foldReadUpTo())) item = { ...item, read: true };
-    const key = `freenet_notifs_${owner}`;
+    const state = this.notifStateFor(owner);
+    if (state.dismissedIds.has(item.id) || item.timestamp <= state.clearUpTo) return; // the log would bring it back otherwise
+    // a notification made after the inbox was read still honours "mark all read" and individual read marks
+    if (isNotificationRead(item, state)) item = { ...item, read: true };
+    const key = notifsKey(owner);
     const list: NotificationItem[] = JSON.parse(localStorage.getItem(key) || "[]");
     if (!shouldStoreNotification(list, item)) return;
     const kept = keepNewest(list, item, 50);
     if (kept !== list) localStorage.setItem(key, JSON.stringify(kept));
   }
 
-  private dismissedNotifications(owner: string): string[] {
-    return JSON.parse(localStorage.getItem(`freenet_notifs_dismissed_${owner}`) || "[]");
-  }
-
-  private allDismissedNotifications(owner: string): Set<string> {
-    const out = new Set(this.dismissedNotifications(owner));
-    if (owner === this.me) {
-      for (const id of (this.dismissedInInbox ??= foldDismissedNotifs(this.logEntries(`inbox/${this.me}`), this.me))) {
-        out.add(id);
-      }
-    }
-    return out;
-  }
-
   /** Delete one notification for good (across restarts and devices via signed inbox `notif_dismiss`). */
   public dismissNotification(identity: UserIdentity, id: string): void {
-    const dismissed = this.dismissedNotifications(identity.pubkey);
-    if (!dismissed.includes(id)) localStorage.setItem(`freenet_notifs_dismissed_${identity.pubkey}`, JSON.stringify([...dismissed, id].slice(-500)));
-    if (identity.pubkey === this.me) {
-      (this.dismissedInInbox ??= new Set()).add(id);
-    }
-    const key = `freenet_notifs_${identity.pubkey}`;
+    writeNotifIdList(localStorage, notifsDismissedKey(identity.pubkey), [id]);
+    const key = notifsKey(identity.pubkey);
     const list: NotificationItem[] = JSON.parse(localStorage.getItem(key) || "[]");
     localStorage.setItem(key, JSON.stringify(list.filter((n) => n.id !== id)));
     safeStorage.flush();
+    void durable.flush();
     if (identity.pubkey === this.me) {
       void this.logAppend(`inbox/${identity.pubkey}`, { type: "notif_dismiss", id }).catch((e) =>
         console.warn("[Freenet] notif_dismiss:", e)
@@ -3597,45 +3616,83 @@ export class FreenetClient {
     }
   }
 
-  /** Mark one notification read (on this device); it stays in the list. */
+  /** Mark one notification read (persistently across reloads and devices via durable storage and signed `notif_read_id`). */
   public markNotificationRead(identity: UserIdentity, id: string): void {
-    this.markNotificationsReadWhere(identity, (n) => n.id === id);
+    const marked = this.markNotificationsReadWhere(identity, (n) => n.id === id);
+    if (marked === 0 && id) {
+      const added = writeNotifIdList(localStorage, notifsReadIdsKey(identity.pubkey), [id]);
+      if (added) {
+        safeStorage.flush();
+        void durable.flush();
+        if (identity.pubkey === this.me && !this.inboxNotifState().readIds.has(id)) {
+          void this.logAppend(`inbox/${identity.pubkey}`, { type: "notif_read_id", id }).catch((e) =>
+            console.warn("[Freenet] notif_read_id:", e)
+          );
+        }
+      }
+    }
   }
 
-  /** Mark every unread notification that matches read (on this device), for opening what they are about; returns how many. */
+  /** Mark every unread notification that matches read (persistently across reloads and devices); returns how many. */
   public markNotificationsReadWhere(identity: UserIdentity, matches: (n: NotificationItem) => boolean): number {
-    const key = `freenet_notifs_${identity.pubkey}`;
+    const key = notifsKey(identity.pubkey);
     const list: NotificationItem[] = JSON.parse(localStorage.getItem(key) || "[]");
     const hit = list.filter((n) => !n.read && matches(n));
     if (!hit.length) return 0;
     for (const n of hit) n.read = true;
     localStorage.setItem(key, JSON.stringify(list));
+    writeNotifIdList(localStorage, notifsReadIdsKey(identity.pubkey), hit.map((n) => n.id));
+    safeStorage.flush();
+    void durable.flush();
+    if (identity.pubkey === this.me) {
+      const inbox = this.inboxNotifState();
+      const toSend = hit.filter((n) => n.timestamp > inbox.readUpTo && !inbox.readIds.has(n.id));
+      if (toSend.length) {
+        void this.logs
+          .appendMany(
+            `inbox/${identity.pubkey}`,
+            toSend.map((n) => ({ type: "notif_read_id", id: n.id, ts: n.timestamp })),
+          )
+          .catch((e) => console.warn("[Freenet] notif_read_id:", e));
+      }
+    }
     return hit.length;
   }
 
-  private markNotificationsReadUpTo(owner: string, upto: number): number {
-    const key = `freenet_notifs_${owner}`;
-    const list: NotificationItem[] = JSON.parse(localStorage.getItem(key) || "[]");
-    for (const item of list) if (item.timestamp <= upto) item.read = true;
-    localStorage.setItem(key, JSON.stringify(list));
-    return list.reduce((m, n) => Math.max(m, n.timestamp), 0);
-  }
-
-  /** Remove every notification, on every device: a signed entry in my inbox, like "mark all read". */
+  /** Remove every notification, on every device: durable watermark plus a signed entry in my inbox, like "mark all read". */
   public async clearNotifications(identity: UserIdentity): Promise<void> {
-    const key = `freenet_notifs_${identity.pubkey}`;
+    const key = notifsKey(identity.pubkey);
     const list: NotificationItem[] = JSON.parse(localStorage.getItem(key) || "[]");
-    const upto = list.reduce((m, n) => Math.max(m, n.timestamp), 0);
+    const upto = computeNotifWatermark(list, this.notifStateFor(identity.pubkey).clearUpTo);
     localStorage.setItem(key, "[]");
-    if (!upto) return;
-    this.clearUpTo = Math.max(this.clearUpTo ?? 0, upto);
-    await this.logAppend(`inbox/${identity.pubkey}`, { type: "notif_clear", upto });
+    if (!upto) {
+      safeStorage.flush();
+      return;
+    }
+    writeMaxNotifMark(localStorage, notifsClearUpToKey(identity.pubkey), upto);
+    safeStorage.flush();
+    void durable.flush();
+    if (identity.pubkey === this.me) {
+      await this.logAppend(`inbox/${identity.pubkey}`, { type: "notif_clear", upto }, { flush: true });
+    }
   }
 
-  public async markNotificationsAsRead(identity: UserIdentity): Promise<void> {
-    const upto = this.markNotificationsReadUpTo(identity.pubkey, Infinity);
-    this.readUpTo = Math.max(this.readUpTo ?? 0, upto);
-    if (upto) await this.logAppend(`inbox/${identity.pubkey}`, { type: "notif_read", upto });
+  public async markNotificationsAsRead(identity: UserIdentity, extraTimestamps: number[] = []): Promise<void> {
+    const key = notifsKey(identity.pubkey);
+    const list: NotificationItem[] = JSON.parse(localStorage.getItem(key) || "[]");
+    for (const item of list) item.read = true;
+    localStorage.setItem(key, JSON.stringify(list));
+    const upto = computeNotifWatermark(list, this.notifStateFor(identity.pubkey).readUpTo, extraTimestamps);
+    if (!upto) {
+      safeStorage.flush();
+      return;
+    }
+    writeMaxNotifMark(localStorage, notifsReadUpToKey(identity.pubkey), upto);
+    safeStorage.flush();
+    void durable.flush();
+    if (identity.pubkey === this.me) {
+      await this.logAppend(`inbox/${identity.pubkey}`, { type: "notif_read", upto }, { flush: true });
+    }
   }
 
   // ---- Decentralized Communities & Moderation ----

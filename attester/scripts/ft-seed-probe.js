@@ -20,7 +20,7 @@ import { ContractKey, FreenetWsApi, GetRequest } from "@freenetorg/freenet-stdli
 
 const env = process.env;
 const WS = env.FREENET_WS || "ws://127.0.0.1:7509/v1/contract/command";
-const DIRECTORY = env.FT_DIRECTORY || "EUaPiZR7q2yEbsi18Za8yUudza65G85HkVaQVBHQiRyr";
+const DIRECTORY = env.FT_DIRECTORY || "HSd7J53cUMHhakraWyMhWgdPQo3wNhYb6Z4UNx67Bpw";
 const ID_RE = /^[1-9A-HJ-NP-Za-km-z]{43,44}$/; // base58 contract instance id, as ui/src/freetunes.ts
 const SHAPES = [[false, false], [true, false], [false, true], [true, true]];
 const [cmd, ...rest] = process.argv.slice(2);

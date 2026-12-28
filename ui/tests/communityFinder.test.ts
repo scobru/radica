@@ -49,3 +49,88 @@ test("finder: slugOf is what createCommunity makes", () => {
   assert.equal(slugOf(" r/My Club-9_x "), "myclub9_x");
   assert.equal(slugOf("x".repeat(60)).length, 40);
 });
+
+test("finder: unjoined active community stays in More across all sort orders and when 0 are joined (TASK-151)", () => {
+  for (const sort of ["popular", "members", "newest", "name"] as CommunitySort[]) {
+    const withJoined = findCommunities({
+      communities: all,
+      query: "",
+      sort,
+      pinned: (c) => c.slug === "dev",
+      activeId: "c_music",
+      postsIn: new Map([["c_music", 10]]),
+      limit: 50,
+    });
+    assert.deepEqual(withJoined.shown.slice(0, withJoined.pinnedCount).map((c) => c.slug), ["dev"], sort);
+    assert.ok(withJoined.shown.slice(withJoined.pinnedCount).some((c) => c.slug === "music"), sort);
+
+    const noneJoined = findCommunities({
+      communities: all,
+      query: "",
+      sort,
+      pinned: () => false,
+      activeId: "c_music",
+      postsIn: new Map(),
+      limit: 50,
+    });
+    assert.equal(noneJoined.pinnedCount, 0, sort);
+    assert.ok(noneJoined.shown.some((c) => c.slug === "music"), sort);
+  }
+});
+
+test("finder: active community cut off past limit stays visible in its own group without duplicates (TASK-151)", () => {
+  // Unjoined active cut off when More slots exist
+  const restCut = findCommunities({
+    communities: all,
+    query: "",
+    sort: "name",
+    pinned: (c) => c.slug === "art",
+    activeId: "c_zen",
+    postsIn: new Map(),
+    limit: 2,
+  });
+  assert.equal(restCut.pinnedCount, 1);
+  assert.deepEqual(slugs(restCut), ["art", "zen"]);
+  assert.equal(restCut.more, 2);
+
+  // Unjoined active cut off when all limit slots are occupied by Joined communities
+  const allSlotsJoined = findCommunities({
+    communities: all,
+    query: "",
+    sort: "name",
+    pinned: (c) => c.slug === "art" || c.slug === "dev",
+    activeId: "c_zen",
+    postsIn: new Map(),
+    limit: 2,
+  });
+  assert.equal(allSlotsJoined.pinnedCount, 2);
+  assert.deepEqual(allSlotsJoined.shown.slice(0, allSlotsJoined.pinnedCount).map((c) => c.slug), ["art", "dev"]);
+  assert.deepEqual(allSlotsJoined.shown.slice(allSlotsJoined.pinnedCount).map((c) => c.slug), ["zen"]);
+  assert.equal(allSlotsJoined.more, 1);
+
+  // Joined active cut off past limit stays inside Joined
+  const joinedCut = findCommunities({
+    communities: all,
+    query: "",
+    sort: "name",
+    pinned: (c) => c.slug === "art" || c.slug === "dev" || c.slug === "music",
+    activeId: "c_music",
+    postsIn: new Map(),
+    limit: 2,
+  });
+  assert.equal(joinedCut.pinnedCount, 2);
+  assert.deepEqual(slugs(joinedCut), ["art", "music"]);
+  assert.equal(joinedCut.more, 2);
+
+  // Non-matching search query never injects activeId
+  const noMatch = findCommunities({
+    communities: all,
+    query: "art",
+    sort: "name",
+    pinned: () => false,
+    activeId: "c_zen",
+    postsIn: new Map(),
+    limit: 2,
+  });
+  assert.deepEqual(slugs(noMatch), ["art"]);
+});

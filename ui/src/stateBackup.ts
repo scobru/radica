@@ -56,13 +56,13 @@ const ROOM_KEYS = ["freenet_chat_cleared_", "freenet_chat_", "freenet_pin_", "ra
 const ARRAY_SETS = [
   "freenet_chat_peers_", "radica_secret_peers_", "radica_secret_burned_", "radica_saved_posts_", "radica_pinned_chats_",
   "radica_verified_chats_", "radica_apps_pinned_", "radica_hidden_users", "radica_hidden_spore_stations", "radica_trusted_blocklists",
-  "freenet_notifs_dismissed_", "radica_fmail_deleted_", "radica_mail_blocked_",
+  "freenet_notifs_dismissed_", "freenet_notifs_read_ids_", "radica_fmail_deleted_", "radica_mail_blocked_",
 ];
 /** Lists of records: prefix -> id field. */
 const RECORD_LISTS: [string, string][] = [
   ["radica_fmail_contacts_", "address"], ["radica_boards_", "id"], ["radica_article_drafts_", "id"], ["radica_apps_custom_", "key"],
 ];
-const MAX_MARKS = ["freenet_chat_cleared_", "freenet_chat_removed_", "radica_secret_removed_", "radica_peer_read_"];
+const MAX_MARKS = ["freenet_chat_cleared_", "freenet_chat_removed_", "radica_secret_removed_", "radica_peer_read_", "freenet_notifs_read_upto_", "freenet_notifs_clear_upto_"];
 const PLAIN_MAX_BYTES = 64 * 1024; // as secretChatTransport.ts
 
 const parse = (raw: string | null): any => {

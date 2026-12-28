@@ -12,9 +12,11 @@ export const FREETUNES_SITE = "HiAQ4ucHkDKw6ShMa9ipX73h9XxdyGD5cN2DSW78Mqev";
 export const FREETUNES_KEY = FREETUNES_SITE;
 export const FREETUNES_REPO = "https://github.com/scobru/freetunes";
 
-/** FreeTunes directory contract admin key (Scobru) and frozen BLAKE3 code hash of directory.wasm. */
+/** FreeTunes directory contract admin key (Scobru), frozen BLAKE3 code hash of directory.wasm, and release.wasm code hash;
+ *  the directory instance uses 64-byte params (`admin || release_code_hash`). */
 export const FREETUNES_DIR_ADMIN = "464b576da4cc5bcf31febd41a863ac251d04024c19f1786b24ca6620a0cce53b";
-export const FREETUNES_DIR_CODE_HASH = "b743ada1ba4ca5d133781b227ec495bb5a2351f2e4c234d53f204aa03aaa1a2f";
+export const FREETUNES_DIR_CODE_HASH = "bfac41f81231ffff06c43d52e23c00d88f94f5f08b094b1e3e5fcc9ae4caea03";
+export const FREETUNES_RELEASE_CODE_HASH = "0be267085ccf265ba82c0d5be27cf6c035b66a2cda6436375b13b7c6e5115ab7";
 
 // FreeTunes releases linked in posts or listed by an artist: read from the network by their contract id and played inline.
 // FreeTunes (github.com/scobru/freetunes) keeps a release as JSON in one contract and each ~512 KB slice of MP3 (and
@@ -65,7 +67,10 @@ export interface FtProfileInput {
 
 /** Derive the Freenet ContractKey for FreeTunes' public release directory. */
 export function freetunesDirKey(): ContractKey {
-  return keyOf(FREETUNES_DIR_CODE_HASH, hexToBytes(FREETUNES_DIR_ADMIN));
+  return keyOf(
+    FREETUNES_DIR_CODE_HASH,
+    new Uint8Array([...hexToBytes(FREETUNES_DIR_ADMIN), ...hexToBytes(FREETUNES_RELEASE_CODE_HASH)])
+  );
 }
 
 /** Parse FreeTunes' directory contract state into validated, non-removed, non-blocked release items (newest first). */
@@ -73,12 +78,17 @@ export function parseFreetunesDirectory(state: Uint8Array): FtReleaseItem[] {
   try {
     const raw = JSON.parse(new TextDecoder().decode(state)) as {
       entries?: Record<string, Record<string, unknown>>;
-      blocked?: { list?: unknown[] };
+      blocked?: { list?: unknown[]; owners?: unknown[] };
     };
     if (!raw || typeof raw.entries !== "object" || !raw.entries) return [];
     const blocked = new Set(
       Array.isArray(raw.blocked?.list)
         ? raw.blocked!.list.filter((x): x is string => typeof x === "string")
+        : []
+    );
+    const blockedOwners = new Set(
+      Array.isArray(raw.blocked?.owners)
+        ? raw.blocked!.owners.filter((x): x is string => typeof x === "string").map((x) => x.toLowerCase())
         : []
     );
     const out: FtReleaseItem[] = [];
@@ -88,6 +98,7 @@ export function parseFreetunesDirectory(state: Uint8Array): FtReleaseItem[] {
       const params = typeof e.params === "string" ? e.params.toLowerCase() : "";
       if (!/^[0-9a-f]{96,}$/.test(params)) continue;
       const owner = params.slice(0, 64);
+      if (blockedOwners.has(owner)) continue;
       const cover = typeof e.cover === "string" && ID_RE.test(e.cover) ? e.cover : undefined;
       out.push({
         id,
