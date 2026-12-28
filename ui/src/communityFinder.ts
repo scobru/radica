@@ -7,8 +7,10 @@ export interface FinderInput {
   /** What was typed; a leading `r/` is ignored. */
   query: string;
   sort: CommunitySort;
-  /** Communities I joined, or the one on screen, stay above the rest. */
+  /** Communities I joined stay above the rest (in the Joined section). */
   pinned: (c: Community) => boolean;
+  /** Active community id: kept visible in its own group (Joined or More) if `limit` would cut it off. */
+  activeId?: string;
   /** Posts seen per community id (the feed already loaded). */
   postsIn: Map<string, number>;
   /** How many tiles to show. */
@@ -53,12 +55,25 @@ export function findCommunities(input: FinderInput): FinderResult {
   const rest = matches.filter((c) => !input.pinned(c)).sort(order);
   const all = [...pinned, ...rest];
   const shown = all.slice(0, input.limit);
+  const pinnedCount = Math.min(pinned.length, shown.length);
+  if (input.activeId && input.limit > 0 && !shown.some((c) => c.id === input.activeId)) {
+    const activePinned = pinned.find((c) => c.id === input.activeId);
+    if (activePinned && pinnedCount > 0) {
+      shown[pinnedCount - 1] = activePinned;
+    } else {
+      const activeRest = rest.find((c) => c.id === input.activeId);
+      if (activeRest) {
+        if (shown.length > pinnedCount) shown[shown.length - 1] = activeRest;
+        else shown.push(activeRest);
+      }
+    }
+  }
   const slug = slugOf(input.query);
   const taken = input.communities.some((c) => c.slug.toLowerCase() === slug || c.id.toLowerCase() === slug);
   return {
     shown,
-    pinnedCount: Math.min(pinned.length, shown.length),
-    more: all.length - shown.length,
+    pinnedCount,
+    more: Math.max(0, all.length - shown.length),
     create: q && slug && !taken ? slug : undefined,
   };
 }

@@ -257,14 +257,15 @@ function checkCommunitiesOnNetwork(): Promise<void> {
 function renderCommunities() {
   if (!communitiesList) return;
 
-  // joined ones (and the one on screen) first, then the rest; both in the chosen order
+  // joined ones first, then the rest; both in the chosen order (an active unjoined community stays in More, never Joined)
   const postsIn = new Map<string, number>();
   for (const p of S.timelinePosts) if (p.community_id) postsIn.set(p.community_id, (postsIn.get(p.community_id) ?? 0) + 1);
   const found = findCommunities({
     communities: S.allCommunities,
     query: findCommInput.value,
     sort: commSortSelect.value as CommunitySort,
-    pinned: (c) => isJoined(c) || c.id === S.activeCommunity?.id,
+    pinned: isJoined,
+    activeId: S.activeCommunity?.id,
     postsIn,
     limit: communityTiles,
   });
