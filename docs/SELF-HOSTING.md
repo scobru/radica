@@ -25,6 +25,20 @@ node -> archive (public feeds and logs, read only)
 node <- fedlink bridge: directory -> @name@radica.<domain>
 ```
 
+### After a contract change
+
+A new `contract.wasm` or `log.wasm` moves every feed and log to a new address (the release notes say so). An attester,
+bridge or archive built before it keeps reading and writing the old ones: people on the new Radica do not see what it
+writes, and it does not see what they write. Once the new Radica is published:
+
+- rebuild and redeploy the attester, the bridges and the archive from the released commit, keeping their data volumes
+  (keys and state);
+- update fedlink and run `npm run fedlink:setup` again (section 7, step 4).
+
+Feed v5 / log v4 (planned for 2026-12-30) is such a change; the full order is in the
+[migration runbook](MIGRATION_RUNBOOK.md#6-phase-3--deploy-day-coordinated-rollout). A bridged group created before
+2026-11-20 may need its creator to add the bridge again (runbook, section 7).
+
 ## 1. Freenet node
 
 Run a node: the desktop app ([README: Launch the Desktop App](../README.md#6-launch-the-desktop-app-rust--freenet-node))
@@ -115,8 +129,7 @@ Running one is optional: Radica uses `freenet-fedlink.com` by default (`DEFAULT_
    not 8081) adds Radica's `directory` log as the bridge's `radica` source and prints the values for step 6. The log is
    `C1YAvpMCrMzAwKYdzFyaVF5nZTuGF1Y2nt1kgXPGgUP2` today; the id changes when `log.wasm` changes (`CURRENT.log` in
    `ui/src/legacy.ts`), so run it again after such a change, with a fedlink whose clover-extract knows
-   the new hash (`LOG_CODE_HASH` in its `radica.rs`). fedlink's README cites the id of an earlier `log.wasm`, which
-   today's extractor does not read.
+   the new hash (`LOG_CODE_HASH` in its `radica.rs`). fedlink's README cites the same id.
 5. **Approvals** (portal settings in the admin UI): manual, LLM moderation (`OPENAI_API_KEY`, `[moderation]` in
    `fedlink.toml`), or always allow.
 6. **In Radica**: **Settings -> Fediverse bridge**, enter the domain and the bridge's public key (base58 Ed25519,

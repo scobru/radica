@@ -19,7 +19,7 @@ Implemented in `TASK-147`:
 
 ## 2. WASM Contract Fixes — Implemented in TASK-148 (Pending Coordinated Rollout)
 
-All findings below are now implemented in `contract.wasm` v5 (`b3a184f3…5b3ab121`) and `log.wasm` v4 (`84efb902…d7218e23`) on branch `feat/contract-rekey-security-migration` ([`TASK-148`](../tasks/148-contract-rekey-security-migration.md), batched alongside [`TASK-066`](../tasks/066-log-contract-write-acl.md)), awaiting the external `clover-extract`/`fedlink` bump and coordinated rollout documented in [`docs/MIGRATION_RUNBOOK.md`](MIGRATION_RUNBOOK.md).
+All findings below are now implemented in `contract.wasm` v5 (`b3a184f3…5b3ab121`) and `log.wasm` v4 (`84efb902…d7218e23`) on branch `feat/contract-rekey-security-migration` ([`TASK-148`](../tasks/148-contract-rekey-security-migration.md), batched alongside [`TASK-066`](../tasks/066-log-contract-write-acl.md)), with the external `clover-extract`/`fedlink` bump merged; awaiting the coordinated rollout (planned for 2026-12-30) documented in [`docs/MIGRATION_RUNBOOK.md`](MIGRATION_RUNBOOK.md).
 
 ### FDA-R-03 — Shared non-evicting logs accept free legacy v1 entries (DoS / freeze) — *Implemented in TASK-148*
 - **Severity:** High

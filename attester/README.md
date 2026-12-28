@@ -125,7 +125,7 @@ container's `/data` to the bot's, as its README says. `FT_CHECK` and `FT_SEED` d
 On every `POLL_MS` tick, the same `attester.key` identity also acts as an observation-order oracle on the shared `handles` log (`shared/handles.js`):
 
 1. Fetches `handles` (`HANDLES_LOG`); if the log is missing or times out (`null`), returns without marking bootstrap complete.
-2. Verifies each entry with `verifyLogEntry` (`log-contract` size limits, key parity, v2 PoW / legacy v1, direct Ed25519 or Viso `Cert`).
+2. Verifies each entry with `verifyLogEntry` (`log-contract` size limits, key parity, v2 with PoW; the old v1 format only from a log's owner, so never on `handles`; direct Ed25519 or Viso `Cert`).
 3. Runs `planHandleAttestations` against `HANDLE_ISSUERS` (`shared/protocol.js`): keeps existing Tier 1 attestations, orders newly observed claims by observation time (clamping back-dated `ts = 1` claims past `MAX_LOG_SKEW_MS`), and publishes replaceable `handle_attest` state slots (`stateSlotId("handle_attest", owner)`) — or clearing slots (`handle: ""`) when an attested owner releases or loses a rename.
 4. Persists bounded `{ bootstrapped, firstSeen }` observation state (active claims only) inside `/data/attested.json` alongside supporter claim state (`done`, `seen`, `tiers`).
 
@@ -134,8 +134,10 @@ On every `POLL_MS` tick, the same `attester.key` identity also acts as an observ
 After a new `contract.wasm` or `log.wasm`, readers carry a feed or log forward when they open it (`ui/src/legacy.ts`).
 The attester moves the rest, in the background: the shared logs (`directory`, `communities`, `handles`, `supporter-receipts`, …),
 and for each person in `directory` their feed and their own logs (`inbox/<key>`, `blocklist/<key>`, …). Each pass it
-checks `SWEEP_PER_PASS` of each kind; one found only under an earlier build listed in `LEGACY` is PUT under the
-current one (`src/sweep.js`). Progress is kept per build pair in `data/swept-<feed>-<log>.json`; a lookup that fails is
+checks `SWEEP_PER_PASS` of each kind; what it finds under an earlier build listed in `LEGACY` is PUT under the
+current one (`src/sweep.js`), where the node merges it. Records the current contracts refuse are left out first
+(`../shared/legacyFilter.js`): since feed v5 / log v4, old-format comments and likes, and old-format log entries by anyone but
+the log's owner. Progress is kept per build pair in `data/swept-r2-<feed>-<log>.json`; a lookup that fails is
 retried on later passes, up to 3 times. Chats and rooms are carried by their members.
 
 Settings (environment): `SWEEP` (`0` turns it off), `SWEEP_PER_PASS` (default 5), `LEGACY_TS` (default

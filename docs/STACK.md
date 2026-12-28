@@ -92,8 +92,9 @@ node's `authToken` from its own URL query and sends it on every socket, `""` rat
   (`ui/scripts/heavy.mjs`).
 - `radica-lang-<code>`: one container per language's translation models; published: it, es, fr, de, pt **[code]**
   (`ui/freenet-assets.json`).
-- `radica-legacy`: the read-only copy of the old public records (`legacy.json` for Radica, `liliput.json` for Liliput); not
-  published yet, no fingerprint **[code]** (`ui/src/legacySnapshot.ts`, `docs/MIGRATION_RUNBOOK.md` 5.1).
+- `radica-legacy`: the read-only copy of the old public records that feed v5 / log v4 refuse (`legacy.json` for Radica,
+  `liliput.json` for Liliput); shown beside live data, never pushed to the network; its key is pinned, it has no
+  fingerprint **[code]** (`ui/src/legacySnapshot.ts`, `ui/freenet-assets.json` `legacyKey`).
 - Container keys and fingerprints are pinned in `ui/freenet-assets.json`. A fingerprint is sha256 over the files sorted
   by name, each as `name + "\0" + bytes`, root `index.html` left out **[code]** (`ui/scripts/heavy.mjs`
   `fingerprintOf`).
@@ -104,20 +105,26 @@ node's `authToken` from its own URL query and sends it on every socket, `""` rat
 
 **Contracts.** The app ships the contract wasm (`ui/src/wasm/contract.wasm`, `log.wasm`, `media.wasm`); the first
 write is a PUT with the code, then UPDATE **[code]** (`ui/src/network.ts`). Rebuilding a contract moves every key:
-earlier code hashes are listed in `LEGACY` and carried forward **[code]** (`ui/src/legacy.ts`, `ui/src/network.ts`).
+earlier code hashes are listed in `LEGACY` and what the new contract accepts is carried forward **[code]**
+(`ui/src/legacy.ts`, `ui/src/network.ts`, `shared/legacyFilter.js`).
 
 - Feed (`contract/`): one per persona; parameters = owner pubkey (32 bytes) || app path **[code]**
   (`contract/src/lib.rs`, `ui/src/network.ts`). State, as JSON: posts, profile, following list and deletions (the
   owner's); comments and likes (their authors') **[code]**. An update is checked for: a signature by the owner or a Viso
-  Cert for the app path; v3 keys in lowercase hex; category `thought|moment|event`; byte limits; 12-bit BLAKE3 PoW on
-  others' comments and likes; count caps; others' records dated over 10 min ahead wait **[code]**
-  (`contract/src/lib.rs` `POW_BITS`). `validate_state` reads no clock; only `update_state` sets `now` **[code]**.
-- Log (`log-contract/`): parameters `radica/<name>|<app path>`; entries keyed `<author>:<id>`; anyone may append; what
-  an entry means is up to the clients **[code]** (`log-contract/src/lib.rs`, `ui/src/network.ts`). The v2 signature is
-  over `lp("radica/log/v2", params hex, author, id, ts, BLAKE3 hex of body, nonce)`, with 12-bit PoW except for the
-  log's owner (a log named `<name>/<64-hex key>`) **[code]**. Caps: 10,000 entries, 64 KB per body, 38 MiB; owned logs
-  and chats (`room/`, `dm/`, `community-chat/`) evict others' oldest entries, other shared logs refuse ("log is full")
+  Cert for the app path; v3 signatures on comments and likes (records without `v`, the old format, are taken only for
+  the owner's posts, profile, following list and deletions); v3 keys in lowercase hex; category `thought|moment|event`;
+  byte limits; 12-bit BLAKE3 PoW on others' comments and likes; count caps; others' records dated over 10 min ahead wait
+  **[code]** (`contract/src/lib.rs` `POW_BITS`). `validate_state` reads no clock; only `update_state` sets `now`
   **[code]**.
+- Log (`log-contract/`): parameters `radica/<name>|<app path>`; entries keyed `<author>:<id>`; anyone may append, except
+  to `dm/` logs, which only the two participants may write; what an entry means is up to the clients **[code]**
+  (`log-contract/src/lib.rs`, `ui/src/network.ts`). The v2 signature is over `lp("radica/log/v2", params hex, author,
+  id, ts, BLAKE3 hex of body, nonce)`, with 12-bit PoW except for the log's owner (a log named `<name>/<64-hex key>`);
+  the older v1 signature is accepted from the owner only **[code]**. Caps: 10,000 entries, 64 KB per body, 38 MiB, and
+  per author other than the owner 2,000 (owned logs, `room/`, `community-chat/`), 5,000 (`handles`,
+  `supporter-receipts`, `reports`) or 500 (other shared logs), newest kept; `dm/` has no per-author cap. When full,
+  owned logs and chats (`room/`, `dm/`, `community-chat/`) evict others' entries, oldest of the authors with the most
+  first; other shared logs refuse ("log is full") **[code]**.
 - Media (`media-contract/`): parameters = BLAKE3 of the bytes, state = the bytes (≤ 768 KB), immutable **[code]**
   (`media-contract/src/lib.rs`).
 - Donation (`donation-contract/contracts/RadicaSupport.sol`, on Base): USDC to the treasury; the donor's Semaphore
@@ -134,7 +141,8 @@ store `sk/<id>/kv/<key>`, values ≤ 256 KB **[code]** (`delegate/src/lib.rs`, `
 
 - Attester (`attester/`): a Node bot on `FREENET_WS` (default `ws://127.0.0.1:7509/...`); reads supporter claims,
   checks them on-chain (viem) and publishes receipts; runs the AI helper through OpenRouter when `OPENROUTER_API_KEY`
-  is set **[code]** (`attester/src/main.js`).
+  is set; after a contract rebuild it carries forward the feeds and logs nobody opens (`attester/src/sweep.js`) **[code]**
+  (`attester/src/main.js`).
 - Archive (`archive/`): read only, no key, allow-listed logs only, never `inbox/`, `mailbox/`, `devices/`, `dm/` or
   `room/` **[code]** (`archive/src/main.js`).
 - Matrix bridge (`bridge-matrix/`) on `FREENET_WS` and a Matrix homeserver; Telegram bridge (`bridge-telegram/`) and
@@ -376,7 +384,8 @@ which reaches the fediverse, not websites **[docs]** (`tasks/129-stack-page.md`,
 - **A content-addressed media contract**: key = BLAKE3 of the bytes, state = the bytes, immutable **[code]**
   (`media-contract/src/lib.rs`).
 - **An append-only log keyed `<author>:<id>`**: owned by name (`<name>/<64-hex key>`), PoW for everyone but the owner,
-  caps that refuse (shared logs) or evict others' oldest (owned logs and chats) **[code]** (`log-contract/src/lib.rs`).
+  per-author caps, and a total cap that refuses (shared logs) or evicts others' entries (owned logs and chats)
+  **[code]** (`log-contract/src/lib.rs`).
 - **Merge in the update, validate without a clock**: `update_state` merges and refuses the whole update if anything is
   forged; `validate_state` reads no clock, since a validity that reads it differs per node **[code]**
   (`contract/src/lib.rs`) **[docs]** ([CONTEXT.md Decisions](../CONTEXT.md#decisions), TASK-062).
@@ -400,7 +409,8 @@ which reaches the fediverse, not websites **[docs]** (`tasks/129-stack-page.md`,
 - `:`-joined legacy signatures let a relayer move text across fields: v3 length-prefixed messages, TASK-010 **[code]**
   (`contract/src/lib.rs`).
 - A contract rebuild moves every key: `LEGACY` plus carry-forward, TASK-063 **[docs]**
-  ([CONTEXT.md Decisions](../CONTEXT.md#decisions)).
+  ([CONTEXT.md Decisions](../CONTEXT.md#decisions)). A contract refuses a pushed state whole, so records the new rules
+  refuse are filtered out first, TASK-148 **[code]** (`shared/legacyFilter.js`).
 - A validity that reads the clock differs per node: clock-free `validate_state`, TASK-062 **[docs]**
   ([CONTEXT.md Decisions](../CONTEXT.md#decisions)).
 - Full validation must fit the node's 5 s per call: 10,000 entries per log, TASK-118 **[code]**
