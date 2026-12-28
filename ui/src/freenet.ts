@@ -59,6 +59,7 @@ import { explorePeerKeys } from "./circleMode.ts";
 import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
+import { OldChats } from "./oldChats.ts";
 import { foldLegacyRemoved, keepOwnOldRecords, LegacySnapshot } from "./legacySnapshot.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
 import { PrivateRoomManager } from "./privateRooms.ts";
@@ -254,8 +255,18 @@ export class FreenetClient {
   });
   private joinedMissed = false;
   private ownMissed = false;
+  /** Old-format messages and rooms, which stay under the earlier contracts: for readers only. */
+  private oldChats = new OldChats({
+    legacy: (name) => this.net.legacy<{ entries?: Record<string, LogEntry> }>(`log:${name}`),
+    isConnected: () => this.isConnected,
+    storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
+    onReady: (name) => {
+      this.applyLog(name);
+      this.notifyListeners();
+    },
+  });
   private logs = new LogStore({
-    frozen: (name) => this.legacy.log(name),
+    frozen: (name) => (/^(dm|room)\//.test(name) ? this.oldChats : this.legacy).log(name),
     storage: {
       getItem: (k) => localStorage.getItem(k),
       setItem: (k, v) => localStorage.setItem(k, v),
