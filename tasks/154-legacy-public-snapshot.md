@@ -100,7 +100,7 @@ amended for these findings (marked "RC n").
 6. A test reads the committed file: valid shape, only allow-listed names, every record old-format with a valid signature, no duplicates.
 
 ## Out of scope
-Private rooms (a member re-signing their own entries is a separate task), the attester, archive and Liliput (they do not show the
+Private rooms (a member re-signing their own entries is a separate task), the attester and archive (they do not show the
 copy), new wasm. The terminal chat gets the copy with the shared client, with no work of its own (RC 12).
 
 ## Plan
@@ -162,7 +162,7 @@ layer 3, Report and Hide Author sit on the same cards. The capture leaves out wh
 **Open risks**
 - Publishing people's old comments in a public repository is permanent there, and they were not asked. Maintainer's decision.
 - Anyone can still date a `community_create` before the old one and win the fold. True today as well; the copy does not make it worse.
-- Archive and Liliput do not have the copy: there an old community can look unowned, or owned by a moderator who edits it after the
+- The archive does not have the copy, and Liliput only the comments and likes (scobru/liliput#65). In the archive an old community can look unowned, or owned by a moderator who edits it after the
   migration. Radica itself keeps the real owner.
 - `--remove` of a community's creator frees its name. The runbook must say so.
 - Someone who lost their key cannot sign a removal, and the maintainer has no proof that the request is theirs.

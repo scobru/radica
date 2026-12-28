@@ -123,6 +123,7 @@ It only reads (GET requests), a few people at a time, and can take 15 minutes or
 2. Look through the file before you commit it. **The repository is public and its history is permanent**: what you commit cannot be taken back. It holds people's comments, likes and signatures; a sign-in certificate in it can name the address of the node its owner used.
 3. Left out: everything by people you block (except the communities they created or moderate, or anyone could take their names), what you reported, edits of deleted posts, and private data (rooms, direct messages, inboxes, mail, devices are never read).
 4. Commit `ui/src/legacySnapshot.json` in the PR, then run the checks above again.
+5. Make Liliput's copy from it, in the liliput checkout: `node scripts/legacy-copy.mjs ../radica/ui/src/legacySnapshot.json`, and commit `app/src/main/assets/legacy.json` in its PR.
 
 Do not run the full capture again after publishing: use `--prune` (section 7.4).
 
@@ -159,7 +160,7 @@ Do not run the full capture again after publishing: use `--prune` (section 7.4).
 1. Once the rollout and sweep settle, sign in as `RADICA_MAINTAINER` on the new version, open **Identity → Access & backup**, and click **Clear banner** (`#id-notice-clear-btn`).
 2. **User action:** ask users (already noted in `ui/src/updates.ts`) to **open their direct messages and rooms once** after updating so each conversation's legacy log carries forward into `log.wasm` v4.
 3. **Expected filtered records:**
-   - Pre-`2026-11-20` non-owner legacy v1 log entries (`v == None`) are dropped during carry-forward (`FDA-R-03`), and so are legacy feed comments and likes without owner-binding/PoW (`v != 3`, `FDA-R-05`). Radica still shows the public ones from its copy (section 5.1), read only. The archive, the attester and Liliput do not have the copy.
+   - Pre-`2026-11-20` non-owner legacy v1 log entries (`v == None`) are dropped during carry-forward (`FDA-R-03`), and so are legacy feed comments and likes without owner-binding/PoW (`v != 3`, `FDA-R-05`). Radica still shows the public ones from its copy (section 5.1), read only. Liliput shows the old comments and likes from its own copy, made from this one. The archive and the attester do not have it.
    - Old entries of **private rooms** are not in the copy: they do not move, and new versions of Radica do not show them.
    - Non-participant entries in `dm/*` logs are dropped (`FDA-R-06` / `TASK-066`).
    - Future-dated non-owner entries (`ts > now + MAX_SKEW_MS`) are pruned (`FDA-R-02`).
@@ -169,6 +170,7 @@ Do not run the full capture again after publishing: use `--prune` (section 7.4).
    ```bash
    npm run legacy:snapshot -- --prune
    ```
+   - Then make Liliput's copy again (section 5.1, step 5) before its next release. Until then Liliput hides them by itself, as Radica does.
    - Post edits and the running of communities (creation, moderators, bans, removals) stay. If someone asks you to remove those as well, add `--remove <64-hex public key>` (repeatable): it takes out everything of theirs.
    - `--remove` of a community's creator **frees its name**: anyone can create it again and own it. Of a moderator, it undoes their bans and removals; of anyone, their edited posts go back to the first text.
    - Someone who lost their key cannot press the button, and you have no proof that a request to you is really theirs.
