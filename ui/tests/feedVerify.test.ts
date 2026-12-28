@@ -19,6 +19,7 @@ import {
   postMsg3,
   powBits,
   profileMsg4,
+  verifyAuthorSignature,
 } from "../src/crypto.ts";
 import { overlayFeed } from "../src/feedmerge.ts";
 import {
@@ -56,12 +57,12 @@ function makeSigner(seedByte: number): TestSigner {
   };
 }
 
-async function makeVisoSigner(personaSeed: number, appSeed: number, customBase?: string): Promise<TestSigner> {
+async function makeVisoSigner(personaSeed: number, appSeed: number, customBase?: string, appKey?: string): Promise<TestSigner> {
   const personaSk = new Uint8Array(32).fill(personaSeed);
   const personaPkBytes = ed.getPublicKey(personaSk);
   const pubkey = bytesToHex(personaPkBytes);
   const appSk = new Uint8Array(32).fill(appSeed);
-  const appPk = bytesToHex(ed.getPublicKey(appSk));
+  const appPk = appKey ?? bytesToHex(ed.getPublicKey(appSk));
   const base = customBase ?? `http://127.0.0.1:7509${appPath()}`;
   const challenge = `wd1.${appPk}.deadbeef01`;
   const ts = 1_700_000_000_000;
@@ -370,6 +371,28 @@ describe("feedVerify record verifiers", () => {
     assert.equal(await verifyFeedComment(otherPersona.pubkey, "p1", `${wrongAppViso.pubkey}:c1`, badCom), false);
     const badLike = await signLikeV3(otherPersona.pubkey, wrongAppViso, "p1");
     assert.equal(await verifyFeedLike(otherPersona.pubkey, "p1", wrongAppViso.pubkey, badLike), false);
+  });
+
+  it("rejects a weak delegated app key across all 6 verifiers, though the signature itself verifies", async () => {
+    const identity = "01" + "00".repeat(31);
+    const weak: TestSigner = {
+      ...(await makeVisoSigner(60, 61, undefined, identity)),
+      sign: async () => identity + "00".repeat(32),
+    };
+    const pk = weak.pubkey;
+    assert.equal(await verifyAuthorSignature("any message", await weak.sign(""), pk, weak.cert), true);
+
+    const owner = makeSigner(62).pubkey;
+    const post = await signPostV3(weak, "p1");
+    const verdicts = {
+      profile: await verifyFeedProfile(pk, await signProfileV3(weak)),
+      following: await verifyFeedFollowing(pk, await signFollowingV3(weak, [owner])),
+      deletion: await verifyFeedDeletion(pk, "p0", await signDeletionV3(weak, "p0")),
+      post: await verifyFeedPost(pk, "p1", post),
+      comment: await verifyFeedComment(owner, "p1", `${pk}:c1`, await signCommentV3(owner, weak, "p1", "c1", "hi")),
+      like: await verifyFeedLike(owner, "p1", pk, await signLikeV3(owner, weak, "p1")),
+    };
+    assert.deepEqual(verdicts, { profile: false, following: false, deletion: false, post: false, comment: false, like: false });
   });
 
   it("rejects tampered fields, v3 delimiter re-splits, bad/missing sigs, wrong authors, and mismatched map keys", async () => {

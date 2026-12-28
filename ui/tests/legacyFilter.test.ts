@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as ed from "@noble/ed25519";
 import {
   MAX_LOG_BODY_BYTES,
   MAX_LOG_ID_BYTES,
@@ -11,6 +12,7 @@ import {
   perAuthorCap,
   sanitizeLegacyFeedState,
   sanitizeLegacyLogEntries,
+  survivesStrictVerify,
 } from "../../shared/legacyFilter.js";
 import { MAX_LOG_SKEW_MS } from "../../shared/protocol.js";
 
@@ -136,4 +138,96 @@ test("legacyFilter: sanitizeLegacyFeedState preserves owner legacy posts/profile
   assert.equal(clean.posts.p1.caption, "legacy owner post");
   assert.deepEqual(Object.keys(clean.posts.p1.comments), [`${B}:v3`, `${A}:own_fut`]);
   assert.deepEqual(Object.keys(clean.posts.p1.likes), [C, A]);
+});
+
+// Small-order y encodings, little-endian: 0, 1, the two order-8 values, p-1, p, p+1.
+const SMALL_ORDER = [
+  "00".repeat(32),
+  "01" + "00".repeat(31),
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "ec" + "ff".repeat(30) + "7f",
+  "ed" + "ff".repeat(30) + "7f",
+  "ee" + "ff".repeat(30) + "7f",
+];
+const signBit = (h: string) => h.slice(0, 62) + (parseInt(h.slice(62), 16) | 0x80).toString(16);
+const KEY = "58" + "66".repeat(31); // the base point: not small-order
+const SIG = KEY + "11".repeat(32);
+const certFor = (appKey: string, nonce = "deadbeef") => ({ base: "b", challenge: `wd1.${appKey}.${nonce}`, ts: 7, sig: "c" });
+const IDENTITY_R = SMALL_ORDER[1] + "11".repeat(32);
+/** 2^53+1 as a client gets it: rounded by `JSON.parse`. */
+const ROUNDED = JSON.parse("9007199254740993") as number;
+
+const REFUSED: [string, Record<string, unknown>][] = [
+  ...SMALL_ORDER.flatMap((y) => [y, signBit(y)]).flatMap((h): [string, Record<string, unknown>][] => [
+    [`app key ${h}`, { sig: SIG, cert: certFor(h) }],
+    [`R ${h}`, { sig: h + "11".repeat(32), cert: certFor(KEY) }],
+  ]),
+  ["uppercase app key", { sig: SIG, cert: certFor(SMALL_ORDER[2].toUpperCase()) }],
+  ["uppercase R", { sig: SMALL_ORDER[3].toUpperCase() + "11".repeat(32), cert: certFor(KEY) }],
+  ["non-hex challenge nonce", { sig: SIG, cert: certFor(SMALL_ORDER[1], "n1") }],
+  ["nonce 2^53+1", { sig: SIG, nonce: ROUNDED }],
+  ["cert.ts 2^53+1", { sig: SIG, cert: { ...certFor(KEY), ts: ROUNDED } }],
+];
+const KEPT: [string, Record<string, unknown>][] = [
+  ["direct", { sig: SIG }],
+  ["direct, null cert, largest safe nonce", { sig: SIG, cert: null, nonce: Number.MAX_SAFE_INTEGER }],
+  ["delegated", { sig: SIG, cert: certFor(KEY), nonce: 5 }],
+  ["delegated, non-hex challenge nonce", { sig: SIG, cert: certFor(KEY, "n1") }],
+];
+
+test("legacyFilter: the small-order list is right, and only those delegated records are refused", () => {
+  for (const y of SMALL_ORDER) assert.equal(ed.Point.fromHex(y, true).isSmallOrder(), true, y);
+  assert.equal(ed.Point.fromHex(KEY, true).isSmallOrder(), false);
+  for (const [name, rec] of REFUSED) assert.equal(survivesStrictVerify(rec), false, name);
+  for (const [name, rec] of KEPT) assert.equal(survivesStrictVerify(rec), true, name);
+});
+
+test("legacyFilter: sanitizers leave out only the records strict verification refuses", () => {
+  const now = 1_700_000_000_000;
+  for (const [records, kept] of [[REFUSED, false], [KEPT, true]] as const) {
+    for (const [name, rec] of records) {
+      const e = { author: B, id: "x", ts: 1, body: "{}", v: 2, ...rec };
+      const good = { author: C, id: "g", ts: 1, body: "{}", v: 2, sig: SIG };
+      const log = sanitizeLegacyLogEntries("handles", { [`${B}:x`]: e, [`${C}:g`]: good } as any, now);
+      assert.deepEqual(Object.keys(log), kept ? [`${B}:x`, `${C}:g`] : [`${C}:g`], `log: ${name}`);
+
+      const post = (id: string, r: object) => ({ id, author: A, category: "thought", caption: "", timestamp: 1, ...r });
+      const feed: any = sanitizeLegacyFeedState({
+        owner: A,
+        profile: { display_name: "A", updated_at: 1, ...rec },
+        following: [B],
+        following_updated_at: 1,
+        following_sig: rec.sig,
+        following_cert: rec.cert,
+        following_v: 3,
+        deleted: { bad: { v: 3, ...rec }, good: { v: 3, sig: SIG } },
+        posts: {
+          own: post("own", rec),
+          p: post("p", {
+            sig: SIG,
+            comments: { [`${B}:x`]: { id: "x", post_id: "p", author: B, text: "", timestamp: 1, v: 3, ...rec }, [`${C}:g`]: { id: "g", post_id: "p", author: C, text: "", timestamp: 1, v: 3, sig: SIG } },
+            likes: { [B]: { liked: true, ts: 1, v: 3, ...rec }, [C]: { liked: true, ts: 1, v: 3, sig: SIG } },
+          }),
+        },
+      }, A, now);
+      assert.deepEqual(Object.keys(feed.posts), kept ? ["own", "p"] : ["p"], `post: ${name}`);
+      assert.deepEqual(Object.keys(feed.posts.p.comments), kept ? [`${B}:x`, `${C}:g`] : [`${C}:g`], `comment: ${name}`);
+      assert.deepEqual(Object.keys(feed.posts.p.likes), kept ? [B, C] : [C], `like: ${name}`);
+      assert.deepEqual(Object.keys(feed.deleted), kept ? ["bad", "good"] : ["good"], `deletion: ${name}`);
+      assert.equal("profile" in feed, kept, `profile: ${name}`);
+      // a following list carries no nonce, so that case does not touch it
+      const followingKept = kept || "nonce" in rec;
+      for (const k of ["following", "following_updated_at", "following_sig", "following_cert", "following_v"]) assert.equal(k in feed, followingKept, `${k}: ${name}`);
+    }
+  }
+});
+
+test("legacyFilter: a refused entry does not use up its author's cap; absent feed fields stay absent", () => {
+  const e = (id: string, ts: number, r: object = {}) => [`${B}:${id}`, { author: B, id, ts, body: "{}", v: 2, sig: SIG, ...r }];
+  const out = sanitizeLegacyLogEntries("directory", Object.fromEntries([
+    e("old", 1), e("mid", 2), e("bad", 3, { sig: IDENTITY_R, cert: certFor(KEY) }),
+  ]) as any, 1_700_000_000_000, 2);
+  assert.deepEqual(Object.keys(out), [`${B}:old`, `${B}:mid`]);
+  assert.deepEqual(sanitizeLegacyFeedState({ owner: A, posts: {} }, A), { owner: A, posts: {} });
 });

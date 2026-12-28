@@ -4,7 +4,7 @@
 import { formatLogEntryMessage, grindNonce, logMsg2, logMsg2Of, verifyAuthorSignature } from "./crypto.ts";
 import { stateSlotFor, type LogEntry } from "./logfold.ts";
 import { REFRESH_EVERY_MS, shouldFetch, type Change } from "./refresh.ts";
-import { dmParticipants, logOwner } from "../../shared/legacyFilter.js";
+import { dmParticipants, logOwner, survivesStrictVerify } from "../../shared/legacyFilter.js";
 import type { UserIdentity } from "./types.ts";
 import type { Cert } from "./whoiam.ts";
 
@@ -249,7 +249,8 @@ export class LogStore {
     const dm = dmParticipants(name);
     const admissible = (e: LogEntry) =>
       (!dm || e.author === dm[0] || e.author === dm[1]) &&
-      ((owner !== null && e.author === owner) || e.v === 2);
+      ((owner !== null && e.author === owner) || e.v === 2) &&
+      survivesStrictVerify(e); // one entry the contract refuses blocks the whole push
     const entryMsg = (e: LogEntry) =>
       e.v === 2 ? logMsg2(name, e.author, e.id, e.ts, e.body, e.nonce ?? 0) : formatLogEntryMessage(name, e.author, e.id, e.ts, e.body);
     const local = this.entries(name);

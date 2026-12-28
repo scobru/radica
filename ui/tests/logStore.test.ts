@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import * as ed from "@noble/ed25519";
+import { bytesToHex, hexToBytes, logMsg2, verifyAuthorSignature } from "../src/crypto.ts";
+import { appPath, connectMessage } from "../src/whoiam.ts";
 import {
   foldDelegationProofs,
   foldGhostkeyBundles,
@@ -520,6 +523,33 @@ describe("LogStore: a replaced state slot is a change", () => {
     const strangerV1 = { author: b, id: "str", ts: 2, body: "{}", sig: "sig-str" } as LogEntry;
     await store.take(inbox, { [`${a}:own`]: ownV1, [`${b}:str`]: strangerV1 });
     assert.deepEqual(store.entries(inbox).map((e) => `${e.author}:${e.id}`), [`${a}:own`]);
+    store.dispose();
+  });
+
+  it("take drops a weak delegated entry, cached or remote, and still pushes the good one", async () => {
+    const [persona, writer] = [61, 62].map((n) => new Uint8Array(32).fill(n));
+    const [pk, good] = [persona, writer].map((sk) => bytesToHex(ed.getPublicKey(sk)));
+    const identity = "01" + "00".repeat(31);
+    const cert = { base: `http://127.0.0.1:7509${appPath()}`, challenge: `wd1.${identity}.00`, ts: 7, sig: "" };
+    cert.sig = bytesToHex(ed.sign(connectMessage(hexToBytes(pk), cert.base, cert.challenge, cert.ts), persona));
+    const weak = (id: string): LogEntry => ({ ...entry(pk, id, 10, "{}", identity + "00".repeat(32), 2), cert });
+    assert.equal(await verifyAuthorSignature("any message", weak("x").sig, pk, cert), true);
+    const mine = entry(good, "ok", 10, "{}", "", 2);
+    mine.sig = bytesToHex(ed.sign(new TextEncoder().encode(logMsg2("handles", good, "ok", 10, "{}", 0)), writer));
+
+    const pushed: Record<string, LogEntry>[] = [];
+    const store = new LogStore({
+      storage: makeMemoryStorage(),
+      net: { get: async () => null, push: async (_id, v) => void pushed.push((v as { entries: Record<string, LogEntry> }).entries), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => null,
+      onApplied: () => {},
+      onChanged: () => {},
+    });
+    store.save("handles", [weak("cached"), mine]);
+    await store.take("handles", { [`${pk}:remote`]: weak("remote") });
+    assert.deepEqual(pushed.map((p) => Object.keys(p)), [[`${good}:ok`]]);
+    assert.deepEqual(store.entries("handles").map((e) => e.id), ["ok"]);
     store.dispose();
   });
 });
