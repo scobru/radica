@@ -107,6 +107,25 @@ git diff origin/master --stat -- \
 # Must produce no output
 ```
 
+### 5.1 Capture the old public records (`TASK-154`)
+
+v5 / v4 refuse old-format comments, likes and log entries. Radica ships a fixed, read-only copy of the public ones: `ui/src/legacySnapshot.json`. Make it **before publishing** (and as late as possible), from a checkout of the PR, with your own node running (Node 22 or newer, also on Windows):
+
+```bash
+npm ci --ignore-scripts --prefix attester
+npm ci --ignore-scripts --prefix ui
+npm run legacy:snapshot
+```
+
+It only reads (GET requests), a few people at a time, and can take 15 minutes or more: a contract that does not answer is asked 3 times, 20 s each. `FREENET_WS` changes the node address.
+
+1. Read the output. It prints totals only. `NOT REACHED` counts the feeds and reaction logs without an answer: what they hold is not in the copy. If it is much more than before, run it again; every run replaces the whole file. If a shared log or your blocklist does not answer, it stops and leaves the file as it was.
+2. Look through the file before you commit it. **The repository is public and its history is permanent**: what you commit cannot be taken back. It holds people's comments, likes and signatures; a sign-in certificate in it can name the address of the node its owner used.
+3. Left out: everything by people you block (except the communities they created or moderate, or anyone could take their names), what you reported, edits of deleted posts, and private data (rooms, direct messages, inboxes, mail, devices are never read).
+4. Commit `ui/src/legacySnapshot.json` in the PR, then run the checks above again.
+
+Do not run the full capture again after publishing: use `--prune` (section 7.4).
+
 ---
 
 ## 6. Phase 3 — Deploy Day (Coordinated Rollout)
@@ -140,12 +159,21 @@ git diff origin/master --stat -- \
 1. Once the rollout and sweep settle, sign in as `RADICA_MAINTAINER` on the new version, open **Identity → Access & backup**, and click **Clear banner** (`#id-notice-clear-btn`).
 2. **User action:** ask users (already noted in `ui/src/updates.ts`) to **open their direct messages and rooms once** after updating so each conversation's legacy log carries forward into `log.wasm` v4.
 3. **Expected filtered records:**
-   - Pre-`2026-11-20` non-owner legacy v1 log entries (`v == None`) are dropped during carry-forward (`FDA-R-03`).
-   - Legacy feed comments and likes without owner-binding/PoW (`v != 3`) are dropped during carry-forward (`FDA-R-05`).
+   - Pre-`2026-11-20` non-owner legacy v1 log entries (`v == None`) are dropped during carry-forward (`FDA-R-03`), and so are legacy feed comments and likes without owner-binding/PoW (`v != 3`, `FDA-R-05`). Radica still shows the public ones from its copy (section 5.1), read only. The archive, the attester and Liliput do not have the copy.
+   - Old entries of **private rooms** are not in the copy: they do not move, and new versions of Radica do not show them.
    - Non-participant entries in `dm/*` logs are dropped (`FDA-R-06` / `TASK-066`).
    - Future-dated non-owner entries (`ts > now + MAX_SKEW_MS`) are pruned (`FDA-R-02`).
    - Delegated (Viso `cert`) records with a small-order app key or signature R, the owner's own included, and records with a `nonce` or `cert.ts` over 2^53-1 are dropped (`TASK-153`): v5 / v4 would refuse the whole state for one of them. Normal clients never write these.
    - If a user's browser/app ever lost local state, they can restore their Phase 0 State Backup under **Identity → Access & backup → Restore backup**. A backup does not bring the dropped records above back to the network: the new contracts refuse them from there too.
+4. **Removing people's old records from the copy (`TASK-154`).** Anyone can press **Remove my old public records** in **Identity → Access & backup**: every Radica then hides them at once. Before each release, take them out of the file too, then commit it:
+   ```bash
+   npm run legacy:snapshot -- --prune
+   ```
+   - Post edits and the running of communities (creation, moderators, bans, removals) stay. If someone asks you to remove those as well, add `--remove <64-hex public key>` (repeatable): it takes out everything of theirs.
+   - `--remove` of a community's creator **frees its name**: anyone can create it again and own it. Of a moderator, it undoes their bans and removals; of anyone, their edited posts go back to the first text.
+   - Someone who lost their key cannot press the button, and you have no proof that a request to you is really theirs.
+   - Neither reaches the copies people already have: earlier Radica releases and the **git history** of this repository keep the file as it was.
+   - If the new `post-edits` log cannot be read, `--prune` stops and changes nothing. Before publishing, use `npm run legacy:snapshot -- --remove <key>` instead (a full capture without that person).
 
 ---
 

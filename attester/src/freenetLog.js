@@ -74,6 +74,13 @@ export async function openLogs({ nodeWs, app, logWasm, feedWasm, mediaWasm, time
     }
   }
 
+  /** The bytes a contract holds under the build `codeHashHex`; throws when the node says it has none or does not answer. */
+  async function getAt(api, codeHashHex, params) {
+    const hash = hexToBytes(codeHashHex);
+    const r = await withTimeout(api.get(new GetRequest(new ContractKey(blake3(new Uint8Array([...hash, ...params])), hash), false, false)));
+    return Uint8Array.from(r.state);
+  }
+
   async function append(api, name, entry) {
     const bytes = Array.from(new TextEncoder().encode(JSON.stringify({ entries: { [`${entry.author}:${entry.id}`]: entry } })));
     if ((await getEntries(api, name)) === null) {
@@ -84,7 +91,7 @@ export async function openLogs({ nodeWs, app, logWasm, feedWasm, mediaWasm, time
     }
   }
 
-  return { connect, getEntries, append, getFeed, getMedia, withTimeout, code, codeHash, paramsOf, keyOf, feedCode, feedHash, feedParams };
+  return { connect, getEntries, getAt, append, getFeed, getMedia, withTimeout, code, codeHash, paramsOf, keyOf, feedCode, feedHash, feedParams };
 }
 
 /** A private-room chat message signed by `sk`, its text sealed with the room key (the `message` of a `chat` entry). */

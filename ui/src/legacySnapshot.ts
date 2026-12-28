@@ -1,0 +1,158 @@
+// The fixed copy of the old-format public records that feed v5 / log v4 refuse (TASK-154): read only, merged into what
+// readers get and never into storage or a push. Made by `scripts/legacy-snapshot.mjs`, which imports the rules below.
+
+import type { LogEntry } from "./logfold.ts";
+import type { Comment, Like } from "./types.ts";
+import { appPath, RADICA_APP_PATH } from "./whoiam.ts";
+
+/** The part of the copy that belongs to one feed: post id -> what others left on it. */
+export type SnapshotPosts = Record<string, { comments?: Record<string, Comment>; likes?: Record<string, Like> }>;
+export interface SnapshotFile {
+  v: number;
+  made: number;
+  logs: Record<string, LogEntry[]>;
+  feeds: Record<string, SnapshotPosts>;
+}
+
+/** The only logs the copy may hold, besides `reactions/<pubkey>`: all public. */
+export const SNAPSHOT_LOGS = ["communities", "post-edits", "directory", "supporters", "supporter-receipts", "poh", "ghostkeys", "delegations", "greenhouse", "reports"];
+export const isSnapshotLog = (name: string): boolean => SNAPSHOT_LOGS.includes(name) || /^reactions\/[0-9a-f]{64}$/.test(name);
+
+/** An entry's body, or null when it is not an object. */
+export function snapshotBody(e: LogEntry): Record<string, unknown> | null {
+  try {
+    const b = JSON.parse(e.body);
+    return b && typeof b === "object" ? b : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Authors who asked for their old public records to go (`legacy_remove` in `post-edits`). */
+export function foldLegacyRemoved(entries: LogEntry[]): Set<string> {
+  return new Set(entries.filter((e) => snapshotBody(e)?.type === "legacy_remove").map((e) => e.author));
+}
+
+/** Whether `e` is a record of `pk`: signed by them, or a supporter receipt made out to them (the attester signs those). */
+export function belongsTo(name: string, e: LogEntry, pk: string): boolean {
+  return e.author === pk || (name === "supporter-receipts" && String(snapshotBody(e)?.donor).toLowerCase() === pk);
+}
+
+/** Whether `pk`'s own removal takes `e` away. Post edits stay (the first text would come back), and so do reports and the
+ *  running of a community (anyone could take it over). */
+export function removedWith(name: string, e: LogEntry, pk: string): boolean {
+  if (name === "post-edits" || name === "reports" || !belongsTo(name, e, pk)) return false;
+  return name !== "communities" || /^community_(join|leave)$/.test(String(snapshotBody(e)?.type));
+}
+
+const NONE: LogEntry[] = [];
+const loadFile = (): Promise<SnapshotFile> =>
+  import("./legacySnapshot.json", { with: { type: "json" } }).then((m) => m.default as unknown as SnapshotFile);
+
+export interface LegacySnapshotDeps {
+  load?: () => Promise<SnapshotFile>;
+  /** `foldLegacyRemoved` of the `post-edits` log. */
+  removed: () => Set<string>;
+  onReady: () => void;
+}
+
+export class LegacySnapshot {
+  private readonly deps: LegacySnapshotDeps;
+  private file: SnapshotFile | undefined;
+  private loading: Promise<boolean> | undefined;
+  private asked = false;
+  private removedKey = "";
+  private logCache = new Map<string, LogEntry[]>();
+  private feedCache = new Map<string, SnapshotPosts>();
+
+  constructor(deps: LegacySnapshotDeps) {
+    this.deps = deps;
+  }
+
+  /** The copy is of the published app's contracts: a testnet or dev build has other ones. */
+  private on(): boolean {
+    return appPath() === RADICA_APP_PATH;
+  }
+
+  /** Whether the copy is known (also when it does not apply here). Never rejects; after a failure the next call tries again. */
+  public ready(): Promise<boolean> {
+    if (this.file || !this.on()) return Promise.resolve(true);
+    return (this.loading ??= this.load().finally(() => (this.loading = undefined)));
+  }
+
+  private async load(): Promise<boolean> {
+    this.asked = true;
+    try {
+      const file = await (this.deps.load ?? loadFile)();
+      if (file?.v !== 1) throw new Error("unknown format");
+      this.file = file;
+    } catch (e) {
+      console.warn("[Radica] Could not load the copy of the old records", e);
+      return false;
+    }
+    this.deps.onReady();
+    return true;
+  }
+
+  /** The loaded copy; the first read starts the load. */
+  private current(): SnapshotFile | undefined {
+    if (!this.on()) return undefined;
+    if (!this.asked) void this.ready(); // once: a reader asks on every draw, so only `ready` tries again
+    return this.file;
+  }
+
+  /** The removed authors; what was filtered for another set of them is forgotten (`post-edits` changes at every edit). */
+  private removedNow(): string[] {
+    const removed = [...this.deps.removed()].sort();
+    const key = removed.join();
+    if (key !== this.removedKey) {
+      this.removedKey = key;
+      this.logCache.clear();
+      this.feedCache.clear();
+    }
+    return removed;
+  }
+
+  /** The copy's entries of a log, nobody's removal applied. */
+  public raw(name: string): LogEntry[] {
+    return (isSnapshotLog(name) && this.current()?.logs[name]) || NONE;
+  }
+
+  /** The copy's entries of a log, as readers get them; the same array until the removed authors change. */
+  public log(name: string): LogEntry[] {
+    const all = this.raw(name);
+    if (!all.length || name === "post-edits") return all; // never filtered, and `removed` reads it
+    const removed = this.removedNow();
+    let hit = this.logCache.get(name);
+    if (!hit) this.logCache.set(name, (hit = removed.length ? all.filter((e) => !removed.some((pk) => removedWith(name, e, pk))) : all));
+    return hit;
+  }
+
+  /** The copy's comments and likes of a feed, as readers get them; the same object until the removed authors change. */
+  public feed(owner: string): SnapshotPosts | undefined {
+    const all = this.current()?.feeds[owner];
+    if (!all) return undefined;
+    const removed = new Set(this.removedNow());
+    if (!removed.size) return all;
+    let hit = this.feedCache.get(owner);
+    if (!hit) {
+      hit = Object.fromEntries(Object.entries(all).map(([id, p]) => [id, {
+        comments: Object.fromEntries(Object.entries(p.comments ?? {}).filter(([, c]) => !removed.has(c.author))),
+        likes: Object.fromEntries(Object.entries(p.likes ?? {}).filter(([liker]) => !removed.has(liker))),
+      }]));
+      this.feedCache.set(owner, hit);
+    }
+    return hit;
+  }
+
+  /** How many records `legacy_remove` by `pk` would still hide. */
+  public countOf(pk: string): number {
+    const file = this.current();
+    if (!file || !pk || this.deps.removed().has(pk)) return 0;
+    let n = 0;
+    for (const [name, entries] of Object.entries(file.logs)) n += entries.filter((e) => removedWith(name, e, pk)).length;
+    for (const posts of Object.values(file.feeds))
+      for (const p of Object.values(posts)) n += Object.values(p.comments ?? {}).filter((c) => c.author === pk).length + (p.likes?.[pk] ? 1 : 0);
+    return n;
+  }
+}

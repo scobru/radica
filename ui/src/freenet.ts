@@ -59,6 +59,7 @@ import { explorePeerKeys } from "./circleMode.ts";
 import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
+import { foldLegacyRemoved, LegacySnapshot } from "./legacySnapshot.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
 import { PrivateRoomManager } from "./privateRooms.ts";
 import { shouldRefreshKeys } from "./chatSend.ts";
@@ -240,7 +241,16 @@ export class FreenetClient {
   private listeners: (() => void)[] = [];
   private typingListeners: ((roomId: string, sender: string) => void)[] = [];
   private warmedWallets = new Set<string>();
+  /** The fixed copy of the old public records the current contracts refuse (TASK-154): for readers only. */
+  private legacy = new LegacySnapshot({
+    removed: () => this.legacyRemoved(),
+    onReady: () => {
+      this.applyLog("directory");
+      this.notifyListeners();
+    },
+  });
   private logs = new LogStore({
+    frozen: (name) => this.legacy.log(name),
     storage: {
       getItem: (k) => localStorage.getItem(k),
       setItem: (k, v) => localStorage.setItem(k, v),
@@ -284,6 +294,7 @@ export class FreenetClient {
     },
   });
   private feeds = new FeedStore({
+    frozen: (owner) => this.legacy.feed(owner),
     storage: {
       getItem: (k) => localStorage.getItem(k),
       setItem: (k, v) => localStorage.setItem(k, v),
@@ -879,11 +890,17 @@ export class FreenetClient {
       return this.restoreSecretFromNode();
     });
     this.joinedReady = this.restoreJoined();
-    // communities I created before they lived on the network: publish them once
-    const legacy: Community[] = JSON.parse(localStorage.getItem("freenet_communities") || "[]");
+    void this.publishOwnCommunities(identity.pubkey);
+  }
+
+  /** Communities I created before they lived on the network: publish them once. Without the copy of the old records an
+   *  old one would look unpublished. */
+  private async publishOwnCommunities(me: string): Promise<void> {
+    if (!(await this.legacy.ready()) || this.me !== me) return;
+    const local: Community[] = JSON.parse(localStorage.getItem("freenet_communities") || "[]");
     const known = new Set(this.foldedCommunities().map((c) => c.id));
-    for (const c of legacy) {
-      if (c.creator === identity.pubkey && !known.has(c.id))
+    for (const c of local) {
+      if (c.creator === me && !known.has(c.id))
         void this.logAppend("communities", { type: "community_create", community: { id: c.id, name: c.name, description: c.description, avatar_url: c.avatar_url } });
     }
   }
@@ -3699,6 +3716,7 @@ export class FreenetClient {
 
   public async getCommunities(): Promise<Community[]> {
     void this.refreshLog("communities");
+    await this.legacy.ready();
     // until the network's log is in, the communities I joined come from what my node remembers
     const early = (c: Community) => !this.communitiesLoaded && this.joinedOnNode.has(c.id) && !c.members.includes(this.me);
     // "system" is the seed communities' creator, not a person: it must not count as a member
@@ -3720,19 +3738,44 @@ export class FreenetClient {
   /** After the network's log came in: join again where my join was lost (no join or leave of mine in the log), then
    *  remember what the log says. */
   private async checkJoined(): Promise<void> {
+    if (!(await this.legacy.ready())) return; // my old joins are unknown: the node's list must not be shortened
     await this.joinedReady; // or the node's list would be overwritten before it is read
     this.communitiesLoaded = true;
     const mine = new Set<string>();
-    for (const e of this.logEntries("communities"))
+    for (const e of [...this.logEntries("communities"), ...this.legacy.raw("communities")]) // raw: a removed join is not a lost one
       if (e.author === this.me && /"community_(join|leave)"/.test(e.body))
         try {
           mine.add(JSON.parse(e.body).community_id);
         } catch {}
-    for (const id of this.joinedOnNode) if (!mine.has(id)) void this.logAppend("communities", { type: "community_join", community_id: id });
+    const lost = [...this.joinedOnNode].filter((id) => !mine.has(id));
+    const removed = () => this.legacyRemoved().has(this.me);
+    if (lost.length && !removed() && !this.hasLoadedLog("post-edits")) {
+      // a release without my old joins cannot tell a lost join from a removed one before it knows my removal
+      await this.refreshLog("post-edits", true);
+      if (!this.hasLoadedLog("post-edits")) return;
+    }
+    if (!removed()) for (const id of lost) void this.logAppend("communities", { type: "community_join", community_id: id });
     const joined = this.foldedCommunities().filter((c) => c.members.includes(this.me)).map((c) => c.id);
     if (joined.join() === [...this.joinedOnNode].join()) return;
     this.joinedOnNode = new Set(joined);
     void import("./delegate.ts").then((m) => m.nodePut(`joined:${this.me}`, JSON.stringify(joined)), () => {});
+  }
+
+  private legacyRemoved(): Set<string> {
+    return this.logs.memo("post-edits", "legacy-removed", foldLegacyRemoved);
+  }
+
+  /** How many old public records of mine the copy still shows. */
+  public async legacyRecordCount(): Promise<number> {
+    await this.legacy.ready();
+    return this.legacy.countOf(this.me);
+  }
+
+  /** Hide my old public records in every Radica, for good (`foldLegacyRemoved`); the next release's copy leaves them out. */
+  public async removeLegacyRecords(): Promise<void> {
+    await this.logAppend("post-edits", { type: "legacy_remove" }, { flush: true });
+    if (this.hasLoadedLog("communities")) await this.checkJoined(); // my node forgets the old joins
+    this.notifyListeners();
   }
 
   public async getCommunity(idOrSlug: string): Promise<Community | null> {
@@ -3754,6 +3797,8 @@ export class FreenetClient {
     const slug = rawSlug.trim().toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 40);
     const id = `c_${slug}`;
     if (!slug) throw new Error(t("Choose a name made of letters, digits or _."));
+    if (!(await this.legacy.ready()))
+      throw new Error(t("Radica could not load its copy of the old communities, so it cannot tell whether this name is free. Reload and try again."));
     if (await this.getCommunity(id)) throw new Error(t("r/{slug} already exists.", { slug }));
     assertCommunityDesc(description.trim());
     await this.logAppend(

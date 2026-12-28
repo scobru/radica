@@ -154,6 +154,7 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 ### 18. 💾 State Backup & Migration Notices
 - **Download / restore backup** (Identity & keys): posts, profile, chats, room keys, mail and settings in one unencrypted file (keep it private; it holds no identity key). Restore merges without wiping and republishes to the current contracts.
 - **Migration banner**: a maintainer-signed notice warns on Feed and Messenger before a planned contract migration.
+- **Old public records**: Radica can show comments, likes, community pages and badges that new contracts refuse from a read-only copy it ships (empty until the maintainer captures it, see `docs/MIGRATION_RUNBOOK.md`). **Identity → Access & backup → Remove my old public records** hides yours; the button shows only if the copy holds some.
 
 ### 19. 🐘 Follow Mastodon Accounts (fedlink)
 - **Your persona on the fediverse**: [fedlink](https://github.com/free-network/fedlink) mirrors every Radica persona as `@name@radica.<bridge>`. In **Identity → Fediverse** you claim that account with your persona (Viso or local, no badge needed) and follow anyone on Mastodon, GoToSocial and other ActivityPub servers by `user@host` or profile address; the tab lists who you follow (pending or accepted), who follows you, the bridge's limits (100 follows and unfollows and 500 likes a day, 2000 followed accounts) and any error it reports.

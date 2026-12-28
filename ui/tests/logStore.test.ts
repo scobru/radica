@@ -553,3 +553,78 @@ describe("LogStore: a replaced state slot is a change", () => {
     store.dispose();
   });
 });
+
+// TASK-154: the shipped copy of old records is for readers only.
+describe("LogStore: frozen old entries", () => {
+  const BODY = '{"receipt":"r"}';
+  const old = (author: string, id: string, ts = 10) => ({ author, id, ts, body: BODY, sig: `old-${author}-${id}` }) as LogEntry;
+
+  function rig(frozen: LogEntry[]) {
+    const storage = makeMemoryStorage();
+    const pushed: string[][] = [];
+    const changed: string[] = [];
+    const deps = {
+      storage,
+      net: { get: async () => null, push: async (_id: string, v: unknown) => void pushed.push(Object.keys((v as { entries: object }).entries)), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => ({ pubkey: "me", sign: async () => "sig" }),
+      onApplied: () => {},
+      onChanged: (n: string) => changed.push(n),
+      verify: async () => true,
+      grind: () => 1,
+      frozen: (name: string) => (name === "supporters" ? state.frozen : []),
+    };
+    const state = { frozen };
+    return { store: new LogStore(deps), storage, pushed, changed, state };
+  }
+  const keys = (es: LogEntry[]) => es.map((e) => `${e.author}:${e.id}`);
+  const inStorage = (r: ReturnType<typeof rig>) => Object.keys(JSON.parse(r.storage.getItem("freenet_log_supporters") ?? "{}"));
+
+  it("readers get stored and frozen entries; a stored one under the same key wins, older or not", () => {
+    const r = rig([old("alice", "1", 999), old("bob", "1")]);
+    r.store.save("supporters", [entry("alice", "1", 5, '{"receipt":"new"}')]);
+    const got = r.store.entries("supporters");
+    assert.deepEqual(keys(got), ["alice:1", "bob:1"]);
+    assert.equal(got[0].v, 2);
+    assert.deepEqual(Object.keys(r.store.record("supporters")), ["alice:1"], "record() is storage only");
+    assert.deepEqual(keys(r.store.entries("ghostkeys")), []);
+  });
+
+  it("appendMany stores and sends the new entry only", async () => {
+    const r = rig([old("bob", "1")]);
+    r.store.entries("supporters");
+    await r.store.append("supporters", { receipt: "x" }, { flush: true });
+    assert.equal(r.store.entries("supporters").length, 2);
+    assert.equal(inStorage(r).length, 1);
+    assert.equal(r.pushed.flat().length, 1);
+    assert.equal([...inStorage(r), ...r.pushed.flat()].includes("bob:1"), false);
+  });
+
+  it("take neither stores nor sends them, and still sees that nothing changed", async () => {
+    const r = rig([old("bob", "1")]);
+    const mine = entry("alice", "1", 5, BODY);
+    await r.store.take("supporters", { "alice:1": mine });
+    await r.store.take("supporters", { "alice:1": mine });
+    await r.store.take("supporters", {});
+    assert.deepEqual(inStorage(r), ["alice:1"]);
+    assert.deepEqual(r.changed, ["supporters"]);
+    assert.deepEqual(r.pushed, [["alice:1"]]); // what the network lacks: mine, never the old one
+  });
+
+  it("list and folds are stable while nothing changes, and new when the copy arrives or loses an author", () => {
+    const r = rig([]);
+    r.store.save("supporters", [entry("alice", "1", 5, BODY)]);
+    let folds = 0;
+    const fold = () => r.store.memo("supporters", "n", (es) => (folds++, es.length));
+    assert.equal(fold(), 1);
+    r.state.frozen = [old("bob", "1"), old("carl", "1")]; // loaded
+    assert.equal(fold(), 3);
+    assert.equal(fold(), 3);
+    assert.equal(r.store.entries("supporters"), r.store.entries("supporters"));
+    assert.equal(folds, 2);
+    r.state.frozen = [old("carl", "1")]; // bob asked for removal
+    assert.equal(fold(), 2);
+    r.state.frozen = [old("alice", "1")]; // all of it is on the network already
+    assert.equal(r.store.entries("supporters").length, 1);
+  });
+});
