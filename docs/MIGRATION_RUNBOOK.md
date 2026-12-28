@@ -121,6 +121,7 @@ git diff origin/master --stat -- \
    - Desktop (`Radica Desktop` / `Radica Messenger`)
    - Android APKs
    - Terminal chat (`ui/cli`)
+   - Liliput: merge and release [`scobru/liliput#65`](https://github.com/scobru/liliput/pull/65) right after Radica is published, never before (it pins these contract hashes and ships the wasm files)
 
 ---
 
@@ -133,4 +134,5 @@ git diff origin/master --stat -- \
    - Legacy feed comments and likes without owner-binding/PoW (`v != 3`) are dropped during carry-forward (`FDA-R-05`).
    - Non-participant entries in `dm/*` logs are dropped (`FDA-R-06` / `TASK-066`).
    - Future-dated non-owner entries (`ts > now + MAX_SKEW_MS`) are pruned (`FDA-R-02`).
+   - Delegated (Viso `cert`) records with a small-order app key or signature R, the owner's own included, and records with a `nonce` or `cert.ts` over 2^53-1 are dropped (`TASK-153`): v5 / v4 would refuse the whole state for one of them. Normal clients never write these.
    - If a user's browser/app ever lost local state, they can restore their Phase 0 State Backup under **Identity → Access & backup → Restore backup**.

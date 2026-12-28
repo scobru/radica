@@ -13,6 +13,7 @@ import {
   logEntryMessage2 as sharedLogEntryMessage2,
   receiptMessageText,
 } from "../../shared/protocol.js";
+import { survivesStrictVerify } from "../../shared/legacyFilter.js";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 
@@ -142,6 +143,7 @@ export async function verifyLogEntry(log, app, entry, key = null) {
   if (idLen === 0 || idLen > MAX_LOG_ID) return false;
   if (enc.encode(entry.body).length > MAX_LOG_BODY) return false;
   if (!HEX128_ANY_RE.test(entry.sig)) return false;
+  if (!survivesStrictVerify(entry)) return false;
 
   const lastSeg = log.includes("/") ? log.split("/").pop() : "";
   const isOwner = HEX64_LOWER_RE.test(lastSeg) && lastSeg === entry.author;
