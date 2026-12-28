@@ -9,7 +9,17 @@ Coordinated rollout procedure for Radica's **`contract.wasm` v5** and **`log.was
 
 ## 1. Hashes & Contract IDs
 
-Built with `rustc 1.100.0 (0ef1bc386 2026-11-09)` and `RUSTFLAGS="--remap-path-prefix /home/antigravity=/root" cargo build --locked --release --target wasm32-unknown-unknown`.
+Built with `rustc 1.100.0 (0ef1bc386 2026-11-09)`. The hashes depend on the path of cargo's home, which was `/opt/cargo`. To get the same files byte for byte from any machine (checked 2026-12-28):
+
+```bash
+rustup toolchain install 1.100.0 --profile minimal -t wasm32-unknown-unknown
+for c in contract log-contract; do
+  (cd $c && RUSTFLAGS="--remap-path-prefix ${CARGO_HOME:-$HOME/.cargo}=/opt/cargo" \
+    cargo +1.100.0 build --locked --release --target wasm32-unknown-unknown)
+done
+cmp contract/target/wasm32-unknown-unknown/release/radica_contract.wasm ui/src/wasm/contract.wasm &&
+  cmp log-contract/target/wasm32-unknown-unknown/release/radica_log_contract.wasm ui/src/wasm/log.wasm && echo identical
+```
 
 | Artifact | Status | Old (v4 / v3) | New (v5 / v4) | Size |
 |---|---|---|---|---|
@@ -102,7 +112,7 @@ git diff origin/master --stat -- \
 ## 6. Phase 3 — Deploy Day (Coordinated Rollout)
 
 1. **Merge the PR** (`feat/contract-rekey-security-migration`) into `master` (only after Phase 1 and Phase 2 are all green).
-2. **Publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
+2. Set the date of the migration entry in `ui/src/updates.ts` to the publish day and move it to the top, then **publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
    - Recommended: trigger the **`Publish to Freenet`** GitHub Action (`.github/workflows/freenet-publish.yml`) on `master` or push a `v*` tag.
    - Or manually: `npm run freenet:update` (never `fdev website init`).
 3. **Redeploy backend services** from the merged commit (so they pick up the new `ui/src/wasm/{contract,log}.wasm`, `ui/src/legacy.ts`, and `shared/legacyFilter.js`):
@@ -135,4 +145,23 @@ git diff origin/master --stat -- \
    - Non-participant entries in `dm/*` logs are dropped (`FDA-R-06` / `TASK-066`).
    - Future-dated non-owner entries (`ts > now + MAX_SKEW_MS`) are pruned (`FDA-R-02`).
    - Delegated (Viso `cert`) records with a small-order app key or signature R, the owner's own included, and records with a `nonce` or `cert.ts` over 2^53-1 are dropped (`TASK-153`): v5 / v4 would refuse the whole state for one of them. Normal clients never write these.
-   - If a user's browser/app ever lost local state, they can restore their Phase 0 State Backup under **Identity → Access & backup → Restore backup**.
+   - If a user's browser/app ever lost local state, they can restore their Phase 0 State Backup under **Identity → Access & backup → Restore backup**. A backup does not bring the dropped records above back to the network: the new contracts refuse them from there too.
+
+---
+
+## 8. If Something Goes Wrong
+
+**Before the web container is published (section 6, step 2):** nothing has moved. Revert the merge on `master` and stop.
+
+**After it is published, fix forward.** Do not publish the previous build again: it only knows feed v4 / log v3, so whatever people wrote since the migration (posts, messages, follows) would disappear from view. Nothing is lost at the old keys: the carry-forward copies, it never deletes, so a client fix can read them again for as long as nodes keep them.
+
+Hold the next steps (backend services, `fedlink`, app releases) and fix first when:
+- `[sweep]` in the attester logs reports ids `to retry` on pass after pass: after 3 failed tries an id is settled without being carried.
+- the browser console shows `Could not carry … forward from an earlier contract` for a feed or log that worked before.
+- new posts, comments or messages are refused by the node.
+
+What to change:
+- **UI, filter or attester bug:** fix it and publish the web container again at the same address, with the same wasm files. An id that failed in the UI is retried on the next read. For ids settled too early, bump `PROBED` in `ui/src/network.ts` and the `swept-r2-` file name in `attester/src/main.js`, so everything is looked up again.
+- **Contract bug:** build new wasm files and treat it as one more generation: v5 / v4 move to the front of `LEGACY` in `ui/src/legacy.ts` and the data is carried forward again. The external pins (Fediverse, Liliput) need the new hashes as well.
+
+**Going back to v4 / v3 for good** is the same work as a new generation, not a revert: the old wasm files become `CURRENT`, v5 / v4 go into `LEGACY`, the slices in `legacyFor` are adjusted, and `PROBED` and the sweep file name are bumped, because browsers and the attester already hold "done" marks for the old hashes. This path has not been tested.

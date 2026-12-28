@@ -26,7 +26,7 @@ Radica's web container address (`Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`),
 2. Update `log-contract/src/lib.rs` (`FDA-R-03`, `FDA-R-06`/`TASK-066`, `FDA-R-02`, strict delegated sigs, fair eviction, fast tests).
 3. Add `shared/legacyFilter.{js,d.ts}`, wire into `ui/src/network.ts` and `attester/src/main.js` (plus `notices` in `OWNED_LOGS` and legacy `people` lookup).
 4. Align `ui/src/feedVerify.ts`, `attester/src/core.js`, and `shared/handles.js` (`FDA-R-08`).
-5. Build `contract.wasm` and `log.wasm` with `--remap-path-prefix /home/antigravity=/root`, update `ui/src/legacy.ts`, `#guide-modal` (+ 5 locale guides), `ui/tests/fedlinkSetup.test.ts`, and `docs/SELF-HOSTING.md`.
+5. Build `contract.wasm` and `log.wasm` with `--remap-path-prefix` (the command that reproduces the hashes is in `docs/MIGRATION_RUNBOOK.md` section 1), update `ui/src/legacy.ts`, `#guide-modal` (+ 5 locale guides), `ui/tests/fedlinkSetup.test.ts`, and `docs/SELF-HOSTING.md`.
 6. Write `docs/MIGRATION_RUNBOOK.md`, update `ui/src/updates.ts`, `CHANGELOG.md`, `CONTEXT.md`, `docs/SECURITY_AUDIT_2026-12-26.md`, and run all test/build suites (keeping the `clover-pins.json` gate in `ui/tests/testnetFedlink.test.ts` honest).
 
 ## Tasks
