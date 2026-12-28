@@ -2,8 +2,8 @@
 
 **Status:** 🟢 DONE (2026-12-28)
 
-**Not done yet, for the maintainer:** the copy is captured (2026-12-28), but its container is not published, so nothing old shows (runbook,
-section 5.1). Stacked on PR #594 / TASK-148; whether the migration ships with it is still open.
+The copy is captured and its container is published (2026-12-28, `CKP3cxDoyngtJbWmpfdMmDkuwWTydM6tDrcPUCrcqeGB`; runbook, section 5.1).
+Stacked on PR #594 / TASK-148 and ships with it, on 2026-12-30.
 
 ## Context & Goal
 Feed v5 / log v4 (TASK-148) refuse old-format records: comments and likes with `v != 3`, and log entries with `v != 2` by anyone but

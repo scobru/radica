@@ -137,7 +137,7 @@ Do not run the full capture again after publishing: use `--prune` (section 7.4).
 ## 6. Phase 3 — Deploy Day (Coordinated Rollout)
 
 1. **Merge the PR** (`feat/contract-rekey-security-migration`) into `master` (only after Phase 1 and Phase 2 are all green).
-2. Set the date of the migration entry in `ui/src/updates.ts` to the publish day and move it to the top, then **publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
+2. The migration entry in `ui/src/updates.ts` is dated 2026-12-30: change it if you publish on another day. Then **publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
    - Recommended: trigger the **`Publish to Freenet`** GitHub Action (`.github/workflows/freenet-publish.yml`) on `master` or push a `v*` tag.
    - Or manually: `npm run freenet:update` (never `fdev website init`).
 3. **Redeploy backend services** from the merged commit (so they pick up the new `ui/src/wasm/{contract,log}.wasm`, `ui/src/legacy.ts`, and `shared/legacyFilter.js`):
