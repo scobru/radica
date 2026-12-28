@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_REPORTERS, RADICA_MAINTAINER } from "../src/types.ts";
-import { deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
+import { deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
 
 let n = 0;
 const entry = (author: string, ts: number, body: object): LogEntry => ({ author, id: `e${n++}`, ts, body: JSON.stringify(body), sig: "" });
@@ -918,4 +918,48 @@ test("logfold: foldRoom onStep sees only entries the fold applied (TASK-072)", (
 test("logfold: a community description of 2000 characters fits, 2001 is refused", () => {
   assert.doesNotThrow(() => assertCommunityDesc("x".repeat(COMMUNITY_DESC_MAX)));
   assert.throws(() => assertCommunityDesc("x".repeat(COMMUNITY_DESC_MAX + 1)), /too long: 2001 of 2000/);
+});
+
+test("logfold: foldInboxUpTo, foldReadNotifs, and compactLog prune covered notif_read_id entries (TASK-150)", () => {
+  const me = owner;
+  const other = mallory;
+  const log = [
+    entry(me, 1, { type: "notif_read", upto: 100 }),
+    entry(me, 2, { type: "notif_read", upto: 250 }),
+    entry(me, 3, { type: "notif_read", upto: Number.NaN }),
+    entry(other, 4, { type: "notif_read", upto: 9999 }), // spoofed by non-owner: ignored
+    entry(me, 5, { type: "notif_clear", upto: 50 }),
+    entry(other, 6, { type: "notif_clear", upto: 9999 }), // spoofed: ignored
+    entry(me, 7, { type: "notif_read_id", id: "n_old", ts: 200 }),
+    entry(me, 8, { type: "notif_read_id", id: "n_cleared", ts: 40 }),
+    entry(me, 9, { type: "notif_read_id", id: "n_dismissed", ts: 300 }),
+    entry(me, 10, { type: "notif_read_id", id: "n_fresh", ts: 400 }),
+    entry(me, 11, { type: "notif_read_id", id: "n_nots" }),
+    entry(me, 12, { type: "notif_read_id", id: "" }),
+    entry(other, 13, { type: "notif_read_id", id: "n_spoof", ts: 500 }),
+    entry(me, 14, { type: "notif_dismiss", id: "n_dismissed" }),
+  ];
+
+  assert.equal(foldInboxUpTo(log, me, "notif_read"), 250);
+  assert.equal(foldInboxUpTo(log, me, "notif_clear"), 50);
+  assert.deepEqual(
+    [...foldReadNotifs(log, me)].sort(),
+    ["n_cleared", "n_dismissed", "n_fresh", "n_nots", "n_old"],
+  );
+  assert.equal(stateSlotFor({ type: "notif_read_id", id: "n1" }), stateSlot("notif_read_id", "n1"));
+  assert.notEqual(stateSlotFor({ type: "notif_read_id", id: "n1" }), stateSlotFor({ type: "notif_read_id", id: "n2" }));
+
+  const record = Object.fromEntries(log.map((e) => [`${e.author}:${e.id}`, e]));
+  const compacted = compactLog(`inbox/${me}`, record);
+  const keptIds = Object.values(compacted).map((e) => {
+    const b = JSON.parse(e.body);
+    return `${e.author === me ? "me" : "other"}:${b.type}:${b.id ?? b.upto}`;
+  }).sort();
+
+  assert.equal(keptIds.includes("me:notif_read_id:n_old"), false);
+  assert.equal(keptIds.includes("me:notif_read_id:n_cleared"), false);
+  assert.equal(keptIds.includes("me:notif_read_id:n_dismissed"), false);
+  assert.equal(keptIds.includes("me:notif_read_id:n_fresh"), true);
+  assert.equal(keptIds.includes("me:notif_read_id:n_nots"), true);
+  assert.equal(keptIds.includes("other:notif_read_id:n_spoof"), true);
 });
