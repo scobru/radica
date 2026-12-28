@@ -20,6 +20,7 @@ import {
   type FeedVerifyFn,
 } from "./feedVerify.ts";
 import { shouldFetch, type Change } from "./refresh.ts";
+import type { SnapshotPosts } from "./legacySnapshot.ts";
 import type { Comment, FeedState, Post, ProfileInfo, UserIdentity } from "./types.ts";
 
 export { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, oldestToFree } from "./feedsize.ts";
@@ -44,6 +45,8 @@ export interface FeedStoreDeps {
   me: () => string;
   onPeerProfile: (owner: string, profile: ProfileInfo) => void;
   onChanged: () => void;
+  /** Read-only old comments and likes of a feed for readers only (TASK-154): never stored or pushed. The same object while unchanged. */
+  frozen?: (owner: string) => SnapshotPosts | undefined;
   verify?: FeedVerifyFn;
   yieldToMain?: () => Promise<void>;
   lightFeed?: (raw: string, delta?: string) => Promise<LightFeed>;
@@ -79,6 +82,13 @@ function isNonEmptyDelta(d: FeedState): boolean {
   );
 }
 
+/** `p` with the old comments and likes it lacks (its own win), or `p` itself when it lacks none. */
+function withOld(p: Post, old: SnapshotPosts[string] | undefined): Post {
+  const lacks = (have: object | undefined, more: object | undefined) => Object.keys(more ?? {}).some((k) => !have || !Object.hasOwn(have, k));
+  if (!lacks(p.comments, old?.comments) && !lacks(p.likes, old?.likes)) return p;
+  return { ...p, comments: { ...old?.comments, ...p.comments }, likes: { ...old?.likes, ...p.likes } };
+}
+
 export class FeedStore {
   public feedsPaused = false;
 
@@ -96,6 +106,7 @@ export class FeedStore {
   private peerPostsCache = new Map<string, { raw: string; posts: Post[] }>();
   private peerFollowing = new Map<string, string[]>();
   private postTotals = new Map<string, number>();
+  private frozenCache = new WeakMap<object, { frozen: SnapshotPosts; out: unknown }>(); // by the posts object without the copy
 
   constructor(deps: FeedStoreDeps) {
     this.deps = deps;
@@ -284,8 +295,28 @@ export class FeedStore {
     this.schedule(() => void this.refresh(feed.owner, true), 0);
   }
 
-  /** Load parsed feed for `ownerPubkey`, keeping `posts` reference stable for `sizedPosts` checks while isolating `following`. */
+  /** `posts` of `owner`'s feed with the frozen records merged in, on copies; `posts` itself when there is nothing to add. */
+  private withFrozen<T extends Post[] | FeedState["posts"]>(owner: string, posts: T): T {
+    const frozen = this.deps.frozen?.(owner);
+    if (!frozen) return posts;
+    const hit = this.frozenCache.get(posts);
+    if (hit?.frozen === frozen) return hit.out as T;
+    const all = Object.entries<Post>(posts as Record<string, Post>);
+    const merged = all.map(([id, p]) => [id, withOld(p, frozen[p.id])] as const);
+    const out = merged.every(([, p], i) => p === all[i][1]) ? posts : Array.isArray(posts) ? merged.map(([, p]) => p) : Object.fromEntries(merged);
+    this.frozenCache.set(posts, { frozen, out });
+    return out as T;
+  }
+
+  /** What readers get of a feed: the stored one, with the frozen old comments and likes. */
   public async getFeed(ownerPubkey: string): Promise<FeedState> {
+    const feed = await this.storedFeed(ownerPubkey);
+    feed.posts = this.withFrozen(ownerPubkey, feed.posts);
+    return feed;
+  }
+
+  /** Load parsed feed for `ownerPubkey`, keeping `posts` reference stable for `sizedPosts` checks while isolating `following`. */
+  private async storedFeed(ownerPubkey: string): Promise<FeedState> {
     const key = `${FEED_KEY_PREFIX}${ownerPubkey}`;
     const raw = this.deps.storage.getItem(key);
     if (raw) {
@@ -339,7 +370,7 @@ export class FeedStore {
     const canonical = pubkey !== this.deps.me();
     const hit = this.peerPostsCache.get(pubkey);
     const vHit = this.verifiedRaw.get(pubkey);
-    if (hit?.raw === raw && vHit?.raw === raw && vHit.canonical === canonical) return hit.posts;
+    if (hit?.raw === raw && vHit?.raw === raw && vHit.canonical === canonical) return this.withFrozen(pubkey, hit.posts);
     let rawToUse: string;
     try {
       rawToUse = (await this.ensureVerifiedStored(pubkey, raw, canonical)).raw;
@@ -351,7 +382,7 @@ export class FeedStore {
     this.peerFollowing.set(pubkey, following ?? []);
     this.postTotals.set(pubkey, total ?? posts.length);
     if (profile) this.deps.onPeerProfile(pubkey, profile);
-    return posts;
+    return this.withFrozen(pubkey, posts);
   }
 
   /** Save `feed` locally and enqueue verified `delta` to push in background. */
@@ -397,7 +428,7 @@ export class FeedStore {
     opts?.onAfterInitialFetch?.();
     if (!this.deps.storage.getItem(feedKey)) return;
     await this.migrateOwnFeed(identity);
-    const feed = await this.getFeed(identity.pubkey);
+    const feed = await this.storedFeed(identity.pubkey);
     let encPubChanged = false;
     if (feed.profile && feed.profile.enc_pub !== identity.encPub) {
       const pr = { ...feed.profile, enc_pub: identity.encPub, cert: identity.cert, updated_at: this.now(), v: 3 };
@@ -416,7 +447,7 @@ export class FeedStore {
     const marker = `${V4_MIGRATION_PREFIX}${identity.pubkey}`;
     if (this.deps.storage.getItem(marker)) return;
     const me = identity.pubkey;
-    const feed = await this.getFeed(me);
+    const feed = await this.storedFeed(me);
     const posts: Record<string, Post> = {};
     for (const p of Object.values(feed.posts)) {
       if (p.author !== me) continue;

@@ -30,6 +30,8 @@ export interface LogStoreDeps {
   onPostTake?: (name: string) => void;
   /** Every local entry of `name` is on the network (a push went through, or a fetch found nothing missing). */
   onSynced?: (name: string) => void;
+  /** Read-only old entries of `name` for readers only (TASK-154): never stored or pushed. The same array while unchanged. */
+  frozen?: (name: string) => LogEntry[];
   grind?: (msgOf: (nonce: number) => string) => number;
   verify?: (msg: string, sig: string, author: string, cert?: Cert) => Promise<boolean>;
   now?: () => number;
@@ -39,6 +41,7 @@ export interface LogStoreDeps {
 }
 
 const LOG_KEY_PREFIX = "freenet_log_";
+const NO_ENTRIES: LogEntry[] = [];
 const TRANSIENT_RETRY_OFFSET_MS = 5_000;
 
 export class LogStore {
@@ -51,7 +54,8 @@ export class LogStore {
   private readonly retryDelayMs: number;
 
   private recordCache = new Map<string, { raw: string; obj: Record<string, LogEntry>; list: LogEntry[] }>();
-  private foldCache = new Map<string, { raw: string | null; value: unknown }>();
+  private mergedCache = new Map<string, { stored: LogEntry[]; frozen: LogEntry[]; list: LogEntry[] }>();
+  private foldCache = new Map<string, { entries: LogEntry[]; value: unknown }>();
   private verifiedEntries = new WeakMap<LogEntry, string>();
   private lastRefresh = new Map<string, number>();
   private unsentLogs = new Set<string>();
@@ -86,12 +90,27 @@ export class LogStore {
     }
   }
 
-  public entries(name: string): LogEntry[] {
+  /** The entries in storage, the only ones that may be saved or pushed. */
+  private stored(name: string): LogEntry[] {
     const raw = this.raw(name) || "{}";
     const hit = this.recordCache.get(name);
     if (hit?.raw === raw) return hit.list;
     this.record(name);
-    return this.recordCache.get(name)?.list ?? [];
+    return this.recordCache.get(name)?.list ?? NO_ENTRIES;
+  }
+
+  /** What readers get: the stored entries, plus the frozen ones whose key has none. */
+  public entries(name: string): LogEntry[] {
+    const stored = this.stored(name);
+    const frozen = this.deps.frozen?.(name);
+    if (!frozen?.length) return stored;
+    const hit = this.mergedCache.get(name);
+    if (hit?.stored === stored && hit.frozen === frozen) return hit.list;
+    const have = this.record(name);
+    const old = frozen.filter((e) => !have[`${e.author}:${e.id}`]);
+    const list = old.length ? [...stored, ...old] : stored;
+    this.mergedCache.set(name, { stored, frozen, list });
+    return list;
   }
 
   public save(name: string, entries: LogEntry[]): void {
@@ -101,18 +120,19 @@ export class LogStore {
     );
   }
 
-  /** Memoize a derived fold over `logName`, automatically recomputing only when stored raw JSON changes. */
+  /** Memoize a derived fold over `logName`, automatically recomputing only when its entries change. */
   public memo<T>(logName: string, foldKey: string, compute: (entries: LogEntry[]) => T): T {
-    const raw = this.raw(logName);
+    const entries = this.entries(logName);
     const hit = this.foldCache.get(foldKey);
-    if (hit !== undefined && hit.raw === raw) return hit.value as T;
-    const value = compute(this.entries(logName));
-    this.foldCache.set(foldKey, { raw, value });
+    if (hit !== undefined && hit.entries === entries) return hit.value as T;
+    const value = compute(entries);
+    this.foldCache.set(foldKey, { entries, value });
     return value;
   }
 
   public clearCache(): void {
     this.recordCache.clear();
+    this.mergedCache.clear();
     this.foldCache.clear();
   }
 
@@ -160,7 +180,7 @@ export class LogStore {
       if (me.cert) e.cert = me.cert;
       added.push(e);
     }
-    this.save(name, [...this.entries(name), ...added]);
+    this.save(name, [...this.stored(name), ...added]);
     this.deps.onApplied(name);
     if (this.deps.isConnected()) {
       const p = this.push(name, added);
@@ -253,7 +273,7 @@ export class LogStore {
       survivesStrictVerify(e); // one entry the contract refuses blocks the whole push
     const entryMsg = (e: LogEntry) =>
       e.v === 2 ? logMsg2(name, e.author, e.id, e.ts, e.body, e.nonce ?? 0) : formatLogEntryMessage(name, e.author, e.id, e.ts, e.body);
-    const local = this.entries(name);
+    const local = this.stored(name);
     const verifiedLocal: LogEntry[] = [];
     const localByKey = new Map<string, LogEntry>();
     for (const e of local) {

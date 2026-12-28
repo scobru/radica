@@ -125,6 +125,13 @@ describe("archive: signed records only", () => {
 });
 
 describe("archive: author deletions", () => {
+  it("keeps a `legacy_remove` (TASK-154): it is not an edit, and says nothing about a post", async () => {
+    const t = setup();
+    await t.store.addLog("post-edits", net(await entry("post-edits", ALICE, "rm", { type: "legacy_remove" }), await entry("post-edits", ALICE, "ed", { type: "edit", post: "p1", caption: "x" })));
+    t.store.purge();
+    assert.deepEqual(Object.keys(t.entries("post-edits")).sort(), [`${ALICE.pk}:ed`, `${ALICE.pk}:rm`]);
+  });
+
   it("a tombstone drops the post for good", async () => {
     const t = setup();
     const p1 = await post(ALICE, "p1");

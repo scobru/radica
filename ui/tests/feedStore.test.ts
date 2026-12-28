@@ -19,6 +19,8 @@ import {
 import { WORKER_SRC, lightFeedAsync, lightFeedOf, type LightFeed } from "../src/feedlight.ts";
 import { FeedStore, type FeedNetworkAdapter, type FeedStorageLike } from "../src/feedStore.ts";
 import type { Comment, FeedState, Post, ProfileInfo, UserIdentity } from "../src/types.ts";
+import type { SnapshotPosts } from "../src/legacySnapshot.ts";
+import { oldComment, oldLike } from "./legacyFixtures.ts";
 import { appPath, connectMessage, type Cert } from "../src/whoiam.ts";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
@@ -874,5 +876,102 @@ describe("FeedStore own profile (TASK-145)", () => {
     assert.deepEqual([p.v, p.display_name, p.bio], [3, "Ada", "hello"]);
     assert.ok(p.updated_at > 10);
     assert.equal(await ed.verifyAsync(p.sig, enc.encode(profileMsg4(h.me.pubkey, p)), h.me.pubkey), true);
+  });
+});
+
+// TASK-154: the shipped copy of old comments and likes is for readers only.
+describe("FeedStore: frozen old comments and likes", () => {
+  async function rig(owner: UserIdentity, opts: { me?: string; fan: UserIdentity; post?: Post }) {
+    const storage = makeStorage();
+    const pushed: FeedState[] = [];
+    const state: { frozen?: SnapshotPosts } = {
+      frozen: {
+        p1: { comments: { [`${opts.fan.pubkey}:c1`]: await oldComment(opts.fan, "p1", "c1") }, likes: { [opts.fan.pubkey]: await oldLike(opts.fan, owner, "p1") } },
+        gone: { comments: { [`${opts.fan.pubkey}:c2`]: await oldComment(opts.fan, "gone", "c2") } }, // a post the feed no longer holds
+      },
+    };
+    const p2 = await signPost(owner, "p2", "no old records", 90);
+    const feed: FeedState = { owner: owner.pubkey, posts: { p1: opts.post ?? (await signPost(owner, "p1", "hi", 100)), p2 }, following: [] };
+    storage.setItem(`freenet_feed_${owner.pubkey}`, JSON.stringify(feed));
+    const store = new FeedStore({
+      storage,
+      net: { getText: async () => null, push: async (_id, v) => void pushed.push(v as FeedState), liveAge: () => null, liveIds: () => [] },
+      isConnected: () => true,
+      me: () => opts.me ?? "",
+      onPeerProfile: () => {},
+      onChanged: () => {},
+      yieldToMain: async () => {},
+      frozen: (o) => (o === owner.pubkey ? state.frozen : undefined),
+    });
+    return { store, storage, pushed, state, key: `${opts.fan.pubkey}:c1`, raw: () => storage.getItem(`freenet_feed_${owner.pubkey}`)! };
+  }
+
+  it("getFeed and peerPosts show them on the posts the feed still holds, without touching storage", async () => {
+    const [owner, fan] = [makeIdentity(31), makeIdentity(32)];
+    const r = await rig(owner, { fan });
+    const before = r.raw();
+    const feed = await r.store.getFeed(owner.pubkey);
+    assert.deepEqual(Object.keys(feed.posts).sort(), ["p1", "p2"], "an old comment brings no deleted post back");
+    assert.equal(feed.posts.p1.comments[r.key].text, "text c1");
+    assert.equal(feed.posts.p1.likes[fan.pubkey].liked, true);
+    const posts = await r.store.peerPosts(owner.pubkey);
+    assert.equal(posts.find((p) => p.id === "p1")!.comments[r.key].text, "text c1");
+    assert.equal(posts.length, 2);
+    assert.equal(r.raw().includes("text c1"), false);
+    assert.equal(before.includes("text c1"), false);
+  });
+
+  it("a record of the feed wins under the same key", async () => {
+    const [owner, fan] = [makeIdentity(33), makeIdentity(34)];
+    const c: Comment = { id: "c1", post_id: "p1", author: fan.pubkey, text: "", timestamp: 100, sig: "", v: 3, nonce: 0 }; // deleted since
+    c.nonce = grindNonce((nonce) => commentMsg3(owner.pubkey, { ...c, nonce }), FEED_POW_BITS);
+    c.sig = await fan.sign(commentMsg3(owner.pubkey, c));
+    const r = await rig(owner, { fan, post: await signPost(owner, "p1", "hi", 100, { comments: { [`${fan.pubkey}:c1`]: c } }) });
+    const feed = await r.store.getFeed(owner.pubkey);
+    assert.equal(feed.posts.p1.comments[r.key].text, "");
+    assert.equal(feed.posts.p1.likes[fan.pubkey].liked, true);
+  });
+
+  it("the same objects while nothing changes; new ones when the copy arrives or changes, others untouched", async () => {
+    const [owner, fan] = [makeIdentity(35), makeIdentity(36)];
+    const r = await rig(owner, { fan });
+    const copy = r.state.frozen;
+    r.state.frozen = undefined;
+    const bare = (await r.store.getFeed(owner.pubkey)).posts;
+    const barePeer = await r.store.peerPosts(owner.pubkey);
+    r.state.frozen = copy;
+    const got = (await r.store.getFeed(owner.pubkey)).posts;
+    assert.notEqual(got, bare);
+    assert.deepEqual(bare.p1.comments, {}, "merged on copies");
+    assert.equal(got.p2, bare.p2);
+    assert.equal((await r.store.getFeed(owner.pubkey)).posts, got);
+    const peer = await r.store.peerPosts(owner.pubkey);
+    assert.notEqual(peer, barePeer);
+    assert.equal(await r.store.peerPosts(owner.pubkey), peer);
+    r.state.frozen = {};
+    assert.equal((await r.store.getFeed(owner.pubkey)).posts, bare);
+  });
+
+  it("saving a feed read with them stores and sends none", async () => {
+    const [owner, fan] = [makeIdentity(37), makeIdentity(38)];
+    const r = await rig(owner, { fan, me: owner.pubkey });
+    const feed = await r.store.getFeed(owner.pubkey);
+    assert.ok(feed.posts.p1.comments[r.key]);
+    await r.store.saveFeed(feed, { owner: owner.pubkey, posts: { p1: feed.posts.p1 }, following: [] });
+    await new Promise((res) => setTimeout(res, 20));
+    assert.equal(r.raw().includes(fan.pubkey), false);
+    assert.equal(r.pushed.length > 0, true);
+    assert.equal(JSON.stringify(r.pushed).includes(fan.pubkey), false);
+  });
+
+  it("the own feed's sync and migration never see them", async () => {
+    const [owner, fan] = [makeIdentity(39), makeIdentity(40)];
+    const r = await rig(owner, { fan, me: owner.pubkey, post: await signLegacyPost(owner, "p1", "hi", 100) });
+    await r.store.syncOwnFeed(owner);
+    await new Promise((res) => setTimeout(res, 20));
+    assert.equal(r.storage.getItem(`radica_feed_v4_${owner.pubkey}`), "1", "it did migrate");
+    assert.equal(r.raw().includes(fan.pubkey), false);
+    assert.equal(JSON.stringify(r.pushed).includes(fan.pubkey), false);
+    assert.ok((await r.store.getFeed(owner.pubkey)).posts.p1.comments[r.key], "and readers still do");
   });
 });

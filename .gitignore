@@ -80,6 +80,10 @@ ui/dist-app/
 ui/dist-assets/
 ui/dist-filter/
 ui/dist-litert/
+# People's old public records (TASK-154): never in this public repository
+ui/dist-legacy/
+ui/legacy-snapshot.json
+ui/src/legacySnapshot.json
 ui/dist-cli/
 ui/translation-models/
 

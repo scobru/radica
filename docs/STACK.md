@@ -25,7 +25,7 @@ flowchart LR
   Chat["Terminal chat"]
   AndroidNode["Freenet Android Node"]
   subgraph FN["Freenet node (client WebSocket 7509)"]
-    WC["Web containers:<br/>radica, radica-assets, radica-filter,<br/>radica-litert, radica-lang-*"]
+    WC["Web containers:<br/>radica, radica-assets, radica-filter,<br/>radica-litert, radica-legacy, radica-lang-*"]
     CT["Contracts: feed, log, media"]
     DG["Identity delegate"]
     Viso["Viso (web container on the node)"]
@@ -92,6 +92,8 @@ node's `authToken` from its own URL query and sends it on every socket, `""` rat
   (`ui/scripts/heavy.mjs`).
 - `radica-lang-<code>`: one container per language's translation models; published: it, es, fr, de, pt **[code]**
   (`ui/freenet-assets.json`).
+- `radica-legacy`: the read-only copy of the old public records (`legacy.json` for Radica, `liliput.json` for Liliput); not
+  published yet, no fingerprint **[code]** (`ui/src/legacySnapshot.ts`, `docs/MIGRATION_RUNBOOK.md` 5.1).
 - Container keys and fingerprints are pinned in `ui/freenet-assets.json`. A fingerprint is sha256 over the files sorted
   by name, each as `name + "\0" + bytes`, root `index.html` left out **[code]** (`ui/scripts/heavy.mjs`
   `fingerprintOf`).

@@ -979,6 +979,15 @@
             </div>
           </div>
 
+          <!-- Section: old public records (TASK-154), shown when the copy holds some of mine -->
+          <div class="identity-section" id="identity-legacy-section" hidden>
+            <h4 style="margin: 0 0 8px;">Old public records</h4>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+              Some comments, likes and other public records in Radica's old format could not move to the new contracts, so Radica shows them from a read-only copy. Some of them are yours.
+            </p>
+            <button type="button" class="btn-secondary btn-sm" id="id-legacy-remove-btn" style="color: var(--danger);">Remove my old public records</button>
+          </div>
+
           <!-- Section: Sign in with Viso -->
           <div class="identity-section" id="identity-viso-signin-section">
             <h4>
@@ -1784,6 +1793,11 @@
           <p>In <b>Identity &amp; keys → Access &amp; backup</b>, <b>Download backup</b> saves your posts, profile, chats, mail and settings to a file. <b>Restore backup</b> merges it back (it adds and updates, it does not wipe) and sends your posts and messages to the network again. Sign in with the same identity first. If you are offline, restore the file again once connected.</p>
           <p><b>Keep the file private.</b> It is not encrypted and holds your room keys, decrypted Secret Chat messages and mail. It does not contain your identity key, which you back up separately.</p>
           <p>Before a planned contract migration, a thin banner appears above the Feed and in Messenger with the date and a <b>Download backup</b> button. <b>✕</b> hides that notice on this device.</p>
+        </details>
+
+        <details><summary>🗃️ Old public records</summary>
+          <p>A change to Radica's contracts left some older public records behind: comments, likes, reactions, community pages and badges. Radica shows them from a <b>read-only copy</b>, where they were before. What the network no longer had could not be copied, so some may be missing. Old private-room entries are not in the copy.</p>
+          <p>To take yours out, open <b>Identity &amp; keys → Access &amp; backup → Remove my old public records</b> (shown only if the copy holds some of yours). It cannot be undone. Your edits to posts and what you did as a community's creator or moderator stay: ask Radica's maintainer to remove those. Copies that others already downloaded may remain.</p>
         </details>
 
         <details><summary>🏷️ Radica Handles (@handle) &amp; Contacts</summary>
