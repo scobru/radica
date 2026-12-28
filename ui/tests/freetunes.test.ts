@@ -10,6 +10,8 @@ import {
   freetunesProfileCard,
   freetunesArtistLink,
   freetunesDirKey,
+  FREETUNES_DIR_CODE_HASH,
+  FREETUNES_RELEASE_CODE_HASH,
   freetunesAllReleaseRefs,
 } from "../src/freetunes.ts";
 
@@ -145,4 +147,44 @@ test("freetunes: directory contract parsing, artist filtering, and profile input
   // Directory key derivation
   const key = freetunesDirKey();
   assert.ok(key.codePart());
+  assert.equal(key.encode(), "HSd7J53cUMHhakraWyMhWgdPQo3wNhYb6Z4UNx67Bpw");
+});
+
+test("freetunes: hardened directory constants and case-insensitive blocked.owners filtering", () => {
+  assert.equal(FREETUNES_DIR_CODE_HASH, "bfac41f81231ffff06c43d52e23c00d88f94f5f08b094b1e3e5fcc9ae4caea03");
+  assert.equal(FREETUNES_RELEASE_CODE_HASH, "0be267085ccf265ba82c0d5be27cf6c035b66a2cda6436375b13b7c6e5115ab7");
+  assert.equal(freetunesDirKey().encode(), "HSd7J53cUMHhakraWyMhWgdPQo3wNhYb6Z4UNx67Bpw");
+
+  const allowedOwner = "464b576da4cc5bcf31febd41a863ac251d04024c19f1786b24ca6620a0cce53b";
+  const bannedOwnerUpper = "AABBCCDD".repeat(8);
+  const bannedOwnerLower = "11223344".repeat(8);
+  const almostBannedOwner = bannedOwnerUpper.toLowerCase().slice(0, 63) + "e";
+  const suffix = "99".repeat(16) + "2f";
+
+  const idAllowed = "FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezA";
+  const idBlockedList = "FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezB";
+  const idBannedOwnerUpper = "FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezC";
+  const idBannedOwnerLower = "FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezD";
+  const idRemoved = "FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezE";
+  const idAlmostBanned = "FhT3HnNwsKk7aa5MaGh9dtLFMcAHD8KdwYV2Sw7RVezF";
+
+  const dirBytes = new TextEncoder().encode(JSON.stringify({
+    entries: {
+      [idAllowed]: { params: allowedOwner + suffix, title: "Kept", artist: "Good", ts: 500 },
+      [idAlmostBanned]: { params: almostBannedOwner + suffix, title: "Almost", artist: "Other", ts: 400 },
+      [idBlockedList]: { params: allowedOwner + suffix, title: "List Blocked", artist: "Good", ts: 600 },
+      [idBannedOwnerUpper]: { params: bannedOwnerUpper.toLowerCase() + suffix, title: "Owner Banned Upper", artist: "Bad", ts: 700 },
+      [idBannedOwnerLower]: { params: bannedOwnerLower.toUpperCase() + suffix, title: "Owner Banned Lower", artist: "Bad", ts: 800 },
+      [idRemoved]: { params: allowedOwner + suffix, title: "Removed", artist: "Good", removed: true, ts: 900 },
+    },
+    blocked: {
+      list: [idBlockedList, null, 42],
+      owners: [bannedOwnerUpper, bannedOwnerLower, null, 123],
+    },
+  }));
+
+  const entries = parseFreetunesDirectory(dirBytes);
+  assert.deepEqual(entries.map((e) => e.id), [idAllowed, idAlmostBanned]);
+  assert.equal(entries[0].owner, allowedOwner);
+  assert.equal(entries[1].owner, almostBannedOwner);
 });

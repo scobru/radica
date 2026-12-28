@@ -158,6 +158,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-076` | Resizable chat sidebar on desktop | 🟢 DONE (2026-12-08) | Medium | [`tasks/076-chat-sidebar-resize.md`](tasks/076-chat-sidebar-resize.md) |
 | `TASK-075` | "Search all of Freenet" link under the feed search | 🟢 DONE (2026-12-08) | Low | [`tasks/075-search-all-freenet-link.md`](tasks/075-search-all-freenet-link.md) |
 | `TASK-150` | Persistent Activity notification read state and reliable Mark all read | 🟢 DONE (2026-12-28) | High | [`tasks/150-notif-read-persistence.md`](tasks/150-notif-read-persistence.md) |
+| `TASK-151` | Switch FreeTunes directory reader to hardened contract | 🟢 DONE (2026-12-28) | High | [`tasks/151-freetunes-hardened-directory.md`](tasks/151-freetunes-hardened-directory.md) |
 
 ---
 
