@@ -119,11 +119,20 @@ export function serialize(file) {
   return `${JSON.stringify({ ...file, logs }, sorted, 1)}\n`;
 }
 
-/** What gets published of the copy: `legacy.json` for Radica without the sign-in certificates, which can name a person's node
- *  and are not needed once the signatures are checked, and `liliput.json` with only what Liliput shows. */
+/** Whether a sign-in certificate names no more than the signer's own computer (their node at a loopback address). */
+function namesNoNode(cert) {
+  try {
+    return ["127.0.0.1", "localhost", "[::1]"].includes(new URL(cert.base).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** What gets published of the copy: `legacy.json` for Radica with the signatures, and the sign-in certificates that a Viso
+ *  signature is checked with, so anyone can check who wrote a record; without a certificate that names a person's node. And `liliput.json` with only what Liliput shows. */
 export function publishable(file) {
   const map = (o, f) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, f(v)]));
-  const bare = ({ cert: _, ...r }) => r;
+  const bare = ({ cert, ...r }) => (cert && namesNoNode(cert) ? { ...r, cert } : r);
   const posts = (comment, like) => map(file.feeds, (ps) => map(ps, (p) => ({ comments: map(p.comments, comment), likes: map(p.likes, like) })));
   return {
     "legacy.json": { v: file.v, made: file.made, logs: map(file.logs, (es) => es.map(bare)), feeds: posts(bare, bare) },

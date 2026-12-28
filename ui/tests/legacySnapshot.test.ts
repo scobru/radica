@@ -1,7 +1,7 @@
 // TASK-154 test-1: the shipped copy of the old public records: what readers get, and what an author's removal hides.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { foldLegacyRemoved, isSnapshotLog, LegacySnapshot, removedWith, type SnapshotFile } from "../src/legacySnapshot.ts";
+import { foldLegacyRemoved, isSnapshotLog, keepOwnOldRecords, LegacySnapshot, removedWith, type SnapshotFile } from "../src/legacySnapshot.ts";
 import { compactLog, foldPostEdits, type LogEntry } from "../src/logfold.ts";
 import { snapshot } from "./legacyFixtures.ts";
 
@@ -184,4 +184,26 @@ describe("legacySnapshot: removal by the author", () => {
     assert.equal(removedWith("supporter-receipts", e(ATTESTER, "{"), A), false);
     assert.equal(removedWith("communities", e(A, "{"), A), false);
   });
+});
+
+it("keepOwnOldRecords puts only one's own old-format records aside, and keeps them when the stores have dropped them", () => {
+  const mem = new Map<string, string>();
+  const store = { keys: () => [...mem.keys()], getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+  const [mine, theirs, moved, owned] = [e(A, { n: 1 }), e(B, { n: 2 }), { ...e(A, { n: 3 }), v: 2 }, e(A, { n: 4 })];
+  const c = comment(A, "c1");
+  mem.set("freenet_log_directory", JSON.stringify({ a: mine, b: theirs, c: moved }));
+  mem.set(`freenet_log_reactions/${A}`, JSON.stringify({ a: owned }));
+  mem.set("freenet_log_broken", "{");
+  mem.set(`freenet_feed_${B}`, JSON.stringify({ posts: {
+    p1: { comments: { [`${A}:c1`]: c, [`${B}:c2`]: comment(B, "c2"), [`${A}:c3`]: { ...comment(A, "c3"), v: 3 } }, likes: { [A]: like, [B]: like } },
+    p2: { comments: {}, likes: { [A]: { ...like, v: 3 } } },
+  } }));
+  const want = { logs: { directory: [mine] }, feeds: { [B]: { p1: { comments: { [`${A}:c1`]: c }, likes: { [A]: like } } } } };
+  keepOwnOldRecords(store, A);
+  assert.deepEqual(JSON.parse(mem.get(`radica_own_old_records_${A}`)!), want);
+  for (const k of store.keys()) if (k.startsWith("freenet_")) mem.delete(k);
+  keepOwnOldRecords(store, A);
+  assert.deepEqual(JSON.parse(mem.get(`radica_own_old_records_${A}`)!), want);
+  keepOwnOldRecords(store, ATTESTER);
+  assert.equal(mem.has(`radica_own_old_records_${ATTESTER}`), false, "nothing to keep, nothing written");
 });

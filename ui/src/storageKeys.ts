@@ -58,6 +58,9 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_fmail_aft_assignments_", sensitive: true, durable: true },
   { prefix: "radica_mail_blocked_", sensitive: true, durable: true },
 
+  // Own old-format records the contracts of TASK-148 refuse, kept for a later re-signing (legacySnapshot.ts)
+  { prefix: "radica_own_old_records_", sensitive: true },
+
   // River room history kept on this device after the room moved to a native room (plain text: never in window.name)
   { prefix: "radica_river_archive_", sensitive: true },
 

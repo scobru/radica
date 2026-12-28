@@ -182,6 +182,10 @@ layer 3, Report and Hide Author sit on the same cards. The capture leaves out wh
 - Someone who lost their key cannot sign a removal, and the maintainer has no proof that the request is theirs.
 - Until the copy and `post-edits` have loaded, old records are missing or removed ones may show for a moment.
 
+## Amendment (2026-12-28, after a review by Maciej)
+- **Provenance:** without its certificate a Viso signature cannot be checked: 78 of the 940 published records could be. `publishable` now keeps certificates whose `base` is a loopback address (928 of 940 can be checked) and still drops those naming a person's node (12).
+- **Last local copy:** the first load of a feed or log under the new rules rewrites the stored one without old-format records. `keepOwnOldRecords` first puts one's own aside under `radica_own_old_records_<pubkey>` (local only, never shown, pushed or in a State Backup), for a re-signing that is not built yet. Logs are not kept between runs by the apps, nor anything in a sandboxed browser page, so there it helps only within the session.
+
 ## Tasks
 - [x] [core] **core-1**: `ui/src/legacySnapshot.ts` and the empty `ui/src/legacySnapshot.json` (`{ "v": 1, "made": 0, "logs": {}, "feeds": {} }`).
 - [x] [core] **core-2** (after: core-1): `frozen` in `ui/src/logStore.ts` and `ui/src/feedStore.ts`, as in the plan.

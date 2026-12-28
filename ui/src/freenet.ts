@@ -59,7 +59,7 @@ import { explorePeerKeys } from "./circleMode.ts";
 import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
-import { foldLegacyRemoved, LegacySnapshot } from "./legacySnapshot.ts";
+import { foldLegacyRemoved, keepOwnOldRecords, LegacySnapshot } from "./legacySnapshot.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
 import { PrivateRoomManager } from "./privateRooms.ts";
 import { shouldRefreshKeys } from "./chatSend.ts";
@@ -873,6 +873,7 @@ export class FreenetClient {
     if (this.isNearbyVisible()) this.setNearbyVisible(true);
     for (const c of Object.values(readContactCards(localStorage, this.me)))
       if (c.name && !this.knownPeers[c.pubkey]) this.knownPeers[c.pubkey] = { display_name: c.name };
+    keepOwnOldRecords(localStorage, identity.pubkey); // before anything rewrites the stored logs and feeds
     this.moveLocalLogs();
     this.applyDmHistory();
     void this.loadDmHistory();

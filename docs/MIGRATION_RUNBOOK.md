@@ -122,7 +122,7 @@ It only reads (GET requests), a few people at a time, and can take 15 minutes or
 1. Read the output. It prints totals only. `NOT REACHED` counts the feeds and reaction logs without an answer: what they hold is not in the copy. If it is much more than before, run it again; every run replaces the whole file. If a shared log or your blocklist does not answer, it stops and leaves the file as it was.
 2. The file is `ui/legacy-snapshot.json`. **Never commit it** (git ignores it): the repository is public and its history is permanent. It holds people's comments, likes and signatures; a sign-in certificate in it can name the address of the node its owner used. Keep it: `--prune` starts from it.
 3. Left out: everything by people you block (except the communities they created or moderate, or anyone could take their names), what you reported, edits of deleted posts, and private data (rooms, direct messages, inboxes, mail, devices are never read).
-4. Publish it (the certificates are taken out first):
+4. Publish it (a certificate that names a person's node is taken out first; the others stay, or nobody could check a Viso signature):
    ```bash
    fdev website init radica-legacy
    npm run legacy:publish   # prints the radica-legacy contract key
