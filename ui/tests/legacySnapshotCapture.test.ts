@@ -1,9 +1,8 @@
-// TASK-154 test-3: scripts/legacy-snapshot.mjs on fixtures (no node), and the committed copy itself.
+// TASK-154 test-3: scripts/legacy-snapshot.mjs on fixtures (no node).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import * as ed from "@noble/ed25519";
-import { capture, captureFeed, captureLog, pruneFile, reader, serialize } from "../scripts/legacy-snapshot.mjs";
+import { capture, captureFeed, captureLog, pruneFile, publishable, reader, serialize } from "../scripts/legacy-snapshot.mjs";
 import { bytesToHex, formatCommentSignatureMessage, formatLikeSignatureMessage, formatLogEntryMessage, verifyAuthorSignature } from "../src/crypto.ts";
 import { CURRENT, LEGACY } from "../src/legacy.ts";
 import { isSnapshotLog, type SnapshotFile } from "../src/legacySnapshot.ts";
@@ -384,11 +383,20 @@ async function check(f: SnapshotFile) {
   }
 }
 
-it("the committed ui/src/legacySnapshot.json is a valid copy, written by the script", async () => {
-  const raw = readFileSync(new URL("../src/legacySnapshot.json", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  const f = JSON.parse(raw) as SnapshotFile;
-  await check(f);
-  assert.equal(raw, serialize(f));
+it("what is published names no sign-in certificate, and Liliput's file only what it shows", async () => {
+  const cert = { base: "http://a-node.example:7509/", challenge: "wd1", ts: 1, sig: "00" };
+  const entry = await oldEntry("directory", BOB, "h", { type: "hello" });
+  const comment = await oldComment(BOB, "p1", "c1"), like = await oldLike(BOB, ALICE, "p1");
+  const key = `${BOB.pubkey}:c1`;
+  const file = snapshot({ directory: [{ ...entry, cert }] }, { [ALICE.pubkey]: { p1: { comments: { [key]: { ...comment, cert } }, likes: { [BOB.pubkey]: { ...like, cert } } }, p2: {} } });
+  const out = publishable(file);
+  assert.equal(JSON.stringify(out).includes("a-node"), false);
+  assert.deepEqual(out["legacy.json"].logs, { directory: [entry] });
+  assert.deepEqual(out["legacy.json"].feeds[ALICE.pubkey].p1, { comments: { [key]: comment }, likes: { [BOB.pubkey]: like } });
+  assert.deepEqual(out["liliput.json"], { feeds: { [ALICE.pubkey]: {
+    p1: { comments: { [key]: { author: BOB.pubkey, text: "text c1", timestamp: 100 } }, likes: { [BOB.pubkey]: { liked: true, ts: 100 } } },
+    p2: { comments: {}, likes: {} },
+  } } });
 });
 
 it("getAt (attester/src/freenetLog.js) asks for a log under the given build, only reads, and passes the node's error on", async () => {

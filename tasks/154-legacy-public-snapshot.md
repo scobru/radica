@@ -2,8 +2,8 @@
 
 **Status:** 🟢 DONE (2026-12-28)
 
-Code and tests only. **Not done yet, for the maintainer:** the capture against a real node has not been run, so the committed copy is empty
-and shows nothing (runbook, section 5.1). Stacked on PR #594 / TASK-148; whether the migration ships with it is still open.
+**Not done yet, for the maintainer:** the copy is captured (2026-12-28), but its container is not published, so nothing old shows (runbook,
+section 5.1). Stacked on PR #594 / TASK-148; whether the migration ships with it is still open.
 
 ## Context & Goal
 Feed v5 / log v4 (TASK-148) refuse old-format records: comments and likes with `v != 3`, and log entries with `v != 2` by anyone but
@@ -55,6 +55,20 @@ amended for these findings (marked "RC n").
     then its `checkJoined` could not run safely. It obeys `legacy_remove` because it runs the same `FreenetClient`.
 13. In Node `appPath()` is `RADICA_APP_PATH` unless `RADICA_WEB_URL` is set, so old log signatures verify as they are. In a testnet or dev
     build it is another path, and there the copy must stay off: it belongs to the published app's logs.
+
+## Amendment (2026-12-28, maintainer's decision): the copy lives on Freenet, not in the repository
+Wins over whatever below says that the file is committed, shipped with Radica or a chunk of it (requirements 2, 4 and 6, RC 11 and 12, the plan, core-1).
+- The capture writes `ui/legacy-snapshot.json`, which git ignores. `--pack` makes `ui/dist-legacy/` from it: `legacy.json` (no `cert`: some
+  name a private node address) and `liliput.json` (only what Liliput shows). `legacy:publish` / `legacy:update` publish it with the fdev key `radica-legacy`.
+- Clients read the container over the node's WebSocket (`webContainer.ts`), key in `ui/freenet-assets.json` `legacyKey`. No fingerprint is
+  pinned, so a removal needs no release. Signatures are checked at capture; after that the maintainer's signature on the container stands for them.
+- `getCommunities` no longer waits for the copy (a slow container would hold every list): the old ones show when it arrives. `createCommunity`,
+  `checkJoined`, `publishOwnCommunities` and `legacyRecordCount` still wait. A failed load is tried again after a minute.
+- An empty `legacyKey` means no copy; `split-freenet-dist.mjs app` then stops, except on a pull request, and so do the app builds on a tag.
+- Until the copy arrives, old bans, post removals and AI holds do not apply in communities that show without it (the built-in ones), and
+  whoever edits one of those then may overwrite an older description. Accepted: a few seconds at start, or while the container is unreachable.
+- When the copy loads after a failure, the client joins again and publishes its own communities, as it would have at start.
+- Honest limit to state: copies that others already downloaded may remain.
 
 ## Requirements
 1. **Capture script** `ui/scripts/legacy-snapshot.mjs`, run by the maintainer from a checkout, one command, against their own node. GET
@@ -182,3 +196,5 @@ layer 3, Report and Hide Author sit on the same cards. The capture leaves out wh
 - [x] [test] **test-4** (after: all): `npm test`, `npm run build` (own chunk for the copy), `npm run cli:build` in `ui/`; `npm test` in `attester/`; no diff in `contract/`, `log-contract/`, `ui/src/wasm/`, `ui/src/legacy.ts`; `CHANGELOG.md`, `README.md`, close the spec. The run against a real node is the maintainer's.
   > note (test): `attester/` passes 73 of 74 here; `imageScan.native.test.js` could not download its model in this environment (it does not touch this change).
   > note (ui): 7 app and 3 guide strings were added, so the fixed counts in `ui/tests/i18nBuild.test.ts` must become 3329 and 277.
+- [x] [core] **core-6** (after: core-4): the amendment.
+- [x] [test] **test-5** (after: core-6): `publishable`, the load over a container, the whole suite, a run on a real local node.

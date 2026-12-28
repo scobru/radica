@@ -176,6 +176,25 @@ test("checkJoined touches neither the log nor the node's list when the copy does
   assert.deepEqual(r.mine("communities"), []);
 });
 
+test("once the copy loads after a failure, a lost join and an unpublished community of mine are sent, once", async () => {
+  const me = person(71);
+  const r = client(snapshot({ communities: [await create(OWNER, "c_a")] }), me);
+  safeStorage.setItem("freenet_communities", JSON.stringify([{ id: "c_mine", name: "m", creator: me.pubkey }]));
+  r.fail(true);
+  r.c.setIdentity(me);
+  r.c.joinedReady = Promise.resolve();
+  r.c.joinedOnNode = new Set(["c_a"]);
+  r.c.logs.markLoaded("post-edits");
+  await take(r.c);
+  await settle();
+  assert.deepEqual(r.mine("communities"), []);
+  r.fail(false);
+  await r.c.legacy.ready();
+  await settle();
+  assert.equal(r.c.communitiesLoaded, true);
+  assert.deepEqual(r.mine("communities").map((b: any) => b.type).sort(), ["community_create", "community_join"]);
+});
+
 test("removing my old records: count, one signed entry, old joins forgotten and not published again", async () => {
   const me = person(58);
   const { c, mine, pushed } = client(

@@ -87,6 +87,31 @@ describe("legacySnapshot: the copy", () => {
     assert.equal(r.readies(), 1);
   });
 
+  it("a minute after a failed load, a read tries again by itself", async (ctx) => {
+    ctx.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+    let ok = false;
+    const r = rig(full(), async () => {
+      if (!ok) throw new Error("offline");
+      return full();
+    });
+    assert.equal(await r.copy.ready(), false);
+    ok = true;
+    ctx.mock.timers.setTime(60_999);
+    assert.deepEqual(r.copy.log("directory"), []);
+    assert.equal(r.loads(), 1);
+    ctx.mock.timers.setTime(61_000);
+    for (let i = 0; i < 3; i++) assert.deepEqual(r.copy.log("directory"), []); // one load, however many reads
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual([r.loads(), r.readies(), r.copy.log("directory").length], [2, 1, 2]);
+  });
+
+  it("is off, and known to be empty, while no container key is set", async () => {
+    let readies = 0;
+    const copy = new LegacySnapshot({ removed: () => new Set(), onReady: () => void readies++ }); // the real load; this run defines no key
+    assert.equal(await copy.ready(), true);
+    assert.deepEqual([copy.log("communities"), copy.feed(B), copy.countOf(A), readies], [[], undefined, 0, 0]);
+  });
+
   it("a file of another version is not used", async () => {
     const r = rig({ ...full(), v: 2 });
     assert.equal(await r.copy.ready(), false);

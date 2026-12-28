@@ -246,9 +246,14 @@ export class FreenetClient {
     removed: () => this.legacyRemoved(),
     onReady: () => {
       this.applyLog("directory");
+      // what gave up while the copy could not be loaded
+      if (this.joinedMissed) void this.checkJoined();
+      if (this.ownMissed) void this.publishOwnCommunities(this.me);
       this.notifyListeners();
     },
   });
+  private joinedMissed = false;
+  private ownMissed = false;
   private logs = new LogStore({
     frozen: (name) => this.legacy.log(name),
     storage: {
@@ -896,7 +901,9 @@ export class FreenetClient {
   /** Communities I created before they lived on the network: publish them once. Without the copy of the old records an
    *  old one would look unpublished. */
   private async publishOwnCommunities(me: string): Promise<void> {
-    if (!(await this.legacy.ready()) || this.me !== me) return;
+    this.ownMissed = false;
+    if (!(await this.legacy.ready())) return void (this.ownMissed = true);
+    if (this.me !== me) return;
     const local: Community[] = JSON.parse(localStorage.getItem("freenet_communities") || "[]");
     const known = new Set(this.foldedCommunities().map((c) => c.id));
     for (const c of local) {
@@ -3715,8 +3722,7 @@ export class FreenetClient {
   // ---- Decentralized Communities & Moderation ----
 
   public async getCommunities(): Promise<Community[]> {
-    void this.refreshLog("communities");
-    await this.legacy.ready();
+    void this.refreshLog("communities"); // the old ones show when their copy arrives (`onReady`)
     // until the network's log is in, the communities I joined come from what my node remembers
     const early = (c: Community) => !this.communitiesLoaded && this.joinedOnNode.has(c.id) && !c.members.includes(this.me);
     // "system" is the seed communities' creator, not a person: it must not count as a member
@@ -3738,7 +3744,8 @@ export class FreenetClient {
   /** After the network's log came in: join again where my join was lost (no join or leave of mine in the log), then
    *  remember what the log says. */
   private async checkJoined(): Promise<void> {
-    if (!(await this.legacy.ready())) return; // my old joins are unknown: the node's list must not be shortened
+    this.joinedMissed = false;
+    if (!(await this.legacy.ready())) return void (this.joinedMissed = true); // my old joins are unknown: the node's list must not be shortened
     await this.joinedReady; // or the node's list would be overwritten before it is read
     this.communitiesLoaded = true;
     const mine = new Set<string>();
@@ -3771,7 +3778,7 @@ export class FreenetClient {
     return this.legacy.countOf(this.me);
   }
 
-  /** Hide my old public records in every Radica, for good (`foldLegacyRemoved`); the next release's copy leaves them out. */
+  /** Hide my old public records in every Radica, for good (`foldLegacyRemoved`); the next version of the copy leaves them out. */
   public async removeLegacyRecords(): Promise<void> {
     await this.logAppend("post-edits", { type: "legacy_remove" }, { flush: true });
     if (this.hasLoadedLog("communities")) await this.checkJoined(); // my node forgets the old joins

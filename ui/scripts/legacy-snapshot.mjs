@@ -1,11 +1,12 @@
-// Makes ui/src/legacySnapshot.json: the fixed copy of the old-format public records that feed v5 / log v4 refuse
+// Makes ui/legacy-snapshot.json (git-ignored: people's records stay out of the public repository): the fixed copy of the old-format public records that feed v5 / log v4 refuse
 // (TASK-154, docs/MIGRATION_RUNBOOK.md). It sends only GET requests to your own node: it never signs or publishes.
 //   npm run legacy:snapshot                       read the old contracts and write the file (before publishing v5 / v4)
+//   npm run legacy:pack                           make ui/dist-legacy, what `npm run legacy:publish` / `legacy:update` publish
 //   npm run legacy:snapshot -- --prune            only take out who asked for removal since
 //   … --remove <pubkey>                           also take out everything of this person (repeatable, with either)
 // Needs: npm ci --ignore-scripts --prefix attester && npm ci --ignore-scripts --prefix ui
 // Prints totals only. FREENET_WS changes the node address.
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { blake3 } from "@noble/hashes/blake3.js";
@@ -116,6 +117,29 @@ export function serialize(file) {
   const logs = Object.fromEntries(Object.entries(file.logs).map(([n, es]) => [n, [...es].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1))]));
   const sorted = (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
   return `${JSON.stringify({ ...file, logs }, sorted, 1)}\n`;
+}
+
+/** What gets published of the copy: `legacy.json` for Radica without the sign-in certificates, which can name a person's node
+ *  and are not needed once the signatures are checked, and `liliput.json` with only what Liliput shows. */
+export function publishable(file) {
+  const map = (o, f) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, f(v)]));
+  const bare = ({ cert: _, ...r }) => r;
+  const posts = (comment, like) => map(file.feeds, (ps) => map(ps, (p) => ({ comments: map(p.comments, comment), likes: map(p.likes, like) })));
+  return {
+    "legacy.json": { v: file.v, made: file.made, logs: map(file.logs, (es) => es.map(bare)), feeds: posts(bare, bare) },
+    "liliput.json": { feeds: posts(({ author, text, timestamp }) => ({ author, text, timestamp }), ({ liked, ts }) => ({ liked, ts })) },
+  };
+}
+
+function pack(from) {
+  const file = JSON.parse(readFileSync(from, "utf8"));
+  if (file.v !== 1 || !file.logs?.communities?.length) throw new Error("ui/legacy-snapshot.json is not a filled copy: run npm run legacy:snapshot first.");
+  const out = new URL("../dist-legacy/", import.meta.url);
+  mkdirSync(out, { recursive: true });
+  for (const [name, data] of Object.entries(publishable(file))) writeFileSync(new URL(name, out), JSON.stringify(data));
+  writeFileSync(new URL("index.html", out), "<!doctype html><meta charset=utf-8><title>Radica: old records</title><p>Old public records Radica shows, read only.</p>\n");
+  printTotals(file);
+  console.log(`Ready to publish: ${fileURLToPath(out)}`);
 }
 
 /** Thrown when the node gave no answer for a contract, which says nothing about whether it exists. */
@@ -233,17 +257,21 @@ function printTotals(file) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { prune: { type: "boolean" }, remove: { type: "string", multiple: true } } });
+  const { values } = parseArgs({ options: { pack: { type: "boolean" }, prune: { type: "boolean" }, remove: { type: "string", multiple: true } } });
   const remove = (values.remove ?? []).map((k) => k.toLowerCase());
   if (remove.some((k) => !HEX64.test(k))) throw new Error("--remove takes a public key: 64 hex digits.");
   if (appPath() !== RADICA_APP_PATH) throw new Error("Unset RADICA_WEB_URL: the copy is of the published Radica only.");
+  const target = new URL("../legacy-snapshot.json", import.meta.url);
+  if (values.pack) {
+    if (values.prune || remove.length) throw new Error("--pack goes alone: run --prune or --remove first, then npm run legacy:pack.");
+    return pack(target);
+  }
   const { openLogs } = await import("../../attester/src/freenetLog.js");
   const wasm = (f) => fileURLToPath(new URL(`../src/wasm/${f}`, import.meta.url));
   const nodeWs = process.env.FREENET_WS || "ws://127.0.0.1:7509/v1/contract/command";
   const net = await openLogs({ nodeWs, app: RADICA_APP_PATH, logWasm: wasm("log.wasm"), feedWasm: wasm("contract.wasm"), timeoutMs: 20_000, log: () => {} });
   const connect = net.connect;
   const read = reader({ ...net, connect: () => connect().catch(() => { throw new Error(`Cannot reach the Freenet node at ${nodeWs}: is it running?`); }) });
-  const target = new URL("../src/legacySnapshot.json", import.meta.url);
 
   let file;
   if (values.prune) {

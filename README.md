@@ -154,7 +154,7 @@ This repository is an architectural rewrite. The legacy Node.js/Express and Mong
 ### 18. 💾 State Backup & Migration Notices
 - **Download / restore backup** (Identity & keys): posts, profile, chats, room keys, mail and settings in one unencrypted file (keep it private; it holds no identity key). Restore merges without wiping and republishes to the current contracts.
 - **Migration banner**: a maintainer-signed notice warns on Feed and Messenger before a planned contract migration.
-- **Old public records**: Radica can show comments, likes, community pages and badges that new contracts refuse from a read-only copy it ships (empty until the maintainer captures it, see `docs/MIGRATION_RUNBOOK.md`). **Identity → Access & backup → Remove my old public records** hides yours; the button shows only if the copy holds some.
+- **Old public records**: Radica can show comments, likes, community pages and badges that new contracts refuse from a read-only copy in a web container of its own, `radica-legacy` (not published yet, see `docs/MIGRATION_RUNBOOK.md` section 5.1). **Identity → Access & backup → Remove my old public records** hides yours; the button shows only if the copy holds some.
 
 ### 19. 🐘 Follow Mastodon Accounts (fedlink)
 - **Your persona on the fediverse**: [fedlink](https://github.com/free-network/fedlink) mirrors every Radica persona as `@name@radica.<bridge>`. In **Identity → Fediverse** you claim that account with your persona (Viso or local, no badge needed) and follow anyone on Mastodon, GoToSocial and other ActivityPub servers by `user@host` or profile address; the tab lists who you follow (pending or accepted), who follows you, the bridge's limits (100 follows and unfollows and 500 likes a day, 2000 followed accounts) and any error it reports.
@@ -311,7 +311,7 @@ npm run freenet:filter:publish   # prints the radica-filter contract key
 npm run freenet:litert:publish   # prints the radica-litert contract key
 ```
 
-Put the keys in `ui/freenet-assets.json` (`"key"` for radica-assets, `"filterKey"`, `"litertKey"`), commit it, then publish Radica as usual. `freenet:update` refuses to publish when a container's files changed (e.g. after upgrading the moderator package) and names the `npm run freenet:<name>:update` to run first, and when a key is missing. The fingerprint covers the exact bytes, and the build gives the same ones on Windows, Linux and macOS.
+Put the keys in `ui/freenet-assets.json` (`"key"` for radica-assets, `"filterKey"`, `"litertKey"`), commit it, then publish Radica as usual. `freenet:update` refuses to publish when a container's files changed (e.g. after upgrading the moderator package) and names the `npm run freenet:<name>:update` to run first, and when a key is missing (`"legacyKey"`, the copy of the old public records, included: `docs/MIGRATION_RUNBOOK.md` section 5.1). The fingerprint covers the exact bytes, and the build gives the same ones on Windows, Linux and macOS.
 
 **Post translation** runs on the reader's device with [Bergamot](https://browser.mt/) (Mozilla's Firefox Translations engine): its engine is in `radica-assets`, and each language's models (to and from English, ~44 MB) are a web container of their own, `radica-lang-<code>`, published once. Languages: `it es fr de pt` (English is the pivot). There is one Portuguese model for both countries: Brazilian posts are recognised, and translations into Portuguese may mix Brazilian and European forms.
 

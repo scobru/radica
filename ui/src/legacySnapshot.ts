@@ -1,5 +1,6 @@
 // The fixed copy of the old-format public records that feed v5 / log v4 refuse (TASK-154): read only, merged into what
 // readers get and never into storage or a push. Made by `scripts/legacy-snapshot.mjs`, which imports the rules below.
+// It is in a web container of its own (radica-legacy), not in the repository or the app: whoever asks can be taken out of it.
 
 import type { LogEntry } from "./logfold.ts";
 import type { Comment, Like } from "./types.ts";
@@ -46,8 +47,19 @@ export function removedWith(name: string, e: LogEntry, pk: string): boolean {
 }
 
 const NONE: LogEntry[] = [];
-const loadFile = (): Promise<SnapshotFile> =>
-  import("./legacySnapshot.json", { with: { type: "json" } }).then((m) => m.default as unknown as SnapshotFile);
+declare const __RADICA_LEGACY_KEY__: string;
+/** Key of the radica-legacy container (ui/freenet-assets.json); "" before it is published: then there is no copy. */
+const KEY = typeof __RADICA_LEGACY_KEY__ === "string" ? __RADICA_LEGACY_KEY__ : "";
+const RETRY_MS = 60_000;
+
+/** As a contract over the node's WebSocket, which works wherever the client runs. No fingerprint is pinned, or a removal
+ *  would need a new Radica: the node takes the container only with the maintainer's signature. */
+async function loadFile(): Promise<SnapshotFile> {
+  const { fetchContainerState, unpackWebContainer } = await import("./webContainer.ts");
+  const bytes = (await unpackWebContainer(await fetchContainerState(KEY))).get("legacy.json");
+  if (!bytes) throw new Error("legacy.json is not in the container");
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
 
 export interface LegacySnapshotDeps {
   load?: () => Promise<SnapshotFile>;
@@ -60,7 +72,7 @@ export class LegacySnapshot {
   private readonly deps: LegacySnapshotDeps;
   private file: SnapshotFile | undefined;
   private loading: Promise<boolean> | undefined;
-  private asked = false;
+  private askAt = 0; // when a read may start a load (again)
   private removedKey = "";
   private logCache = new Map<string, LogEntry[]>();
   private feedCache = new Map<string, SnapshotPosts>();
@@ -71,7 +83,7 @@ export class LegacySnapshot {
 
   /** The copy is of the published app's contracts: a testnet or dev build has other ones. */
   private on(): boolean {
-    return appPath() === RADICA_APP_PATH;
+    return appPath() === RADICA_APP_PATH && !!(this.deps.load || KEY);
   }
 
   /** Whether the copy is known (also when it does not apply here). Never rejects; after a failure the next call tries again. */
@@ -81,23 +93,24 @@ export class LegacySnapshot {
   }
 
   private async load(): Promise<boolean> {
-    this.asked = true;
+    this.askAt = Infinity;
     try {
       const file = await (this.deps.load ?? loadFile)();
       if (file?.v !== 1) throw new Error("unknown format");
       this.file = file;
     } catch (e) {
       console.warn("[Radica] Could not load the copy of the old records", e);
+      this.askAt = Date.now() + RETRY_MS;
       return false;
     }
     this.deps.onReady();
     return true;
   }
 
-  /** The loaded copy; the first read starts the load. */
+  /** The loaded copy; the first read starts the load, and a later one tries again a minute after a failure. */
   private current(): SnapshotFile | undefined {
     if (!this.on()) return undefined;
-    if (!this.asked) void this.ready(); // once: a reader asks on every draw, so only `ready` tries again
+    if (!this.file && Date.now() >= this.askAt) void this.ready(); // a reader asks on every draw
     return this.file;
   }
 

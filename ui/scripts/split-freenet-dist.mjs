@@ -94,6 +94,11 @@ if (CONTAINERS.includes(mode)) {
     console.error(`No key in ui/freenet-assets.json for: ${missing.map((c) => `radica-${c} ("${KEY_FIELD[c]}")`).join(", ")}. Publish those containers first (README).`);
     process.exit(1);
   }
+  // without the old records' copy anyone could take an old community's name (TASK-154); a pull request only tries the build
+  if (!cfg.legacyKey) {
+    console.error('No "legacyKey" in ui/freenet-assets.json: publish radica-legacy first (docs/MIGRATION_RUNBOOK.md, section 5.1).');
+    if (process.env.GITHUB_EVENT_NAME !== "pull_request") process.exit(1);
+  }
   const stale = CONTAINERS.filter((c) => cfg.fingerprints?.[c] !== fingerprintOfFiles(all.filter((rel) => containerOf(rel) === c)));
   if (stale.length) {
     console.error(`The files of ${stale.map((c) => `radica-${c}`).join(", ")} changed since it was last published. Run first: ${stale.map((c) => `npm run freenet:${c}:update`).join(" && ")}`);

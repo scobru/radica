@@ -34,7 +34,7 @@ own node ([attester/README.md](../attester/README.md#run)).
 ## 2. Publish the web app
 
 Follow [README: Publish to Freenet](../README.md#5-publish-to-freenet). It needs `fdev` and fdev website keys:
-`radica` (its name sets the app address), `radica-assets`, `radica-filter`, `radica-litert` and one
+`radica` (its name sets the app address), `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy` and one
 `radica-lang-<code>` per language. The extra containers' keys go in `ui/freenet-assets.json`.
 
 If the `radica` key is lost, the app can no longer be updated at the same address. Back it up first (section 8).
@@ -134,7 +134,7 @@ Back these up; never commit them or paste them in logs or issues.
 
 | Item | Where | Details |
 |---|---|---|
-| fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [README §5](../README.md#5-publish-to-freenet) |
+| fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [README §5](../README.md#5-publish-to-freenet) |
 | `attester.key` (receipts, handle attestations) | `/data/attester.key` (`attester-data` volume) | [attester](../attester/README.md#run) |
 | `moderator.key` (AI helper reports) | `/data/moderator.key` | [attester](../attester/README.md#ai-moderation-helper) |
 | `OPENROUTER_API_KEY`, `GITHUB_TOKEN` (optional) | environment | [attester](../attester/README.md#ai-moderation-helper) |
