@@ -103,11 +103,15 @@ Verify untouched invariants:
 ```bash
 git diff origin/master --stat -- \
   ui/src/wasm/media.wasm ui/src/wasm/identity.wasm ui/src/wasm/ante-delegate.wasm ui/src/wasm/ghostkey.wasm \
-  delegate/ ui/src/whoiam.ts package.json
+  delegate/ ui/src/whoiam.ts
 # Must produce no output
+git diff origin/master -- package.json
+# Must show only the four added `legacy:*` scripts (section 5.1)
 ```
 
-### 5.1 Capture the old public records (`TASK-154`)
+### 5.1 Capture the old public records (`TASK-154`) — *Completed (2026-12-28)*
+
+> **Already done, nothing to repeat for the release.** The copy is published as `CKP3cxDoyngtJbWmpfdMmDkuwWTydM6tDrcPUCrcqeGB`, read back identical through the public gateway, and its key is in `ui/freenet-assets.json` and in Liliput's PR. The steps below record how it was made. From now on change it only with `npm run legacy:update` (section 7.4); `radica-legacy` exists, so there is no `fdev website init` to run.
 
 v5 / v4 refuse old-format comments, likes and log entries. Radica and Liliput show the public ones from a fixed, read-only copy in a web container of its own, `radica-legacy`. Make it **before publishing** (and as late as possible), from a checkout of the PR, with your own node running (Node 22 or newer, also on Windows):
 
@@ -138,23 +142,26 @@ Do not run the full capture again after publishing: use `--prune` (section 7.4).
 
 1. **Merge the PR** (`feat/contract-rekey-security-migration`) into `master` (only after Phase 1 and Phase 2 are all green).
 2. The migration entry in `ui/src/updates.ts` is dated 2026-12-30: change it if you publish on another day. Then **publish Radica's web container** (same address `Ex88TLL48HQPA6CuYQuhc2zKFjcEdUeHbreNBrfVL2Sw`):
-   - Recommended: trigger the **`Publish to Freenet`** GitHub Action (`.github/workflows/freenet-publish.yml`) on `master` or push a `v*` tag.
+   - Recommended: GitHub → Actions → **Publish to Freenet** → **Run workflow** on `master` (`.github/workflows/freenet-publish.yml`).
+   - Do not push a `v*` tag for this step: it also starts `desktop.yml`, which builds the desktop and Android apps and releases them, before steps 3 to 5 are done. Push the tag at step 6.
    - Or manually: `npm run freenet:update` (never `fdev website init`).
 3. **Redeploy backend services** from the merged commit (so they pick up the new `ui/src/wasm/{contract,log}.wasm`, `ui/src/legacy.ts`, and `shared/legacyFilter.js`):
    - `attester` (now also includes `"notices"` in `OWNED_LOGS`, probes legacy `people` alongside `directory`, and sanitizes pushed legacy logs)
    - `bridge-matrix`
    - `bridge-telegram`
    - `archive`
-4. **Deploy updated `fedlink` and re-point its Radica source** (see [`docs/SELF-HOSTING.md` §7](SELF-HOSTING.md#7-fedlink-mastodon-and-the-fediverse)):
+4. **Deploy updated `fedlink`, then re-point its Radica source** (your own bridge: see [`docs/SELF-HOSTING.md` §7](SELF-HOSTING.md#7-fedlink-mastodon-and-the-fediverse)):
    ```bash
    npm ci --prefix ui && npm run fedlink:setup
    # Adds/updates source "radica" -> C1YAvpMCrMzAwKYdzFyaVF5nZTuGF1Y2nt1kgXPGgUP2
    ```
+   The default bridge, `freenet-fedlink.com`, is updated by whoever has access to its server:
+   - Follow "Update procedure" in fedlink's [`fedlink-update` skill](https://github.com/scobru/fedlink/blob/trunk/.agents/skills/fedlink-update/SKILL.md). Production is built from `free-network/fedlink` `trunk`, not from the `scobru/fedlink` fork; the merge of section 4 is there, but merging does not deploy it.
+   - Its admin API listens on `127.0.0.1:9100`, not on the script's default 8081, and the script only talks to `127.0.0.1`. Run it where that port is reachable (on the server, or through a tunnel to it): `npm run fedlink:setup -- --admin-port 9100`.
 5. **Monitor attester sweep logs** until public logs and known feeds have carried forward cleanly:
    - Watch `[sweep]` lines in `attester` logs for errors, unexpected rejections, or stalls.
 6. **Release updated clients:**
-   - Desktop (`Radica Desktop` / `Radica Messenger`)
-   - Android APKs
+   - Desktop (`Radica Desktop` / `Radica Messenger`) and Android APKs: push the `v*` tag (`v` plus the version in `package.json`). It also publishes the web app again, from the tagged commit.
    - Terminal chat (`ui/cli`)
    - Liliput: merge and release [`scobru/liliput#65`](https://github.com/scobru/liliput/pull/65) right after Radica is published, never before (it pins these contract hashes and ships the wasm files)
 
