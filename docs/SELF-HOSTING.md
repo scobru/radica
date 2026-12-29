@@ -41,13 +41,13 @@ Feed v5 / log v4 (planned for 2026-12-30) is such a change; the full order is in
 
 ## 1. Freenet node
 
-Run a node: the desktop app ([README: Launch the Desktop App](../README.md#6-launch-the-desktop-app-rust--freenet-node))
+Run a node: the desktop app ([Launch the Desktop App](DEVELOPMENT.md#launch-the-desktop-app-rust--freenet-node))
 starts or installs one, or install Freenet yourself. The attester's Docker compose and its CapRover app bring their
 own node ([attester/README.md](../attester/README.md#run)).
 
 ## 2. Publish the web app
 
-Follow [README: Publish to Freenet](../README.md#5-publish-to-freenet). It needs `fdev` and fdev website keys:
+Follow [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet). It needs `fdev` and fdev website keys:
 `radica` (its name sets the app address), `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy` and one
 `radica-lang-<code>` per language. The extra containers' keys go in `ui/freenet-assets.json`.
 
@@ -114,7 +114,7 @@ fedlink is a separate project: [github.com/free-network/fedlink](https://github.
 
 Running one is optional: Radica uses `freenet-fedlink.com` by default (`DEFAULT_FEDLINK_BRIDGE` in
 `ui/src/fedlinkConfig.ts`) and needs no configuration for it. To develop, use the testnet, which starts its own bridge
-([README: Testnet fediverse](../README.md)), never the default one.
+([Testnet fediverse](TESTING.md#local-testnet-developers)), never the default one.
 
 1. **Build** the bridge, admin UI and portal: `nix build .#fedlink-bridge .#fedlink-admin .#fedlink-portal`.
    Radica's claim/follow flow runs through the portal, so `portal` is required.
@@ -147,7 +147,7 @@ Back these up; never commit them or paste them in logs or issues.
 
 | Item | Where | Details |
 |---|---|---|
-| fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [README §5](../README.md#5-publish-to-freenet) |
+| fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet) |
 | `attester.key` (receipts, handle attestations) | `/data/attester.key` (`attester-data` volume) | [attester](../attester/README.md#run) |
 | `moderator.key` (AI helper reports) | `/data/moderator.key` | [attester](../attester/README.md#ai-moderation-helper) |
 | `OPENROUTER_API_KEY`, `GITHUB_TOKEN` (optional) | environment | [attester](../attester/README.md#ai-moderation-helper) |

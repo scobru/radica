@@ -91,7 +91,7 @@ if (CONTAINERS.includes(mode)) {
 } else if (mode === "app") {
   const missing = CONTAINERS.filter((c) => !cfg[KEY_FIELD[c]]);
   if (missing.length) {
-    console.error(`No key in ui/freenet-assets.json for: ${missing.map((c) => `radica-${c} ("${KEY_FIELD[c]}")`).join(", ")}. Publish those containers first (README).`);
+    console.error(`No key in ui/freenet-assets.json for: ${missing.map((c) => `radica-${c} ("${KEY_FIELD[c]}")`).join(", ")}. Publish those containers first (docs/DEVELOPMENT.md).`);
     process.exit(1);
   }
   // without the old records' copy anyone could take an old community's name (TASK-154); a pull request only tries the build

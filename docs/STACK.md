@@ -9,7 +9,7 @@ its source as a file or symbol. A change that makes a claim here false updates i
 ## 1. Legend
 
 - **[code]**: checked in this repository's code; the file or symbol follows.
-- **[docs]**: taken from README, `CONTEXT.md`, `docs/SELF-HOSTING.md` or a task spec; not re-checked in code.
+- **[docs]**: taken from README, `docs/FEATURES.md`, `docs/DEVELOPMENT.md`, `docs/TESTING.md`, `docs/ECOSYSTEM.md`, `CONTEXT.md`, `docs/SELF-HOSTING.md` or a task spec; not re-checked in code.
 - **[open]**: not verified; all of them are gathered in section 13.
 
 In tables, `—` means this doc has no checked fact for that cell. The diagrams and the "In words" line under each
@@ -99,7 +99,7 @@ node's `authToken` from its own URL query and sends it on every socket, `""` rat
   by name, each as `name + "\0" + bytes`, root `index.html` left out **[code]** (`ui/scripts/heavy.mjs`
   `fingerprintOf`).
 - Sizes: assets ~11 MiB, filter ~28 MiB, litert ~18 MiB, each language ~44 MB, app ~8 MB **[docs]**
-  ([README §5](../README.md#5-publish-to-freenet)).
+  ([Publish to Freenet](DEVELOPMENT.md#publish-to-freenet)).
 - A node refuses a container that unpacks to over 48 MiB, holds a file over 32 MiB or has over 4096 entries; the split
   keeps room under that **[code]** (`ui/scripts/heavy.mjs` `LIMITS`).
 
@@ -363,7 +363,7 @@ over a second WebSocket; the services use a separate node without hosted mode, a
 | fedlink | the fediverse, over ActivityPub; Radica reaches fedlink only through Freenet **[docs]** ([CONTEXT.md Fediverse](../CONTEXT.md#fediverse-task-105)) | — |
 | Fediverse pictures | nothing: the bridge's copy is read from Freenet **[code]** (`ui/src/fediGlue.ts`). Without a copy, a fetch to the remote server on tap, no cookies, no referrer, which the node's CSP blocks | — |
 | Spore shared station invite | Spore's web listener **[docs]** ([CONTEXT.md Spore Radio](../CONTEXT.md#spore-radio-task-085-task-116)) | the listener's IP **[docs]** |
-| SporeFM link | the SporeFM site, opened in the browser from the Radio page **[code]** (`ui/src/sporeRadio.ts` `SPOREFM_URL`) | the visitor's IP **[docs]** ([README](../README.md)) |
+| SporeFM link | the SporeFM site, opened in the browser from the Radio page **[code]** (`ui/src/sporeRadio.ts` `SPOREFM_URL`) | the visitor's IP **[docs]** ([ECOSYSTEM.md](ECOSYSTEM.md)) |
 | Attester | OpenRouter and a Base RPC **[code]** (`attester/src/main.js`) | — |
 | Desktop downloads | Freenet from GitHub releases, refused without `SHA256SUMS.txt.sig` **[code]** (`apps/desktop/src/release.rs`); rtc-node (above) | — |
 | Donate app | a static page outside Freenet; the donation contract on Base **[docs]** ([CONTEXT.md Supporters](../CONTEXT.md#supporters)) | — |
@@ -444,19 +444,19 @@ which reaches the fediverse, not websites **[docs]** (`tasks/129-stack-page.md`,
 
 | Part | Directory | Design doc |
 |---|---|---|
-| Web app | [`ui/src/`](../ui/src/) | [README](../README.md), [CONTEXT.md](../CONTEXT.md) |
+| Web app | [`ui/src/`](../ui/src/) | [FEATURES.md](FEATURES.md), [CONTEXT.md](../CONTEXT.md) |
 | Contract wasm in the app | [`ui/src/wasm/`](../ui/src/wasm/) | [`ui/src/legacy.ts`](../ui/src/legacy.ts) |
 | Feed contract | [`contract/`](../contract/) | [`tasks/010-contract-v2-migration.md`](../tasks/010-contract-v2-migration.md) |
 | Log contract | [`log-contract/`](../log-contract/) | [CONTEXT.md Decisions](../CONTEXT.md#decisions) |
-| Media contract | [`media-contract/`](../media-contract/) | [README §3](../README.md#3-contract-compilation--testing) |
+| Media contract | [`media-contract/`](../media-contract/) | [Contract Compilation](DEVELOPMENT.md#contract-compilation--testing) |
 | Identity delegate | [`delegate/`](../delegate/) | [CONTEXT.md Device storage](../CONTEXT.md#device-storage) |
 | GhostKey | [`ghostkey-wasm/`](../ghostkey-wasm/) | — |
 | Shared protocol | [`shared/`](../shared/) | [CONTEXT.md Decisions](../CONTEXT.md#decisions) |
-| Container split | [`ui/scripts/heavy.mjs`](../ui/scripts/heavy.mjs), [`ui/scripts/split-freenet-dist.mjs`](../ui/scripts/split-freenet-dist.mjs), [`ui/freenet-assets.json`](../ui/freenet-assets.json) | [README §5](../README.md#5-publish-to-freenet) |
-| Desktop app | [`apps/desktop/`](../apps/desktop/) | [README §6](../README.md#6-launch-the-desktop-app-rust--freenet-node) |
-| Android app | [`apps/android/`](../apps/android/) | [README §6](../README.md#6-launch-the-desktop-app-rust--freenet-node) |
-| Terminal chat | [`ui/cli/`](../ui/cli/) | [README §7](../README.md#7-terminal-chat) |
-| Testnet and harness | [`ui/testnet/`](../ui/testnet/), [`ui/scripts/testnet.mjs`](../ui/scripts/testnet.mjs), [`ui/scripts/harness.mjs`](../ui/scripts/harness.mjs) | [README §8](../README.md#8-local-testnet-developers) |
+| Container split | [`ui/scripts/heavy.mjs`](../ui/scripts/heavy.mjs), [`ui/scripts/split-freenet-dist.mjs`](../ui/scripts/split-freenet-dist.mjs), [`ui/freenet-assets.json`](../ui/freenet-assets.json) | [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet) |
+| Desktop app | [`apps/desktop/`](../apps/desktop/) | [Desktop App](DEVELOPMENT.md#launch-the-desktop-app-rust--freenet-node) |
+| Android app | [`apps/android/`](../apps/android/) | [Desktop App](DEVELOPMENT.md#launch-the-desktop-app-rust--freenet-node) |
+| Terminal chat | [`ui/cli/`](../ui/cli/) | [Terminal Chat](DEVELOPMENT.md#terminal-chat) |
+| Testnet and harness | [`ui/testnet/`](../ui/testnet/), [`ui/scripts/testnet.mjs`](../ui/scripts/testnet.mjs), [`ui/scripts/harness.mjs`](../ui/scripts/harness.mjs) | [Local testnet](TESTING.md#local-testnet-developers) |
 | Attester | [`attester/`](../attester/) | [`attester/README.md`](../attester/README.md) |
 | Archive | [`archive/`](../archive/) | [`archive/README.md`](../archive/README.md) |
 | Matrix bridge | [`bridge-matrix/`](../bridge-matrix/) | [`bridge-matrix/README.md`](../bridge-matrix/README.md) |

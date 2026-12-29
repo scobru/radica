@@ -77,7 +77,7 @@ test("docs/STACK.md: paths, links, Mermaid fences, legend and sections hold", ()
 test("the check bites: a missing path, an unfenced or unclosed diagram, a lost summary or section", () => {
   assert.ok(problems(doc.replace("`ui/src/network.ts`", "`ui/src/nope.ts`")).includes("missing path ui/src/nope.ts"));
   assert.ok(problems(doc.replace("](../ui/src/)", "](../ui/nope/)")).includes("broken link ../ui/nope/"));
-  assert.ok(problems(doc.replace("#5-publish-to-freenet", "#5-nope")).includes("broken anchor ../README.md#5-nope"));
+  assert.ok(problems(doc.replace("#publish-to-freenet", "#nope")).includes("broken anchor DEVELOPMENT.md#nope"));
   assert.match(problems(doc.replace("```mermaid\nflowchart LR", "```\nflowchart LR")).join(), /not fenced ```mermaid/);
   assert.match(problems(doc.replace("```mermaid\nsequenceDiagram", "sequenceDiagram")).join(), /Mermaid outside a fence/);
   assert.match(problems(doc.replace('without token"| SN\n```', 'without token"| SN')).join(), /unclosed fence/);
