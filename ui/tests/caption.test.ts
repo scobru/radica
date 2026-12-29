@@ -223,6 +223,8 @@ test("trendingTags counts distinct authors in the last week, needs two of them",
     p("b", "#radica"), p("d", "#old", 9), p("e", "#old", 8),
   ];
   assert.deepEqual(trendingTags(posts, now), ["Freenet", "radica"]);
+  const invite = "http://127.0.0.1:7509/v1/contract/web/x/#join_room=privroom_1_a&key=00";
+  assert.deepEqual(trendingTags([p("a", `come in ${invite}`), p("b", `${invite} #join`)], now), []); // a link is not a hashtag
 });
 
 test("caption: a Radica permalink shows who wrote the post, not the contract id", () => {

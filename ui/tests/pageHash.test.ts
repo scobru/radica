@@ -16,10 +16,10 @@ const PK = "ab".repeat(32);
 const PK2 = "0123456789abcdef".repeat(4);
 const PK_UPPER = PK.toUpperCase();
 
-test("PAGE_NAMES lists the 19 rail pages and ROUTE_KEYS the 10 route keys", () => {
-  assert.equal(PAGE_NAMES.length, 19);
-  assert.equal(new Set(PAGE_NAMES).size, 19);
-  for (const n of ["chat", "mail", "notifs", "identity", "settings", "updates", "support", "guide", "greenhouse", "apps", "media", "tree", "communities", "articles", "music", "tube", "blocklists", "welcome", "debug"]) {
+test("PAGE_NAMES lists the 20 rail pages and ROUTE_KEYS the 10 route keys", () => {
+  assert.equal(PAGE_NAMES.length, 20);
+  assert.equal(new Set(PAGE_NAMES).size, 20);
+  for (const n of ["chat", "mail", "notifs", "identity", "settings", "updates", "support", "guide", "greenhouse", "apps", "media", "tree", "communities", "articles", "music", "tube", "rooms", "blocklists", "welcome", "debug"]) {
     assert.ok((PAGE_NAMES as readonly string[]).includes(n), n);
   }
   assert.deepEqual([...ROUTE_KEYS], ["page", "user", "wall", "post", "author", "article", "greenhouse", "seed", "board", "fedi"]);

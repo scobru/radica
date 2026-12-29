@@ -24,6 +24,7 @@ import { initShortcuts } from "./shortcuts";
 import { parseArticleCaption, renderArticleFeedCardHtml } from "./articles.ts";
 import { createReelsPlayer } from "./reelsPlayer.ts";
 import { createTubePage } from "./tubePage.ts";
+import { createRoomsPage } from "./roomsPage.ts";
 import { isVideoReelPost } from "./reels.ts";
 import {
   addItemToBoard,
@@ -221,7 +222,7 @@ import { classifyMomentFile, forgetVideoUrl, playVideo, prepareVideo, publishVid
 import { LANGS, readerLang, translatableFrom, translateText } from "./translate.ts";
 import { initPostActions, toggleCommentLikeFromButton, deleteCommentFromCard, modDeleteFromCard, deletePostFromCard, toggleLikeFromCard, toggleDislikeFromCard, submitCommentFromCard, openSharePostModal, reactionsByHtml, editingCommentsOf, collapsedKeysForPost, commentThreadStateOf, commentReplyBannerHtml, commentEditBtnHtml, commentEditorHtml } from "./postActions.ts";
 import { initCommunities, selectCommunity, renderCommunities, populateEventRoomPicker } from "./communities.ts";
-import { initCommunitiesRail, renderCommunitiesPage } from "./communitiesRail.ts";
+import { initCommunitiesRail, openCommunitiesPage, renderCommunitiesPage } from "./communitiesRail.ts";
 import { initLivingTree } from "./livingTree.ts";
 import { initRoomModals } from "./roomModals.ts";
 import {
@@ -352,6 +353,7 @@ const radioModal = document.getElementById("radio-modal") as HTMLElement;
 const radioFreetunesList = document.getElementById("radio-freetunes-list") as HTMLElement | null;
 const radioList = document.getElementById("radio-list") as HTMLElement;
 const tubeModal = document.getElementById("tube-modal") as HTMLElement;
+const roomsModal = document.getElementById("rooms-modal") as HTMLElement;
 const appsModal = document.getElementById("apps-modal") as HTMLElement;
 const openAppsBtn = document.getElementById("open-apps-btn") as HTMLButtonElement | null;
 
@@ -1035,6 +1037,7 @@ const DASHBOARD_SLOT_CANDIDATES = [
   { id: "open-media-btn", label: msg("Moments") },
   { id: "open-tree-btn", label: msg("Tree") },
   { id: "open-communities-btn", label: msg("Communities") },
+  { id: "open-rooms-btn", label: msg("Rooms") },
   { id: "open-articles-btn", label: msg("Articles") },
   { id: "open-music-btn", label: msg("Music") },
   { id: "greenhouse-open-btn", label: msg("Greenhouse") },
@@ -3711,6 +3714,7 @@ function renderTimeline() {
   postsContainer.classList.remove("media-grid");
   if (communitiesModal && isOpen(communitiesModal)) renderCommunitiesPage();
   if (isOpen(tubeModal)) tubePage.render();
+  if (isOpen(roomsModal)) roomsPage.render();
   renderSinglePostIfOpen();
 
   const signedIn = Boolean(currentIdentity);
@@ -7525,6 +7529,7 @@ const railPages: [HTMLElement, string][] = [
   [musicModal, "open-music-btn"],
   [radioModal, "open-radio-btn"],
   [tubeModal, "open-tube-btn"],
+  [roomsModal, "open-rooms-btn"],
   [welcomeModal, ""], // first steps: no rail button
   [blocklistsModal, "blocklists-open-btn"],
   [userProfileModal, ""], // someone's profile: no rail button
@@ -7553,6 +7558,7 @@ const railPageNames = new Map<HTMLElement, PageName>([
   [articlesModal, "articles"],
   [musicModal, "music"],
   [tubeModal, "tube"],
+  [roomsModal, "rooms"],
   [welcomeModal, "welcome"],
   [blocklistsModal, "blocklists"],
   [debugModal, "debug"],
@@ -8019,6 +8025,7 @@ window.addEventListener("hashchange", (e) => {
 
 /** Show a post in the feed: its author's posts (mine by default), no filter, the page that holds it, scrolled to and flashed. */
 async function showMyPost(postId: string, author = currentIdentity?.pubkey, fresh = false) {
+  if (author && postId.startsWith("privroom_")) return openUserProfile(author); // a report from the Rooms page: there is no post
   if (fresh && author) await freenet.refresh(author, true, true); // notifications can outrace the local feed cache (#309, #310)
   markSeen((n) => n.linkPostId === postId);
   showProfilePage(false);
@@ -8847,6 +8854,43 @@ document.getElementById("open-tube-btn")?.addEventListener("click", () => {
   tubePage.open();
 });
 document.getElementById("tube-close-btn")?.addEventListener("click", () => (tubeModal.style.display = "none"));
+
+// ---- Rooms (TASK-156): groups and channels whose creator shared the invite publicly ----
+const roomsPage = createRoomsPage({
+  isOpen: () => isOpen(roomsModal),
+  nodeState: () => (freenet.isNodeOnline ? "online" : nodeOnline === null ? "connecting" : "offline"),
+  getSources: () => ({
+    posts: knownPosts(),
+    captionOf: (p) => freenet.postEdit(p.author, p.id)?.caption ?? p.caption,
+    bios: freenet.peerBios,
+    policy: getModerationPolicy(),
+  }),
+  getCommunities: () => freenet.getCommunities(),
+  peekRoomLog: (id) => freenet.peekRoomLog(id),
+  isMember: (id) => allPrivateRooms.some((r) => r.id === id),
+  getAuthorName: (pk) => getAuthorDisplayName(pk),
+  getAuthorAvatar: (pk) => getAuthorAvatarUrl(pk),
+  requireIdentity: (action) => requireIdentity(action),
+  join: (link) => handleJoinFromInviteUrl(link),
+  openRoom: (id) => {
+    const room = allPrivateRooms.find((r) => r.id === id);
+    if (!room) return;
+    chatModal.style.display = "flex";
+    void selectPrivateRoom(room);
+    void renderChatSidebar();
+  },
+  openAuthor: (pk) => void openUserProfile(pk),
+  openPost: (id, author) => void openSinglePostModal(id, author),
+  openCommunity: (id) => openCommunitiesPage(allCommunities.find((c) => c.id === id) ?? null),
+  report: (author, id, label) => reportContentTarget(author, id, { label }),
+  hideAuthor: (pk) => hideAuthorWithToast(pk),
+});
+document.getElementById("open-rooms-btn")?.addEventListener("click", () => {
+  closeRailPages(roomsModal);
+  roomsModal.style.display = "flex";
+  roomsPage.open();
+});
+document.getElementById("rooms-close-btn")?.addEventListener("click", () => (roomsModal.style.display = "none"));
 
 const reelsPlayer = createReelsPlayer({
   getPosts: knownPosts,

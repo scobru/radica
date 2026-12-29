@@ -473,6 +473,21 @@ const pages: Record<string, string> = {
   "Android Launcher": "Launcher Android",
   "minimalist Android launcher with built-in Freenet node, Radica feed, encrypted DMs/calls and Orto sync, alongside Radica and Radica Messenger on Android": "launcher Android minimalista con nodo Freenet integrato, feed Radica, messaggi e chiamate cifrati e sincronizzazione con Orto, accanto a Radica e Radica Messenger su Android",
   "Author": "Autore",
+  // Rooms page
+  "Shared in a post": "Condivisa in un post",
+  "Shared on a profile": "Condivisa su un profilo",
+  "Shared in {community}": "Condivisa in {community}",
+  "Your Freenet node is offline: shared rooms cannot be checked now.": "Il tuo nodo Freenet è offline: ora non è possibile controllare le stanze condivise.",
+  "Checking shared rooms…": "Controllo delle stanze condivise…",
+  "{n} room could not be checked. Open this page again to retry.|{n} rooms could not be checked. Open this page again to retry.": "Impossibile controllare {n} stanza. Riapri questa pagina per riprovare.|Impossibile controllare {n} stanze. Riapri questa pagina per riprovare.",
+  "No rooms match your search.": "Nessuna stanza corrisponde alla ricerca.",
+  "No shared rooms yet. To list a room you created, put its invite link in a post, in your bio or in the description of a community you created.": "Ancora nessuna stanza condivisa. Per far comparire una stanza che hai creato, metti il suo link di invito in un post, nella tua bio o nella descrizione di una community che hai creato.",
+  "{n} room|{n} rooms": "{n} stanza|{n} stanze",
+  "Group": "Gruppo",
+  "Open {name}": "Apri {name}",
+  "Join {name}": "Entra in {name}",
+  "Report room {name}": "Segnala la stanza {name}",
+  "join rooms": "entrare nelle stanze",
 };
 
 export default pages;

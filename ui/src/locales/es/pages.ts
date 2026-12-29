@@ -430,6 +430,21 @@ const pages: Record<string, string> = {
   "Android Launcher": "Lanzador de Android",
   "minimalist Android launcher with built-in Freenet node, Radica feed, encrypted DMs/calls and Orto sync, alongside Radica and Radica Messenger on Android": "lanzador minimalista de Android con nodo Freenet integrado, feed de Radica, mensajes/llamadas cifrados y sincronización con Orto, junto con Radica y Radica Messenger en Android",
   "Author": "Autor",
+  // Rooms page
+  "Shared in a post": "Compartida en un post",
+  "Shared on a profile": "Compartida en un perfil",
+  "Shared in {community}": "Compartida en {community}",
+  "Your Freenet node is offline: shared rooms cannot be checked now.": "Tu nodo Freenet está sin conexión: ahora no se pueden comprobar las salas compartidas.",
+  "Checking shared rooms…": "Comprobando las salas compartidas…",
+  "{n} room could not be checked. Open this page again to retry.|{n} rooms could not be checked. Open this page again to retry.": "No se pudo comprobar {n} sala. Vuelve a abrir esta página para reintentarlo.|No se pudieron comprobar {n} salas. Vuelve a abrir esta página para reintentarlo.",
+  "No rooms match your search.": "Ninguna sala coincide con tu búsqueda.",
+  "No shared rooms yet. To list a room you created, put its invite link in a post, in your bio or in the description of a community you created.": "Aún no hay salas compartidas. Para que aparezca una sala que creaste, pon su enlace de invitación en un post, en tu bio o en la descripción de una comunidad que hayas creado.",
+  "{n} room|{n} rooms": "{n} sala|{n} salas",
+  "Group": "Grupo",
+  "Open {name}": "Abrir {name}",
+  "Join {name}": "Unirse a {name}",
+  "Report room {name}": "Reportar la sala {name}",
+  "join rooms": "unirte a salas",
 };
 
 export default pages;

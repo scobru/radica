@@ -66,6 +66,7 @@ export interface Community {
   name: string;
   slug: string;
   description: string;
+  creator_description?: string; // the last description the founder published (moderators can edit `description`)
   avatar_url?: string;
   created_at: number;
   creator: string; // hex pubkey (owner / root founder)

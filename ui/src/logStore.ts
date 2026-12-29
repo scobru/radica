@@ -263,24 +263,46 @@ export class LogStore {
     return this.refresh(name, true);
   }
 
-  /** Verify local & remote entries, merge newer state, fire `onChanged` when stored text changes, and push `missing`. */
-  public async take(name: string, remote: Record<string, LogEntry>): Promise<void> {
+  /** What an entry of log `name` must pass before it is used: shape and authorship rules (`admissible`), then its signature (`signed`). */
+  private checksOf(name: string): { admissible: (e: LogEntry) => boolean; signed: (e: LogEntry) => Promise<boolean> } {
     const owner = logOwner(name);
     const dm = dmParticipants(name);
-    const admissible = (e: LogEntry) =>
-      (!dm || e.author === dm[0] || e.author === dm[1]) &&
-      ((owner !== null && e.author === owner) || e.v === 2) &&
-      survivesStrictVerify(e); // one entry the contract refuses blocks the whole push
-    const entryMsg = (e: LogEntry) =>
-      e.v === 2 ? logMsg2(name, e.author, e.id, e.ts, e.body, e.nonce ?? 0) : formatLogEntryMessage(name, e.author, e.id, e.ts, e.body);
+    return {
+      admissible: (e) =>
+        !!e && typeof e.author === "string" && typeof e.id === "string" && typeof e.ts === "number" && typeof e.body === "string" &&
+        (!dm || e.author === dm[0] || e.author === dm[1]) &&
+        ((owner !== null && e.author === owner) || e.v === 2) &&
+        survivesStrictVerify(e), // one entry the contract refuses blocks the whole push
+      signed: (e) =>
+        this.verify(
+          e.v === 2 ? logMsg2(name, e.author, e.id, e.ts, e.body, e.nonce ?? 0) : formatLogEntryMessage(name, e.author, e.id, e.ts, e.body),
+          e.sig,
+          e.author,
+          e.cert,
+        ),
+    };
+  }
+
+  /** The entries of `remote` that pass the same checks as `take`, without storing, applying or pushing anything. */
+  public async verified(name: string, remote: Record<string, LogEntry>): Promise<LogEntry[]> {
+    const { admissible, signed } = this.checksOf(name);
+    const out: LogEntry[] = [];
+    for (const [k, e] of Object.entries(remote)) {
+      if (admissible(e) && k === `${e.author}:${e.id}` && (await signed(e))) out.push(e);
+    }
+    return out;
+  }
+
+  /** Verify local & remote entries, merge newer state, fire `onChanged` when stored text changes, and push `missing`. */
+  public async take(name: string, remote: Record<string, LogEntry>): Promise<void> {
+    const { admissible, signed } = this.checksOf(name);
     const local = this.stored(name);
     const verifiedLocal: LogEntry[] = [];
     const localByKey = new Map<string, LogEntry>();
     for (const e of local) {
-      if (!e || typeof e.author !== "string" || typeof e.id !== "string" || typeof e.ts !== "number" || typeof e.body !== "string") continue;
       if (!admissible(e)) continue;
       // Verify local entries too (cached per object+log) so unverified storage never overrides verified remote state.
-      const ok = this.verifiedEntries.get(e) === name || (await this.verify(entryMsg(e), e.sig, e.author, e.cert));
+      const ok = this.verifiedEntries.get(e) === name || (await signed(e));
       if (ok) {
         this.verifiedEntries.set(e, name);
         verifiedLocal.push(e);
@@ -289,14 +311,13 @@ export class LogStore {
     }
     const checkedRemote: Record<string, LogEntry> = {};
     for (const [k, e] of Object.entries(remote)) {
-      if (!e || k !== `${e.author}:${e.id}` || typeof e.ts !== "number" || typeof e.body !== "string") continue;
-      if (!admissible(e)) continue;
+      if (!admissible(e) || k !== `${e.author}:${e.id}`) continue;
       const cur = localByKey.get(k);
       if (cur && cur.sig === e.sig && cur.ts === e.ts && cur.body === e.body && cur.v === e.v && cur.nonce === e.nonce) {
         checkedRemote[k] = e;
         continue;
       }
-      if (await this.verify(entryMsg(e), e.sig, e.author, e.cert)) {
+      if (await signed(e)) {
         checkedRemote[k] = e;
       }
     }

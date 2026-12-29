@@ -429,6 +429,21 @@ const pages: Record<string, string> = {
   "Android Launcher": "Lanceur Android",
   "minimalist Android launcher with built-in Freenet node, Radica feed, encrypted DMs/calls and Orto sync, alongside Radica and Radica Messenger on Android": "lanceur Android minimaliste avec nœud Freenet intégré, feed Radica, messages/appels chiffrés et synchro Orto, aux côtés de Radica et Radica Messenger sur Android",
   "Author": "Auteur",
+  // Rooms page
+  "Shared in a post": "Partagé dans un post",
+  "Shared on a profile": "Partagé sur un profil",
+  "Shared in {community}": "Partagé dans {community}",
+  "Your Freenet node is offline: shared rooms cannot be checked now.": "Ton nœud Freenet est hors ligne : impossible de vérifier les salons partagés pour le moment.",
+  "Checking shared rooms…": "Vérification des salons partagés…",
+  "{n} room could not be checked. Open this page again to retry.|{n} rooms could not be checked. Open this page again to retry.": "{n} salon n'a pas pu être vérifié. Rouvre cette page pour réessayer.|{n} salons n'ont pas pu être vérifiés. Rouvre cette page pour réessayer.",
+  "No rooms match your search.": "Aucun salon ne correspond à ta recherche.",
+  "No shared rooms yet. To list a room you created, put its invite link in a post, in your bio or in the description of a community you created.": "Pas encore de salons partagés. Pour faire apparaître un salon que tu as créé, mets son lien d'invitation dans un post, dans ta bio ou dans la description d'une communauté que tu as créée.",
+  "{n} room|{n} rooms": "{n} salon|{n} salons",
+  "Group": "Groupe",
+  "Open {name}": "Ouvrir {name}",
+  "Join {name}": "Rejoindre {name}",
+  "Report room {name}": "Signaler le salon {name}",
+  "join rooms": "rejoindre des salons",
 };
 
 export default pages;

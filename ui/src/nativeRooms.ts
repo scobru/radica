@@ -76,6 +76,9 @@ export function buildPrivateRoomInviteLink(
 
 const ROOM_INVITE_TOKEN_RE = /(?:https?:\/\/[^\s<>"')]*|\/v[12]\/contract\/[^\s<>"')]*)?#[^\s<>"')]*(?:join_room|river_invite)=[^\s<>"')]*/gi;
 
+/** Longer than any link `buildPrivateRoomInviteLink` makes (keeps hostile text cheap to parse). */
+const MAX_INVITE_CHARS = 4_096;
+
 function extractTokenRoomId(token: string): string | null {
   const hashIdx = token.indexOf("#");
   if (hashIdx < 0) return null;
@@ -166,6 +169,24 @@ export function parseRoomInviteParams(params: URLSearchParams): ParsedRoomInvite
         ...(linkedKeyHex?.length === 64 ? { linked_key_hex: linkedKeyHex } : {}),
       }
     : null;
+}
+
+/**
+ * Every native room invite in a text, each with its link as a bare `#fragment` (what joining reads). River ones are skipped.
+ * Splits on the characters that end a link instead of using ROOM_INVITE_TOKEN_RE, which is quadratic on hostile captions.
+ */
+export function roomInvitesIn(text: string): (ParsedRoomInvite & { link: string })[] {
+  if (!text.includes("join_room=")) return [];
+  const out: (ParsedRoomInvite & { link: string })[] = [];
+  for (const token of text.split(/[\s<>"')]+/)) {
+    const at = token.indexOf("#");
+    if (at < 0 || !token.includes("join_room=", at)) continue;
+    const link = token.slice(at, at + MAX_INVITE_CHARS).replace(/[.,;:!?\]]+$/, "");
+    const params = new URLSearchParams(link.slice(1));
+    const invite = parseRoomInviteParams(params);
+    if (invite && !invite.river && !params.has("river_invite")) out.push({ ...invite, link });
+  }
+  return out;
 }
 
 /** Enforce read-only broadcast rules on native channels by keeping only creator and moderator messages. */
