@@ -21,7 +21,7 @@ import {
 import { closeModal, installFocusGuard, installModalDismiss } from "./modals";
 import { anchorElementInViewport } from "./scrollAnchor.ts";
 import { initShortcuts } from "./shortcuts";
-import { parseArticleCaption, renderArticleFeedCardHtml } from "./articles.ts";
+import { ARTICLE_PREFIX, fillBareArticle, parseArticleCaption, renderArticleFeedCardHtml } from "./articles.ts";
 import { createReelsPlayer } from "./reelsPlayer.ts";
 import { createTubePage } from "./tubePage.ts";
 import { isVideoReelPost } from "./reels.ts";
@@ -3537,6 +3537,7 @@ function renderSinglePostContent(post: Post): void {
   fillFh(singlePostBody, freenet, nodeOrigin());
   fillWormhole(singlePostBody);
   fillReposts(singlePostBody);
+  fillArticles(singlePostBody);
 }
 
 function renderSinglePostIfOpen(postId?: string): void {
@@ -3958,6 +3959,7 @@ function renderTimeline() {
   fillFh(postsContainer, freenet, nodeOrigin());
   fillWormhole(postsContainer);
   fillReposts(postsContainer);
+  fillArticles(postsContainer);
 
   if (anchor) {
     restoreScrollAnchor(anchor);
@@ -4615,6 +4617,26 @@ function fillReposts(root: ParentNode) {
       if (html === shown) return;
       card.innerHTML = shown = html;
       fill();
+    });
+  });
+}
+
+/** Offline, getMedia answers null at once and would count as a failed attempt. */
+const fillBare = (hash: string): Promise<boolean> =>
+  freenet.isNodeOnline ? fillBareArticle(hash, (h) => freenet.getMedia(h)) : Promise.resolve(false);
+/** Draw the real title in each article card under `root` whose caption holds only the link. */
+function fillArticles(root: ParentNode) {
+  root.querySelectorAll<HTMLElement>(".article-feed-card[data-article-bare]").forEach((card) => {
+    const { articlePostId, articleAuthor, articleHash } = card.dataset;
+    void fillBare(articleHash!).then(() => {
+      const ref = parseArticleCaption(`${ARTICLE_PREFIX}${articleHash}`);
+      if (!card.isConnected || !ref || ref.pending) return;
+      const box = document.createElement("div");
+      box.innerHTML = renderArticleFeedCardHtml({ id: articlePostId!, author: articleAuthor!, caption: "", timestamp: 0 }, ref);
+      const filled = box.firstElementChild!;
+      const focused = card.contains(document.activeElement);
+      card.replaceWith(filled);
+      if (focused) filled.querySelector<HTMLElement>(".open-article-reader-btn")?.focus({ preventScroll: true });
     });
   });
 }
@@ -6961,7 +6983,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
       uviewPostsGallery.innerHTML = byTab.comments
         .map(({ post, comment }) => {
           const art = parseArticleCaption(freenet.postEdit(post.author, post.id)?.caption ?? post.caption);
-          const about = art ? `📰 ${art.title}` : (freenet.postEdit(post.author, post.id)?.caption ?? post.caption).slice(0, 90);
+          const about = art ? `📰 ${art.bare ? maskText(art.title) : art.title}` : (freenet.postEdit(post.author, post.id)?.caption ?? post.caption).slice(0, 90);
           const text = shouldMask ? maskProfanity(comment.text) : comment.text;
           return `<div class="uview-post" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" role="button" tabindex="0" title="${t("Open this post")}">
             <div class="uview-post-head">
@@ -7014,6 +7036,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
         })
         .join("");
       showMedia(uviewPostsGallery);
+      fillArticles(uviewPostsGallery);
       return;
     }
 
@@ -7061,6 +7084,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
       uviewPostsGallery.innerHTML = `<div class="uview-boards-list">${articlePosts
         .map((p) => renderArticleFeedCardHtml(p, parseArticleCaption(captionOf(p))!))
         .join("")}</div>`;
+      fillArticles(uviewPostsGallery);
       return;
     }
 
@@ -7228,6 +7252,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
       .join("");
     showMedia(uviewPostsGallery);
     fillReposts(uviewPostsGallery);
+    fillArticles(uviewPostsGallery);
   };
   drawUviewPosts(initialTab);
   void loadProfileActivity(); // tabs show their counts once this node has looked
@@ -8512,6 +8537,7 @@ function loadArticlesPage() {
           return uri;
         },
         getArticleBytes: (hash) => freenet.getMedia(hash),
+        fillArticle: fillBare,
         putArticleBytes: (bytes) => freenet.putMedia(bytes),
         publishArticlePost: (caption, coverUri, isNsfw, nsfwScore) => {
           if (!currentIdentity) throw new Error("Not signed in");
