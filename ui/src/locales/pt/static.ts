@@ -508,7 +508,7 @@ const staticTexts: Record<string, string> = {
   "News": "Novidades",
   "Ecosystem": "Ecossistema",
   "Radica decentralized social": "Rede social descentralizada Radica",
-  "github.com/scobru/radica": "github.com/scobru/radica",
+  "Radica's code on Freenet": "O código do Radica na Freenet",
   "🌱 <b>Support Radica</b>: why it matters and where the money goes": "🌱 <b>Apoiar o Radica</b>: por que isso importa e para onde vai o dinheiro",
   "Support Radica →": "Apoiar o Radica →",
   "Show older updates": "Mostrar novidades mais antigas",

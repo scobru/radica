@@ -7,7 +7,7 @@ import {
   ecosystemCard,
   SUPPORT_URL,
   DONATE_URL,
-  supportPageHtml,
+  hiveRepoUrl, supportPageHtml,
   ORTO_SITE,
   hrefOf,
   appId,
@@ -187,8 +187,8 @@ test("ecosystem launcher: Orto mini-apps open one part of Orto with ?app= and ke
 });
 
 test("support page: why, real costs, how, perks, transparency, Identity button", () => {
-  const html = supportPageHtml();
-  for (const s of [DONATE_URL, SUPPORT_URL, "https://github.com/scobru/radica", "no ads", "open source",
+  const html = supportPageHtml("http://n:1");
+  for (const s of [DONATE_URL, SUPPORT_URL, "https://github.com/scobru/radica", hiveRepoUrl("http://n:1"), "no ads", "open source",
     "Freenet node", "attester", "libp2p-rtc relay", "OpenRouter", "The Gardener", "Viso PoH", "Verified GitHub", "Verified Google", "Development time", "companion apps",
     "testnet-note", "Base Sepolia", "zero-knowledge", "Supporter badge", "Greenhouse", "Instant trust",
     "not a purchase", "not refundable", "public log", 'id="support-open-identity-btn"']) {
@@ -196,6 +196,6 @@ test("support page: why, real costs, how, perks, transparency, Identity button",
   }
   assert.ok(!html.includes("Matrix"), "the Matrix bridge is not a listed cost");
   assert.doesNotMatch(html, /\$\s?\d|\d\s?(USD|EUR|€)/, "no amounts");
-  assert.equal((html.match(/target="_blank"/g) || []).length, 3, "donate, coffee, GitHub open outside");
-  assert.equal(supportPageHtml(), html, "static: same text every call");
+  assert.equal((html.match(/target="_blank"/g) || []).length, 4, "donate, coffee, GitHub, Hive open outside");
+  assert.equal(supportPageHtml("http://n:1"), html, "static: same text every call");
 });
