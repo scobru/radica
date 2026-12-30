@@ -104,7 +104,16 @@ test("ages: each starts at its threshold, with the way to the next", () => {
   }
   const s = stageOf(26);
   assert.deepEqual([s.name, s.next?.name, s.progress], ["Sapling", "Young tree", 0.5]);
-  assert.deepEqual([stageOf(9999).next, stageOf(9999).progress], [null, 1]);
+});
+
+test("ages: the thresholds people already reached stay, and past the last one rings never end", () => {
+  assert.deepEqual(STAGES.map((s) => s.at), [0, 1, 12, 40, 120, 300, 1000, 2000, 4000]);
+  const at = (t: number) => { const s = stageOf(t); return [s.name, s.next, s.progress, s.rings]; };
+  assert.deepEqual(at(4000), ["Forest", null, 0, 0]);
+  assert.deepEqual(at(4500), ["Forest", null, 0.5, 0]);
+  assert.deepEqual(at(5000), ["Forest", null, 0, 1]);
+  assert.deepEqual(at(104_250), ["Forest", null, 0.25, 100]);
+  assert.equal(stageOf(3999).rings, 0);
 });
 
 test("seasons: dormancy and vitality change with inactivity, total Linfa preserved", () => {
