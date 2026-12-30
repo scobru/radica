@@ -2044,7 +2044,7 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
   gap: 6px;
 }
 
-/* Info: Linked accounts (TASK-161) */
+/* Info: Linked accounts (TASK-162) */
 #chat-modal .rm-link-card {
   background: var(--rm-bg-subtle);
   border: 1px solid var(--rm-border);

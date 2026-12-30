@@ -1070,7 +1070,7 @@ const staticTexts: Record<string, string> = {
   "Path": "Chemin",
   "Video": "Vidéo",
 
-  // Identity: linked accounts (TASK-161)
+  // Identity: linked accounts (TASK-162)
   "Linked accounts on my profile": "Comptes liés sur mon profil",
   "Everyone sees these badges. Remove takes one off your profile; the link in the group stays until you press Unlink in its Info.": "Tout le monde voit ces badges. Retirer en enlève un de ton profil ; le lien dans le groupe reste jusqu'à ce que tu appuies sur Délier dans ses Infos.",
 };

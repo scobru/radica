@@ -209,7 +209,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
   /** Group description being edited inline (survives drawer re-renders). */
   let descEdit: { roomId: string; text: string } | null = null;
 
-  // Linked accounts (TASK-161). Both survive drawer re-renders; the code exists only here, it is never stored.
+  // Linked accounts (TASK-162). Both survive drawer re-renders; the code exists only here, it is never stored.
   let linkForm: { roomId: string; bridge: string; badge: boolean; user: boolean } | null = null;
   const linkCodeOf = new Map<string, { line: string; exp: number }>(); // `<room>|<bridge>` → the code to paste
   let linkTimer: ReturnType<typeof setTimeout> | undefined;

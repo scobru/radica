@@ -37,7 +37,7 @@ export function renderPohProviderBadgesHtml(opts: {
 
 const linkedNets = (badges: BridgeBadges | undefined) => (Object.keys(NET_NAMES) as BridgeNet[]).filter((net) => badges?.[net]);
 
-/** Telegram / Matrix badges of a linked account (TASK-161), beside GitHub and Google. The username is not in them: see `renderBridgeUsersHtml`. */
+/** Telegram / Matrix badges of a linked account (TASK-162), beside GitHub and Google. The username is not in them: see `renderBridgeUsersHtml`. */
 export function renderBridgeBadgesHtml(badges: BridgeBadges | undefined): string {
   return linkedNets(badges)
     .map(

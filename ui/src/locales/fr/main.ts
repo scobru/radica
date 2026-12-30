@@ -503,6 +503,8 @@ const main: Record<string, string> = {
   "Report station {name}": "Signaler la station {name}",
   "No station on air in Spore's lobby.": "Aucune station à l'antenne dans le lobby de Spore.",
   "Station hidden on this device.": "Station masquée sur cet appareil.",
+  "You are live on Spore radio": "Tu es en direct sur la radio Spore",
+  "You are live on Spore radio: {station}": "Tu es en direct sur la radio Spore : {station}",
   "{name} is live on Spore radio": "{name} est en direct sur la radio Spore",
   "{name} is live on Spore radio: {station}": "{name} est en direct sur la radio Spore : {station}",
   "Open profile": "Ouvrir le profil",

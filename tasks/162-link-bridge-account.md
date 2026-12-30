@@ -1,4 +1,4 @@
-# TASK-161: Link a Telegram or Matrix account to a Radica account
+# TASK-162: Link a Telegram or Matrix account to a Radica account
 
 ## Reality check (2026-12-30)
 Not shipped; nothing in `git log`, `updates.ts` or the code does this. No contract change needed. No product question blocks the build. Limits and corrections:

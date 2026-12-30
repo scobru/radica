@@ -272,4 +272,121 @@ describe("account links: a code seen in public is used up", () => {
     R.settleLinks(w.s, room, info(), ctx(NOW));
     assert.deepEqual(owners(w.rs), []);
   });
+
+  const hash = (member, sec = secret, bridge = ME, r = RID) => createHash("sha256").update(bridgeLinkMessage(r, bridge, member, sec)).digest("hex");
+  const req = (hh, extra = {}) => ({ h: hh, exp: NOW + TTL, badge: true, user: false, ts: NOW, ...extra });
+  const settle = (s, requests, now = NOW, r = room) => R.settleLinks(s, r, { requests }, ctx(now));
+  const reload = (s) => R.normalizeState(JSON.parse(JSON.stringify(s)));
+
+  it("a second member who reuses the hash, or hashes the same secret, gets nothing", () => {
+    const w = start();
+    w.take([say("@al:hs", line)]);
+    // M's requests come first in the log: only the recomputed hash and the prefix tell whose line it is
+    assert.deepEqual(settle(w.s, { [M]: req(h), [U]: req(h) }), [{ member: U, h, name: "al" }]);
+    const w2 = start();
+    w2.take([say("@al:hs", line)]);
+    assert.deepEqual(settle(w2.s, { [M]: req(hash(M)) }), [], "the line names the hash it serves");
+    assert.deepEqual(owners(w2.rs), []);
+    assert.equal(settle(w2.s, { [M]: req(hash(M)), [U]: req(h) }).length, 1, "and still works for its owner");
+  });
+  it("a code for another bridge or another room is no code here", () => {
+    for (const other of [hash(U, secret, B2), hash(U, secret, ME, "privroom_other")]) {
+      const w = start();
+      w.take([say("@al:hs", linkLine(secret, other))]);
+      settle(w.s, { [U]: req(other) });
+      assert.deepEqual(owners(w.rs), []);
+    }
+  });
+  it("only a current member of the room is linked", () => {
+    const w = start();
+    w.take([say("@al:hs", line)]);
+    settle(w.s, { [U]: req(h) }, NOW, { ...room, members: room.members.filter((m) => m !== U) });
+    assert.deepEqual(owners(w.rs), []);
+  });
+  it("exp is the limit: valid until the last millisecond, refused after it, also for a line that came in time", () => {
+    for (const [at, n] of [[NOW + TTL, 1], [NOW + TTL + 1, 0]]) {
+      const w = start();
+      w.take([say("@al:hs", line)]);
+      assert.equal(settle(w.s, { [U]: req(h) }, at).length, n, String(at - NOW));
+    }
+  });
+  it("a used code never works again: after an unlink, a renewed request, a restart", () => {
+    const w = start();
+    w.take([say("@al:hs", line)]);
+    settle(w.s, { [U]: req(h) });
+    settle(w.s, { [U]: req("") }); // unlinked from Radica
+    assert.deepEqual(owners(w.rs), []);
+    assert.equal(w.s.revoke.length, 1);
+    const s = reload(w.s);
+    R.takeLinkLines(s, RID, { events: [say("@eve:hs", line)] }, "@bot:hs", net, NOW);
+    settle(s, { [U]: req(h, { ts: NOW + 5 }) }); // the same body written again
+    assert.deepEqual(owners(s.rooms[RID]), []);
+  });
+  it("a request made before a gap is refused, one made after it works", () => {
+    for (const [gap, n] of [[NOW, 0], [NOW - 1, 1]]) {
+      const w = start();
+      w.rs.gap = gap;
+      w.take([say("@eve:hs", line)]);
+      assert.equal(settle(w.s, { [U]: req(h) }).length, n);
+      assert.equal(w.rs.used[U], h, "used up either way");
+    }
+  });
+  it("a code nobody asked for is forgotten after 20 minutes", () => {
+    const w = start();
+    w.take([say("@al:hs", line)]);
+    settle(w.s, {}, NOW + 2 * TTL);
+    assert.equal(w.rs.codes.length, 1);
+    settle(w.s, {}, NOW + 2 * TTL + 1);
+    assert.equal(w.rs.codes.length, 0);
+  });
+  it("one account, one key: linking it again moves it, in every room, and revokes the old badge below the new one", () => {
+    const w = start();
+    R.roomState(w.s, "privroom_2", NOW - 1000);
+    w.s.rooms.privroom_2.links[M] = { ext: "@al:hs", h: hash(M), badge: { acct: "acct @al:hs", user: "", ts: NOW + 50, sig: "s" } };
+    w.s.rooms.privroom_2.links[C] = { ext: "@other:hs", h: hash(C) };
+    w.s.badgeTs = NOW + 50;
+    w.take([say("@al:hs", line)]);
+    settle(w.s, { [U]: req(h) });
+    assert.deepEqual(owners(w.s.rooms.privroom_2), [[C, "@other:hs"]]);
+    assert.deepEqual(owners(w.rs), [[U, "@al:hs"]]);
+    const [rev] = w.s.revoke;
+    assert.ok(rev.ts > NOW + 50 && w.rs.links[U].badge.ts > rev.ts, "badge times only grow");
+  });
+  it("radica-unlink: only the whole message, only from the linked account, and a waiting code of it goes too", () => {
+    const linked = () => {
+      const w = start();
+      w.take([say("@al:hs", line)]);
+      settle(w.s, { [U]: req(h) });
+      return w;
+    };
+    for (const [ev, left] of [
+      [say("@al:hs", " Radica-Unlink\n"), 0],
+      [say("@al:hs", "> <@bot:hs> Send radica-unlink here.\n\nradica-unlink"), 0],
+      [say("@al:hs", "Not you? Send radica-unlink here."), 1],
+      [say("@eve:hs", "radica-unlink"), 1],
+      [say("@al:hs", "radica-unlink", { refused: true }), 1],
+    ]) {
+      const w = linked();
+      w.take([ev]);
+      assert.equal(owners(w.rs).length, left, ev.content.body);
+    }
+    const w = start();
+    w.take([say("@al:hs", line), say("@al:hs", "radica-unlink")]);
+    assert.equal(settle(w.s, { [U]: req(h) }).length, 0);
+  });
+  it("a request that was evicted keeps the link", () => {
+    const w = start();
+    w.take([say("@al:hs", line)]);
+    settle(w.s, { [U]: req(h) });
+    settle(w.s, {});
+    assert.deepEqual(owners(w.rs), [[U, "@al:hs"]]);
+  });
+  it("no link that would push the entry past its size limit", () => {
+    const w = start();
+    const sig = "s".repeat(128);
+    for (let i = 0; i < 200; i++) w.rs.links[String(i).padStart(64, "0")] = { ext: `@u${i}:hs`, h, badge: { acct: "a".repeat(32), user: "", ts: NOW, sig } };
+    w.take([say("@al:hs", line)]);
+    settle(w.s, { [U]: req(h) });
+    assert.equal(w.rs.links[U], undefined);
+  });
 });

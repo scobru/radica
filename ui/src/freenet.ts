@@ -1240,7 +1240,7 @@ export class FreenetClient {
     return this.logAppend("delegations", { type: "delegation", proof });
   }
 
-  /** Verified Telegram / Matrix badges per author (TASK-161). */
+  /** Verified Telegram / Matrix badges per author (TASK-162). */
   public bridgeBadges(): Promise<Map<string, BridgeBadges>> {
     return this.logs.memo(BRIDGE_BADGES_LOG, BRIDGE_BADGES_LOG, (entries) => verifiedBridgeBadges(entries));
   }
@@ -3376,7 +3376,7 @@ export class FreenetClient {
 
   private visibleChatCache = new Map<string, { stored: ChatMessage[]; cleared: number; burnedRaw: string | null; visible: ChatMessage[] }>();
 
-  /** Do not change the returned list: it may be shared. `linked` is there only for live links (TASK-161). */
+  /** Do not change the returned list: it may be shared. `linked` is there only for live links (TASK-162). */
   public visibleChat(roomId: string): ChatMessage[] {
     const messages = this.storedVisibleChat(roomId);
     if (!messages.some((m) => m.linked !== undefined)) return messages;

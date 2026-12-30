@@ -222,7 +222,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     await publishRevocations(api).catch((e) => log(`[bridge] badge revocation not published (${e.message}), retry next tick`));
   }
 
-  /** Account links (TASK-161): match the codes seen on the other network, then keep this room's `bridge_links` slot right. */
+  /** Account links (TASK-162): match the codes seen on the other network, then keep this room's `bridge_links` slot right. */
   async function syncLinks(api, { room, entries }, rs) {
     const roomId = room.id;
     const info = foldBridgeLinks(entries, room)[me];

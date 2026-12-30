@@ -19,7 +19,7 @@ export const RECEIPT_ISSUERS = Object.freeze([
 /** Keys trusted as handle observation-order oracles (`handle_attest` entries in `"handles"`). */
 export const HANDLE_ISSUERS = RECEIPT_ISSUERS;
 
-/** Bridge keys whose Telegram / Matrix badge counts, each for its own network only (TASK-161). */
+/** Bridge keys whose Telegram / Matrix badge counts, each for its own network only (TASK-162). */
 export const BRIDGE_ISSUERS = Object.freeze({
   matrix: "9ce92944af4b0aec84c6f5b6262d6bd03b43639f6c9a1f66ccd1f5e1ea268be0",
   telegram: "5efefe9c0764923f9ebddb74ef09d435dc65ce37592494272a666630b40a1ba5",

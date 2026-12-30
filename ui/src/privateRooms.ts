@@ -1071,7 +1071,7 @@ export class PrivateRoomManager {
     return [...list, ...joins].sort((a, b) => a.timestamp - b.timestamp);
   }
 
-  /** Account links of the room's bridges (TASK-161), memoised while its log and its members stay the same. */
+  /** Account links of the room's bridges (TASK-162), memoised while its log and its members stay the same. */
   public bridgeLinks(room: PrivateRoom): Record<string, BridgeLinks> {
     if (!room.bridges) return {};
     const entries = this.deps.logEntries(`room/${room.id}`);

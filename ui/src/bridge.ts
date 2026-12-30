@@ -25,7 +25,7 @@ export function bridgedView(msg: Pick<ChatMessage, "sender" | "text">, room: Pic
 
 /**
  * Layer 2 room chat filter: hidden/blocked authors (hiding a bridge hides all it relays), curator-reported
- * `<sender>:<msgId>` and AI-held targets. A linked line (TASK-161) is hidden for its member's reasons too.
+ * `<sender>:<msgId>` and AI-held targets. A linked line (TASK-162) is hidden for its member's reasons too.
  * The reader always sees their own messages, and the lines linked to them.
  */
 export function isRoomMessageHidden(
@@ -59,7 +59,7 @@ export function bridgeDisplayName(room: Pick<PrivateRoom, "bridges"> | null | un
   return isBridgeSender(room, pk) ? BRIDGE_NAME : fallback;
 }
 
-// Account links and badges (TASK-161)
+// Account links and badges (TASK-162)
 
 export const BRIDGE_BADGES_LOG = "bridge-badges";
 export type BridgeNet = "matrix" | "telegram";

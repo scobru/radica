@@ -25,7 +25,7 @@ const norm = (s) => (typeof s === "string" ? s.toLowerCase() : "");
  * `{since, rooms: {[radicaRoomId]: RoomState}, queue: QueueItem[], badgeTs, revoke: [{acct, ts}]}`.
  * RoomState: `{floor, cursor, seen: msgId[], mx2rad: {eventId: msgId}, announced, keyProof, links, used, codes, gap}`.
  * QueueItem (Matrix -> Radica, not yet appended): `{room, eventId, text, ext?}` or `{room, eventId, del: msgId}`.
- * Account links (TASK-161): `links: {[member]: {ext, h, badge?}}`, `used: {[member]: h}` (the last code seen for them, kept
+ * Account links (TASK-162): `links: {[member]: {ext, h, badge?}}`, `used: {[member]: h}` (the last code seen for them, kept
  * for good), `codes: [{ext, secret, prefix, name, user, at}]` in arrival order (`ext` "" = from a refused sender), `gap` = when
  * lines may last have been missed. `ext` is the sender's Matrix or Telegram id: it must never leave this file.
  * `badgeTs` = the newest badge time signed, `revoke` = badge revocations not yet published.
@@ -197,7 +197,7 @@ export function takeToken(buckets, key, perMin, now) {
   return true;
 }
 
-// Account links (TASK-161). Everything below fails closed: a doubt refuses the link, the member asks for a new code.
+// Account links (TASK-162). Everything below fails closed: a doubt refuses the link, the member asks for a new code.
 
 const nextBadgeTs = (state, now) => (state.badgeTs = Math.max(now, state.badgeTs + 1));
 

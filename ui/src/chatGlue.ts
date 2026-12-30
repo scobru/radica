@@ -396,7 +396,7 @@ export async function selectChatPeer(peerPubkey: string, isSecret = false, prese
   freenet.warmPeers([...new Set(messages.map((x) => x.sender))]);
 }
 
-/** An account link code written in a Radica room would be readable by every member: says so and returns true (TASK-161). */
+/** An account link code written in a Radica room would be readable by every member: says so and returns true (TASK-162). */
 function refusesLinkCode(text: string): boolean {
   if (!linkCodes(text).length) return false;
   showToast(t("This is a link code: send it from your Telegram or Matrix account in the bridged group, not here."), "error");

@@ -619,7 +619,7 @@ export function createMessengerChat(deps: MessengerDeps) {
 
   const { closeMentionPopup } = createMentions({ deps, rootEl, composerInputEl, fitInput });
 
-  /** A bridge's relay line, masked per the reader's setting; null for anyone else (layer 1). A linked line (TASK-161) has its
+  /** A bridge's relay line, masked per the reader's setting; null for anyone else (layer 1). A linked line (TASK-162) has its
    *  member's name; `label` is the name for quotes, pins and previews, where a member's name always says "via". */
   function relayOf(m: { sender: string; text: string; linked?: string }, room: PrivateRoom | null | undefined) {
     const relay = maskedRelay(m, room, (deps.maskBadWords?.() ?? true) ? maskProfanity : null);

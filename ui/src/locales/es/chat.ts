@@ -401,7 +401,7 @@ const chat: Record<string, string> = {
   "Handle @{handle} is reserved.": "El handle @{handle} está reservado.",
   "@{handle} is already claimed by another user.": "@{handle} ya fue reclamado por otro usuario.",
 
-  // linked Telegram / Matrix accounts (TASK-161)
+  // linked Telegram / Matrix accounts (TASK-162)
   "Linked accounts": "Cuentas vinculadas",
   "Not linked": "Sin vincular",
   "Linked": "Vinculada",

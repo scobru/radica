@@ -292,7 +292,7 @@ function confirmedLinks(links) {
 }
 
 /**
- * Account links (TASK-161) per bridge of the folded `room`: each author's newest `bridge_link` request, the bridge's newest
+ * Account links (TASK-162) per bridge of the folded `room`: each author's newest `bridge_link` request, the bridge's newest
  * `bridge_links` slot (`net` is "" until it announces support) and `live`, the only links anything may trust: a current,
  * non-bridge member whose newest request has the hash the bridge confirmed. Look members up with `liveBridgeLink`.
  */

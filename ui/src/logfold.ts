@@ -771,8 +771,8 @@ const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   handle_attest: (b) => norm(b.owner),
   event_rsvp: (b) => b.postId,
   mail_item: (b) => b.slot, // TASK-053: one sealed Mail sync record per slot, newest wins
-  bridge_link: (b) => norm(b.bridge), // TASK-161: one link request (or unlink) per member and bridge
-  bridge_badge: (b) => (b.acct ? `${b.net}|${b.acct}` : b.net), // TASK-161: a member's badge per network; a bridge's revocation per account
+  bridge_link: (b) => norm(b.bridge), // TASK-162: one link request (or unlink) per member and bridge
+  bridge_badge: (b) => (b.acct ? `${b.net}|${b.acct}` : b.net), // TASK-162: a member's badge per network; a bridge's revocation per account
   migration_notice: () => "", // TASK-067: one maintainer notice at a time
 };
 
