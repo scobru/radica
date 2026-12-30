@@ -154,3 +154,21 @@ test("a long word in a feed comment wraps inside the card", async ({ page }) => 
   const { scroll, client } = await card.locator(".comments-list").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
   expect(scroll).toBeLessThanOrEqual(client);
 });
+
+test("the reply bar shows links and mentions by name, and masks bad words", async ({ page }) => {
+  await signIn(page);
+  const tag = tagOf();
+  await page.fill("#post-caption", `reply bar ${tag}`);
+  await page.getByRole("button", { name: "Plant post" }).click();
+  const card = page.locator("#feed-view .gram-card", { hasText: tag }).first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.locator(".comment-input").fill(`fuck @${hex()} [the docs](https://example.org/guide)`);
+  await card.locator(".comment-input").press("Enter");
+  const comment = card.locator(".comment-item", { hasText: "the docs" });
+  await expect(comment.locator(".comment-edit-btn")).toBeVisible({ timeout: 20_000 }); // once the real comment is back
+  const mention = await comment.locator(".mention").innerText(); // "@Name"
+  await comment.locator(".comment-reply-btn").click();
+  const bar = card.locator(".comment-reply-banner-text");
+  await expect(bar).toContainText(`**** ${mention} the docs`);
+  await expect(bar).not.toContainText(/fuck|example\.org|[0-9a-f]{64}/);
+});

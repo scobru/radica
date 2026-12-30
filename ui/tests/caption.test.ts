@@ -53,14 +53,39 @@ test("caption: web links show a short label, and a post gets a card for its firs
   assert.ok(!linkCard('https://x.org/"onmouseover="alert(1)').includes('"onmouseover'));
 });
 
-test("caption: in a post the carded link leaves the text, other links stay", () => {
+test("caption: in a post the carded link leaves the text at the end, links in a sentence stay", () => {
   const { html, card } = renderPost("UH YEAAH!\n\nhttps://www.youtube.com/watch?v=a&list=b");
   assert.equal(html, "UH YEAAH!");
   assert.match(card, /href="https:\/\/www\.youtube\.com\/watch\?v=a&#38;list=b"/);
   const two = renderPost("a https://x.org/1 and https://y.org/2");
-  assert.ok(!two.html.includes("x.org/1"));
-  assert.match(two.html, /y\.org\/2/);
+  assert.match(two.html, /x\.org\/1.* and .*y\.org\/2/);
+  assert.match(two.card, /href="https:\/\/x\.org\/1"/);
   assert.deepEqual(renderPost("no links #tag").card, "");
+});
+
+test("caption: a post loses the carded address only where the sentence does not need it", () => {
+  // the text as read, without markup; every one of these has a card
+  const read = (caption: string) => {
+    const { html, card } = renderPost(caption);
+    assert.match(card, /link-card/, caption);
+    return html.replace(/<[^>]+>/g, "");
+  };
+  assert.equal(read("here: https://x.org/a. After review"), "here: x.org/a. After review");
+  assert.equal(read("read https://x.org/a"), "read");
+  assert.equal(read("See https://x.org/a."), "See x.org/a.");
+  assert.equal(read("https://x.org/a"), "");
+  assert.equal(read("Hi\n\nhttps://x.org/a\n#one #two"), "Hi\n\n#one #two");
+  assert.equal(read("https://en.org/F_(b)"), "en.org/F_(b)"); // no lone ")"
+  assert.equal(read("Party https://x.org/a\nradica-event:cap=3"), "Party");
+
+  const labelled = "look [docs](https://x.org/a) https://x.org/a";
+  assert.equal(read(labelled), "look docs");
+  assert.match(renderPost(labelled).html, /href="https:\/\/x\.org\/a"[^>]*>docs<\/a>$/);
+
+  // the carded address is also the tail of the second one, which stays whole
+  const tail = "https://x.org then https://r.org/?u=https://x.org";
+  assert.equal(read(tail), "x.org then r.org/?u=https://x.org");
+  assert.match(renderPost(tail).html, /href="https:\/\/r\.org\/\?u=https:\/\/x\.org"/);
 });
 
 test("mentions: stored as @key, shown as @Name that opens the profile, escaped", () => {

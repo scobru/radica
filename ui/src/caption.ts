@@ -338,13 +338,15 @@ const richChatText = (nameOf: NameOf) => (t: string) => {
 /** Chat text for the Messenger view: links, River mentions, Radica mentions (@key as @Name) and inline Markdown; no hashtag filters. */
 export const renderChatText = (text: string, nameOf: NameOf = keyName): string => render(text, richChatText(nameOf), nameOf);
 
-/** A post: its caption, and a card for its first web link, whose URL then leaves the text (the card stands for it). */
+/** A post: its caption, and a card for its first web link, whose URL leaves the text when alone on its line or at the end. */
 export function renderPost(caption: string, nameOf: NameOf = keyName): { html: string; card: string } {
   caption = parseEventLine(caption).text; // the event line is data (end, zone, capacity), shown by the event card
   const card = linkCard(caption);
   if (!card) return { html: renderCaption(caption, nameOf), card };
   const url = /href="([^"]+)"/.exec(card)![1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
-  const text = caption.replace(url, "").replace(/[ \t]+\n/g, "\n").trimEnd();
+  let text = caption.split("\n").filter((l) => l.trim() !== url).join("\n").trim();
+  // the space before it: the address may also be the tail of a longer one ("https://r.org/?u=https://x.org")
+  if (text.endsWith(url) && /\s/.test(text.at(-url.length - 1) ?? "")) text = text.slice(0, -url.length).trimEnd();
   return { html: renderCaption(text, nameOf), card };
 }
 
