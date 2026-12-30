@@ -1,0 +1,66 @@
+name: Hive
+
+# TASK-170: sends master to Radica's repository on Hive (git on Freenet) after each merge, and opens a GitHub issue for
+# each new pull request there. A pull request here only runs the read half, which has no secrets and writes nothing.
+# Setup: docs/SELF-HOSTING.md, section 2.
+on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "23 * * * *"
+  pull_request:
+    paths:
+      - ".github/workflows/hive.yml"
+      - "ui/scripts/hive.sh"
+      - "ui/scripts/hive-pulls.mjs"
+      - "ui/scripts/wss-bridge.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GATEWAY: wss://freenet-gateway.scobrudot.dev
+  HIVE_REPO: icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica
+
+jobs:
+  push:
+    if: github.repository == 'scobru/radica' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: hive-push
+    steps:
+      # master as it is now, so repeating an old run never goes back
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash ui/scripts/hive.sh push
+        env:
+          HIVE_DEVICE_KEY: ${{ secrets.HIVE_DEVICE_KEY }}
+
+  pulls:
+    if: github.repository == 'scobru/radica' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: hive-pulls${{ github.event_name == 'pull_request' && '-dry' || '' }}
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash ui/scripts/hive.sh pulls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
