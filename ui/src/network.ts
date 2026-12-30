@@ -495,9 +495,11 @@ export class FreenetNetwork {
   }
 
   /** Raw state of another app's contract known only by its instance id (FreeTunes releases and audio chunks). Pass
-   *  `fetchCode` before updating a contract this node has never held (see `getRaw`). */
-  getByInstance(instance: string, fetchCode = false): Promise<Uint8Array | null> {
-    return this.getRaw(ContractKey.fromInstanceId(instance), undefined, true, fetchCode);
+   *  `fetchCode` before updating a contract this node has never held (see `getRaw`). Not `urgent`: background queue,
+   *  short timeout, for reads nobody is waiting for. */
+  async getByInstance(instance: string, fetchCode = false, urgent = true): Promise<Uint8Array | null> {
+    const ms = urgent ? TIMEOUT_MS : OPTIONAL_LOG_TIMEOUT_MS;
+    return (await this.getRawWithKey(ContractKey.fromInstanceId(instance), undefined, urgent, fetchCode, ms))?.state ?? null;
   }
 
   /** Subscribe to a contract known only by its instance id: its changes come back through `onChange(watch)`. */
