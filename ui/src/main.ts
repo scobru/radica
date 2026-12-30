@@ -6624,30 +6624,36 @@ setInterval(() => {
   if (!document.hidden) void fillSporeRadio(document, (id) => freenet.appContract(id));
 }, 5000);
 
-// a box when someone I follow, with a station link in their bio, goes on air (TASK-157)
+// a box when someone I follow, or I, with a station link in their bio, goes on air (TASK-157, TASK-161)
 const liveRadioWatch = createLiveRadioWatch();
-setInterval(async () => {
+async function checkLiveRadio(): Promise<void> {
   const active = () => !document.hidden && freenet.isNodeOnline && !!currentIdentity && !isMessengerMode();
   if (!active()) return;
-  const roomOf = (pk: string) => sporeRadioLink(freenet.peerBios.get(pk)?.bio ?? "")?.djKey;
-  const mine = roomOf(currentIdentity!.pubkey);
-  const djs = new Map<string, string>(); // room id -> the first followed person who links it
+  const roomOf = (bio?: string) => sporeRadioLink(bio ?? "")?.djKey;
+  const me = currentIdentity!.pubkey;
+  const mine = roomOf(currentProfile?.bio);
+  const djs = new Map<string, string>(mine ? [[mine, me]] : []); // room id -> me, or the first followed person who links it
   for (const pk of followingKeys) {
-    const room = roomOf(pk);
-    if (room && room !== mine && !djs.has(room) && !isHiddenAuthor(pk)) djs.set(room, pk);
+    const room = roomOf(freenet.peerBios.get(pk)?.bio);
+    if (room && !djs.has(room) && !isHiddenAuthor(pk)) djs.set(room, pk);
   }
   const started = await liveRadioWatch.check([...djs.keys()], (id) => freenet.appContract(id, false, false), active);
   // never reported again, so a box found while the page was being hidden waits for the reader to come back
   if (started.length && document.hidden) await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true }));
   for (const { room, station } of started) {
     const pk = djs.get(room)!;
-    if (!followingKeys.includes(pk) || isHiddenAuthor(pk)) continue;
+    const self = pk === me;
+    if (!self && (!followingKeys.includes(pk) || isHiddenAuthor(pk))) continue;
     const name = getAuthorDisplayName(pk).slice(0, 80);
     const stationName = maskText(station.station_name.trim().slice(0, 80));
-    const text = stationName ? t("{name} is live on Spore radio: {station}", { name, station: stationName }) : t("{name} is live on Spore radio", { name });
+    const text = self
+      ? stationName ? t("You are live on Spore radio: {station}", { station: stationName }) : t("You are live on Spore radio")
+      : stationName ? t("{name} is live on Spore radio: {station}", { name, station: stationName }) : t("{name} is live on Spore radio", { name });
     showToast(`📻 ${text}`, "info", 10_000, { label: t("Open profile"), run: () => void openUserProfile(pk, "connections") });
   }
-}, 60_000);
+}
+setInterval(() => void checkLiveRadio(), 60_000);
+document.addEventListener("visibilitychange", () => void checkLiveRadio()); // back from Spore: do not wait for the timer
 
 function renderProfileChannelCard(bio: string, authorPubkey: string, authorName: string): string {
   const INVITE_URL_RE = /(?:https?:\/\/[^\s<>"']*(?:[?#&]invitation=|[#&]river_invite=|[#&]join_room=)[^\s<>"']*|freenet:[^\s<>"']*(?:[?#&]invitation=|[#&]river_invite=|[#&]join_room=)[^\s<>"']*|#[^\s<>"']*(?:river_invite=|join_room=)[^\s<>"']*)/i;

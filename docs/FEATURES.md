@@ -147,7 +147,7 @@ short list; apps and services that work with Radica are in [ECOSYSTEM.md](ECOSYS
 - **Only over Freenet, moderated like posts**: Radica talks to the bridge through Freenet contracts only (fedlink's signed shards and sealed requests, ported to TypeScript and checked against fixtures from fedlink's own code), never over HTTP. Remote HTML becomes plain text, masking applies, pictures load only when you tap them (no cookies, no referrer) and pass the on-device scan, and every card has **Report** and **Hide author**; curator blocklists, moderator removals and AI holds apply to remote authors too.
 
 ## Live Alerts for Spore Radio
-- **A Box When Someone You Follow Is On Air**: while Radica is open and visible, a small box names the followed person who started broadcasting on Spore, with **Open profile** to reach their radio card. It leaves by itself after about 10 seconds, or press ✕.
+- **A Box When Someone You Follow Is On Air**: while Radica is open and visible, a small box names the followed person who started broadcasting on Spore, with **Open profile** to reach their radio card. It leaves by itself after about 10 seconds, or press ✕. Your own station gets one too, "You are live on Spore radio".
 - **Whose Station It Is**: only a `spore:radio:<id>` link in the person's own signed profile bio counts, never a link in a post. DJs who want to be announced put theirs in **Edit Profile**. The station's name and on-air status are unsigned, so they are shown as masked plain text.
 - **Limits**: a station is checked at most once a minute, 20 stations at most, and a drop under 5 minutes is not announced again. Hidden and blocked authors never show; nothing is read while the page is hidden, offline or in Radica Messenger.
 
