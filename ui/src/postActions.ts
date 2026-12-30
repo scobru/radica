@@ -9,7 +9,7 @@ import { t, tn, uiLocale } from "./i18n.ts";
 import { escapeHtml, shortenKey } from "./html.ts";
 import { namesToKeys, withMentionKeys } from "./mentionPicker.ts";
 import { parseCommentReply, withCommentReply } from "./commentThread.ts";
-import { renderComment } from "./caption.ts";
+import { maskText, plainMentions, renderComment } from "./caption.ts";
 import { renderIcon } from "./icons";
 import { withBusy } from "./busy.ts";
 import type { WebOfTrust } from "./wot.ts";
@@ -645,7 +645,7 @@ export function initPostActions(deps: PostActionsDeps): void {
       const scope = replyBtn.closest(".gram-card, .reddit-post-card");
       const postObj = S.timelinePosts.find((p) => p.id === postId && (!author || p.author === author));
       const raw = postObj?.comments[replyTo]?.text ?? "";
-      const parsed = parseCommentReply(raw).text.replace(/\s+/g, " ").trim();
+      const parsed = maskText(plainMentions(parseCommentReply(raw).text, getAuthorDisplayName)).replace(/\s+/g, " ").trim();
       const snippet = parsed.length > 72 ? `${parsed.slice(0, 72)}…` : parsed;
       activeCommentReply.set(postId, { key: replyTo, author: replyAuthor, snippet });
       redrawAfterCommentEdit(postId);

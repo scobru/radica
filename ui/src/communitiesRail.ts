@@ -953,6 +953,12 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
   redditThreadsContainer.addEventListener("click", async (e) => {
     const target = e.target as HTMLElement;
 
+    const link = target.closest<HTMLAnchorElement>("a.post-link");
+    if (link) {
+      openPostLink.call(link, e);
+      return;
+    }
+
     const commChip = target.closest<HTMLButtonElement>("[data-select-comm]");
     if (commChip?.dataset.selectComm) {
       const comm = S.allCommunities.find((c) => c.id === commChip.dataset.selectComm) ?? null;
