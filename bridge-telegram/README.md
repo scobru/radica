@@ -1,7 +1,8 @@
 # Radica <-> Telegram bridge
 
 A relay bot you run yourself. It copies text between one native Radica group (`privroom_…`) and one Telegram group,
-both ways, with the sender's name. It uses the Telegram Bot API with long polling: no webhook, no open port.
+both ways, with the sender's name. Stickers and photos from Telegram show in Radica
+[as images](#stickers-and-photos). It uses the Telegram Bot API with long polling: no webhook, no open port.
 
 ## Privacy warning
 
@@ -111,6 +112,44 @@ again, and the bridge can no longer revoke the badges it signed.
 **Updating.** An older bridge relays the code in clear, so Radica shows the Link button only once the bridge announces support.
 Redeploy the bridge to turn it on; nothing to configure. If you go back to an older version, it drops the links from `bridge.json`.
 
+## Stickers and photos
+
+A sticker or a photo sent in the Telegram group shows as an image in the Radica group, with its caption. Nothing to turn on.
+Images go one way only: nothing Radica members send becomes a picture on Telegram.
+
+- An animated or video sticker shows its still preview, or its emoji when Telegram gives no preview.
+- The bridge scores each image for explicit content on its own machine, with the model Radica runs at upload
+  ([Moderator by Desert Ant Labs](https://desertant.com/models/moderator/)). No image is sent to a third party to be checked.
+- A score of 0.8 or more, an image that cannot be read, or a scanner that does not load: the image is not shown. A line of text takes
+  its place: `😀 (sticker)`, or `sent a photo (not shown)` after the caption.
+- The image is encrypted with its own key before it is published on Freenet. Only the group can open it. When the message is
+  deleted, the encrypted file may stay on nodes for a while, as with any chat attachment.
+- An attachment tag typed by hand on Telegram or Matrix is relayed as plain text, so nobody can skip the check.
+
+**What it needs.**
+
+- **Memory:** about 290 MB more for the bridge, from the first image on. In one container with the attester, the attester's own scanner
+  uses as much again.
+- **Network:** at the first image the model is downloaded from `huggingface.co` into `DATA_DIR/models`. The library also sends licence
+  requests, with a random install id, to `events.desertant.com`. The model has its own
+  [licence](https://license.desertant.com/1.0).
+- **System:** Linux x64 or arm64 (with `libcurl4`), or macOS arm64. The container from `attester/Dockerfile.caprover` has what it needs.
+- The model is loaded once per start. If that fails, the log says so and images stay lines of text until you restart the bridge.
+
+**Turn it off.** Set `IMAGE_SCAN=0` and restart: images become lines of text, and nothing is downloaded. In one container this turns off
+the attester's image check too.
+
+**Limits.**
+
+- JPEG, WebP and PNG that do not move, up to 768 KB. For a photo the bridge takes the largest size Telegram offers under that.
+- At most 10 new images a minute per group; the others become lines of text. A sticker already seen since the start does not count.
+- A download or upload that fails is tried 3 times, then becomes a line of text. The messages after it in that group wait, usually for
+  seconds. The first image may take up to 2 minutes longer, while the model loads.
+- If the scanner crashes the bridge 3 times in a row, images become lines of text for 24 hours. Text goes on.
+
+**Updating.** Redeploy the bridge. If the group also has a Matrix bridge, update both: an older Matrix bridge still relays a tag
+typed by hand as if it were a checked image.
+
 ## Moderate the Telegram group
 
 Optional, off by default. The bot reads the Telegram group's messages with an AI model, by the same rules as Radica's AI helper, The Gardener,
@@ -145,7 +184,7 @@ the 10 credits and a higher `TELEGRAM_MOD_DAILY_REQUESTS`.
 - One person flooding with different texts costs about 1.5 requests per text: 10 texts need 15 requests, more than the default day. The same
   text repeated counts once.
 - Messages waiting when the bridge restarts are not checked; at most 200 wait.
-- Images are not checked. In an album only the message with the caption is deleted.
+- The AI service never sees images (the bridge [checks those itself](#stickers-and-photos)). In an album only the message with the caption is deleted.
 - Messages sent as a channel are not checked. A message that is only a link command is not checked either;
   in any other text a link code is cut out before the text is sent to the model.
 
@@ -166,14 +205,17 @@ the moderation: also remove the pair from `TELEGRAM_ROOMS`.
 | `OPENROUTER_API_KEY` | empty | needed by moderation; a password, keep it out of git |
 | `TELEGRAM_MOD_DAILY_REQUESTS` | 10 | model requests per day, all groups together |
 | `MOD_MODEL` | `openrouter/free` | model, shared with the attester |
+| `IMAGE_SCAN` | on | `0` = [stickers and photos](#stickers-and-photos) become lines of text; shared with the attester |
+| `MEDIA_WASM` | `ui/src/wasm/media.wasm` of this repository | contract the images are published with |
 | `POLL_MS` | 5000 | long-poll duration |
-| `DATA_DIR` | `/data` | key and state |
+| `DATA_DIR` | `/data` | key, state and the image model |
 | `FREENET_WS`, `RADICA_APP` | local node, official app | as for the Matrix bridge |
 
 ## Limits (v1)
 
-- Text only. Media, captions, edits and deletes are not bridged either way (a Radica attachment shows as
-  `[media, open in Radica]`). No channels, no River rooms.
+- Text both ways, plus [stickers and photos](#stickers-and-photos) from Telegram to Radica. Videos, files, voice notes, edits and
+  deletes are not bridged (what the bot removes when it [moderates](#moderate-the-telegram-group) also goes in Radica). A Radica
+  attachment shows on Telegram as `[media, open in Radica]`. No channels, no River rooms.
 - Telegram messages appear as `[Telegram] Name: text`, posted by the bridge member: Radica readers can Report a
   message or Hide the bridge, not single Telegram senders. Older Radica versions show the line as is, labelled Matrix.
 - If Telegram accepts a message but the answer is lost, or the process dies before saving, it is posted twice.

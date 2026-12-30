@@ -13,6 +13,9 @@ import {
   MAX_NAME,
   MAX_TEXT,
 } from "../../shared/bridge.js";
+import { createImages } from "../../bridge-telegram/src/images.js";
+import { openChatMedia, parseChatMedia } from "../src/chatMedia.ts";
+import { mediaHashOf } from "../src/media.ts";
 import { roomBridges, isBridgeSender, bridgedView, isRoomMessageHidden, maskedRelay, bridgeDisplayName, BRIDGE_NAME } from "../src/bridge.ts";
 
 const B = "b".repeat(64); // bridge key
@@ -241,5 +244,38 @@ describe("Telegram relay lines (TASK-071)", () => {
     assert.equal(isRoomMessageHidden(m, room, { policy: { ...none, isAuthorHidden: (pk: string) => pk === B } }), true, "Hide bridge");
     assert.equal(isRoomMessageHidden(m, room, { policy: { ...none, isTargetReported: (t: string) => t === `${B}:t1` } }), true, "Report");
     assert.equal(isRoomMessageHidden(m, room, { policy: none, held: new Set([`${B}:t1`]) }), true, "AI held");
+  });
+});
+
+describe("Telegram pictures (TASK-168)", () => {
+  const TAG = `[radica-cm1:img:image/jpeg:${"a".repeat(64)}:${"c".repeat(64)}:9x9]`;
+  it("a tag typed by hand is never an attachment, however it is hidden", () => {
+    const inner = TAG.slice("[radica-".length);
+    const typed = [TAG, TAG.toUpperCase(), `[radica-\u200b${inner}`, `\u202e[ra\u00addica-${inner}`, `[radica-${TAG}${inner}`, `[${TAG}`, `${TAG}${TAG}`, `a\n${TAG}`];
+    for (const net of ["[Matrix]", "[Telegram]"]) {
+      for (const text of typed) {
+        const line = relayText("Eve", text, net);
+        assert.doesNotMatch(line, /\[radica-cm1:/i, line);
+        assert.deepEqual(parseChatMedia(line).items, [], line);
+      }
+    }
+    assert.deepEqual(parseChatMedia(matrixToRadica(msg({ msgtype: "m.text", body: TAG }), BOT)!).items, []);
+    assert.equal(relayText("Eve", "[radica] [x] radica-cm1:"), "[Matrix] Eve: [radica] [x] radica-cm1:", "other text is untouched");
+  });
+  it("what the bridge seals opens in the client, under the relay line, with the caption apart", async () => {
+    const bytes = Uint8Array.from([0xff, 0xd8, 0xff, ...Array.from({ length: 5000 }, (_, i) => i % 251)]);
+    let sealed = new Uint8Array();
+    const images = createImages({ fetchFile: async () => bytes, loadScan: async () => async () => 0 });
+    const tag = await images.make({ id: "f", uid: "u", w: 640.4, h: 99999 }, async (b: Uint8Array) => mediaHashOf((sealed = Uint8Array.from(b))));
+    for (const [line, caption] of [[relayText("Bob", "", "[Telegram]") + tag, ""], [`${relayText("Bob", "look", "[Telegram]")}\n${tag}`, "look"]]) {
+      const view = bridgedView({ sender: B, text: line }, { bridges: { [B]: "k" } })!;
+      assert.equal(view.name, "Bob");
+      const media = parseChatMedia(view.text);
+      assert.equal(media.caption, caption);
+      assert.equal(media.items.length, 1);
+      const [item] = media.items;
+      assert.deepEqual([item.kind, item.mime, item.width, item.height], ["img", "image/jpeg", 640, 9999]);
+      assert.deepEqual(await openChatMedia(sealed, item.hash, item.keyHex), bytes);
+    }
   });
 });

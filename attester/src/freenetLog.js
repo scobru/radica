@@ -42,6 +42,16 @@ export async function openLogs({ nodeWs, app, logWasm, feedWasm, mediaWasm, time
     }
   }
 
+  /** Publish an image to its own contract; returns its hash (hex). */
+  async function putMedia(api, bytes) {
+    if (!mediaCodeHash) throw new Error("no media.wasm");
+    const hash = blake3(bytes);
+    const key = new ContractKey(blake3(new Uint8Array([...mediaCodeHash, ...hash])), mediaCodeHash);
+    const contract = new WasmContractV1(new ContractCodeT(Array.from(mediaCode), Array.from(mediaCodeHash)), Array.from(hash), key);
+    await withTimeout(api.put(new PutRequest(new ContractContainer(ContractType.WasmContractV1, contract), Array.from(bytes), new RelatedContractsT(), true)));
+    return bytesToHex(hash);
+  }
+
   function connect() {
     return withTimeout(new Promise((resolve, reject) => {
       const api = new FreenetWsApi(new URL(nodeWs), {
@@ -91,7 +101,7 @@ export async function openLogs({ nodeWs, app, logWasm, feedWasm, mediaWasm, time
     }
   }
 
-  return { connect, getEntries, getAt, append, getFeed, getMedia, withTimeout, code, codeHash, paramsOf, keyOf, feedCode, feedHash, feedParams };
+  return { connect, getEntries, getAt, append, getFeed, getMedia, putMedia, withTimeout, code, codeHash, paramsOf, keyOf, feedCode, feedHash, feedParams };
 }
 
 /** A private-room chat message signed by `sk`, its text sealed with the room key (the `message` of a `chat` entry). */

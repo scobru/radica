@@ -293,6 +293,18 @@ describe("account link over Telegram (TASK-162)", () => {
     for (const secret of ["7001100110011", "7002200220022", "ann_tg", "eve_tg", line.slice(12, 44)]) assert.ok(!out.includes(secret), secret);
   });
 
+  it("a code in a photo's caption links its sender, is used up and is not relayed (TASK-168)", async () => {
+    const w = await world();
+    const photo = [{ file_id: "f", file_unique_id: "u", width: 9, height: 9 }];
+    const line = w.code();
+    await w.say([undefined, { ...ANN, photo, caption: `see\n${line}` }], [line, EVE]);
+    assert.ok(w.links()[w.owner.pk]);
+    assert.deepEqual(await w.lines(), []);
+    const mine = "[Telegram] Ann: me\nsent a photo (not shown)";
+    await w.say([undefined, { ...ANN, photo, caption: "me" }], ["copied", EVE]);
+    assert.deepEqual(await w.lines(), [[mine, w.owner.pk], ["[Telegram] Eve: copied", undefined]]);
+  });
+
   it("the username is signed into the badge only when asked for, the numeric id never", async () => {
     const w = await world();
     await w.say([w.code(undefined, { badge: true, user: true }), ANN]);

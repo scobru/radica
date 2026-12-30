@@ -42,6 +42,21 @@ describe("normalizeState / roomState", () => {
     assert.deepEqual(R.normalizeState({ mod: { used: { day: "2026-12-30", requests: "x" }, announced: ["-1", 3], warned: [null] } }).mod, { used: null, announced: ["-1"], warned: [] });
     for (const bad of ["x", null, {}, { announced: ["-1"] }]) assert.equal("mod" in R.normalizeState({ mod: bad }), false);
   });
+  it("a queued picture and the crash count survive a restart; malformed ones are dropped (TASK-168)", () => {
+    const image = { id: "", uid: "", fallback: "(sticker)", w: 512, h: 0, tries: 2 };
+    const item = { room: "a", eventId: "$1", text: "t", ext: "7", image };
+    const load = (raw) => R.normalizeState(JSON.parse(JSON.stringify(raw)));
+    assert.deepEqual(load({ queue: [item] }).queue, [item]);
+    for (const bad of [{ id: 1 }, { uid: null }, { fallback: "" }, { fallback: 5 }, { w: "9" }, { h: null }, { tries: -1 }, { tries: 0.5 }, { tries: undefined }]) {
+      assert.deepEqual(load({ queue: [{ ...item, image: { ...image, ...bad } }, { ...item, image: undefined }] }).queue, [{ room: "a", eventId: "$1", text: "t", ext: "7" }], JSON.stringify(bad));
+    }
+    for (const bad of [null, "x", 0, []]) assert.equal(load({ queue: [{ ...item, image: bad }] }).queue.length, 0, JSON.stringify(bad));
+
+    assert.deepEqual(load({ imageRuns: { n: 3, at: 9, more: 1 } }).imageRuns, { n: 3, at: 9 });
+    for (const bad of [null, "x", {}, { n: 1 }, { n: 1.5, at: 9 }, { n: -1, at: 9 }, { n: "3", at: 9 }, { n: 3, at: "9" }]) {
+      assert.equal("imageRuns" in load({ imageRuns: bad }), false, JSON.stringify(bad));
+    }
+  });
   it("caps seen to SEEN_MAX", () => {
     const seen = Array.from({ length: R.SEEN_MAX + 10 }, (_, i) => `m${i}`);
     assert.equal(R.normalizeState({ rooms: { a: { floor: 1, seen } } }).rooms.a.seen.length, R.SEEN_MAX);

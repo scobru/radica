@@ -3,11 +3,13 @@
 // The bot token is part of every API URL: no URL and no fetch error message ever leaves this file.
 import { join } from "node:path";
 import { parseBridgeRooms, positiveInt, sharedConfig } from "../../bridge-matrix/src/config.js";
-import { relayText } from "../../shared/bridge.js";
+import { cleanText, relayText } from "../../shared/bridge.js";
 import { askRaw, DEFAULT_MODEL } from "../../attester/src/openrouter.js";
+import { MAX_IMAGE } from "./images.js";
 import { createModerator } from "./moderation.js";
 
 const REQUEST_TIMEOUT_MS = 30_000;
+const FILE_TIMEOUT_MS = 15_000;
 const TOKEN_RE = /^\d+:[A-Za-z0-9_-]+$/;
 const CHAT_ID = /^-\d+$/;
 
@@ -45,6 +47,8 @@ export function loadTelegramConfig(env = process.env) {
     rooms,
     ...shared,
     keyFile: join(shared.dataDir, "bridge.key"),
+    mediaWasm: env.MEDIA_WASM || new URL("../../ui/src/wasm/media.wasm", import.meta.url).pathname,
+    imageScan: env.IMAGE_SCAN !== "0", // the attester's switch too
     matrixMaxPerMin: positiveInt(env, "TELEGRAM_MAX_PER_MIN", 20, errors), // name used by the shared loop: Radica -> remote
     warnings,
     ...(moderation && { moderation }),
@@ -71,7 +75,20 @@ export function telegramHint(err) {
 const senderName = (m) =>
   m.sender_chat?.title || [m.from?.first_name, m.from?.last_name].filter(Boolean).join(" ") || m.from?.username || "";
 
-/** getUpdates result -> Matrix-shaped `{join, leave}`. Only text messages become events. */
+/** The picture of a sticker or a photo, `{id, uid, fallback, w, h}` (`id` "" = nothing to show but `fallback`), or undefined. */
+function imageOf({ sticker, photo }) {
+  if (!sticker && !photo?.length) return undefined;
+  const files = sticker ? [sticker.is_animated || sticker.is_video ? sticker.thumbnail : sticker] : photo;
+  const f = files
+    .filter((x) => x?.file_id && x.file_unique_id && !(x.file_size > MAX_IMAGE))
+    .sort((a, b) => a.width * a.height - b.width * b.height)
+    .at(-1);
+  const emoji = Array.from(cleanText(sticker?.emoji)).slice(0, 16).join("");
+  const fallback = sticker ? `${emoji} (sticker)`.trim() : "sent a photo (not shown)";
+  return { id: f?.file_id ?? "", uid: f?.file_unique_id ?? "", fallback, w: Number(f?.width) || 0, h: Number(f?.height) || 0 };
+}
+
+/** getUpdates result -> Matrix-shaped `{join, leave}`. Only text messages, stickers and photos become events. */
 export function updatesToRooms(updates, log = () => {}) {
   const join = {};
   const leave = {};
@@ -85,7 +102,8 @@ export function updatesToRooms(updates, log = () => {}) {
       log(`[bridge] Telegram group ${chat} became a supergroup with id ${m.migrate_to_chat_id}: update TELEGRAM_ROOMS`);
       leave[chat] = {};
     }
-    if (typeof m.text !== "string") continue;
+    const image = imageOf(m);
+    if (typeof m.text !== "string" && !image) continue;
     const sender = String(m.sender_chat?.id ?? m.from?.id ?? "");
     const room = (join[chat] ??= { state: { events: [] }, timeline: { events: [] } });
     room.state.events.push({ type: "m.room.member", state_key: sender, content: { displayname: senderName(m) } });
@@ -96,7 +114,8 @@ export function updatesToRooms(updates, log = () => {}) {
       refused: !!(m.sender_chat || m.from?.is_bot), // may not link: anonymous admins and channels share one id
       event_id: `${chat}:${m.message_id}`,
       origin_server_ts: m.date * 1000,
-      content: { msgtype: "m.text", body: m.text },
+      content: { msgtype: "m.text", body: m.text ?? m.caption ?? "" },
+      ...(image && { image }), // not in `content`: on Matrix that is written by the sender
     });
   }
   return { join, leave };
@@ -108,9 +127,10 @@ export const TELEGRAM_NET = {
   toRadica(event, botId, name) {
     if (!event || event.sender === botId) return null;
     const body = String(event.content?.body ?? "").trim();
-    return body ? relayText(name, body, "[Telegram]") : null;
+    return body || event.image ? relayText(name, body, "[Telegram]") : null;
   },
   userOf: (event) => event.username,
+  imageOf: (event) => event.image,
   announcement:
     "🌉 This group is bridged to Telegram. The bridge reads messages in clear and posts them to a Telegram group, where Telegram can read them; remove the bridge member to stop it.",
   hint: telegramHint,
@@ -177,6 +197,25 @@ export function createTelegramClient({ token, moderation, fetch = globalThis.fet
         }
       }
       return { next_batch, rooms };
+    },
+    /** The bytes of a Telegram file, or null when it is over `maxBytes`. */
+    async fetchFile(id, maxBytes) {
+      const { file_path: path } = await call("getFile", { file_id: id }, FILE_TIMEOUT_MS);
+      if (typeof path !== "string" || !/^[\w./-]+$/.test(path) || path.includes("..")) throw new TelegramError("getFile", 0, "unexpected file_path");
+      try {
+        const res = await fetch(`https://api.telegram.org/file/bot${token}/${path}`, { redirect: "error", signal: AbortSignal.timeout(FILE_TIMEOUT_MS) });
+        if (!res.ok) throw new TelegramError("file", res.status);
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of res.body) {
+          size += chunk.length;
+          if (size > maxBytes) return null;
+          chunks.push(chunk);
+        }
+        return Buffer.concat(chunks);
+      } catch (e) {
+        throw e instanceof TelegramError ? e : new TelegramError("file", 0, scrub(e?.name)); // as in `call`: no e.message
+      }
     },
     /** Plain text, no parse_mode. Telegram has no transaction id: `_txnId` and `_extra` are unused. */
     sendText: async (chatId, _txnId, body, _extra) => String((await call("sendMessage", { chat_id: chatId, text: body })).message_id),

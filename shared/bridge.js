@@ -12,6 +12,8 @@ const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028
 // Same set minus \n and \t, for message bodies.
 const TEXT_CTRL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 const MEDIA_TAG_RE = /\[radica-cm1:[^\]]*\]/gi;
+// The bracket of an attachment tag; only a bridge may write one, after its own scan (TASK-168).
+const MEDIA_OPEN_RE = /\[(?=radica-cm1:)/gi;
 const RELAY_RE = /^\[(Matrix|Telegram)\] ([^\[\]:\n]{1,64}): ([\s\S]*)$/;
 const MEDIA_KIND = { "m.image": "image", "m.file": "file", "m.video": "video", "m.audio": "audio" };
 
@@ -41,9 +43,12 @@ export function stripReplyFallback(body) {
   return lines.slice(i).join("\n");
 }
 
-/** `<tag> <name>: <text>` (`[Matrix]` or `[Telegram]`), the plaintext a bridge posts into the Radica room. */
+/**
+ * `<tag> <name>: <text>` (`[Matrix]` or `[Telegram]`), the plaintext a bridge posts into the Radica room. An attachment tag
+ * typed by hand is defused after `cleanText` (which can complete one), by replacing: removing could join an outer one.
+ */
 export function relayText(name, text, tag = RELAY_TAG) {
-  return `${tag} ${cleanName(name) || "unknown"}: ${cleanText(text)}`;
+  return `${tag} ${cleanName(name) || "unknown"}: ${cleanText(text).replace(MEDIA_OPEN_RE, "(")}`;
 }
 
 /**

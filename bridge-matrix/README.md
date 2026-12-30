@@ -192,6 +192,7 @@ encrypt portals; v1 of this bridge refuses those).
   not mirrored.
 - Native Radica groups only: no channels, no River rooms.
 - A group bridged to both Matrix and Telegram relays between them, as `name (Telegram): text`. Update both bridges.
+  - Stickers and photos from Telegram show as images in Radica and reach Matrix as `[media, open in Radica]`.
   - Do not also link that Matrix room and Telegram group with another bridge (e.g. mautrix-telegram): messages appear
     twice (an echo guard stops the loop).
   - A line containing `(Matrix): ` or `(Telegram): ` is not passed to the other network.

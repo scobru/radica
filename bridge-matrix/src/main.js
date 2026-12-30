@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.js";
 import { createMatrixClient, syncFilter, roomEvents, matrixHint } from "./matrix.js";
 import * as R from "./relay.js";
-import { radicaToMatrix, matrixToRadica, cleanName, isLinkLine, BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
+import { radicaToMatrix, matrixToRadica, cleanName, isLinkLine, parseRelay, BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
 import { foldBridgeLinks, foldRoom } from "../../shared/roomFold.js";
 import { RADICA_MAINTAINER, AI_REPORTERS, bridgeBadgeMessage } from "../../shared/protocol.js";
 import { openLogs, signPrivateRoomMessage } from "../../attester/src/freenetLog.js";
@@ -19,6 +19,11 @@ import { decryptRoomKey, decryptWithSymmetricKey, computeRoomJoinProof, verifyPr
 const JOIN_RETRY_MS = 5 * 60_000;
 const NAME_TTL_MS = 60 * 60_000;
 const ERROR_WAIT_MS = 30_000;
+const IMAGES_PER_MIN = 10;
+const IMAGE_TRIES = 3;
+const IMAGE_CRASHES = 3;
+const IMAGE_PAUSE_MS = 24 * 60 * 60_000;
+const KEY_MAX_AGE_MS = 10_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const privateKeyOf = (seed) =>
@@ -54,6 +59,7 @@ async function writeJsonAtomic(file, data) {
 }
 
 // What differs per network; another bridge passes its own and a client with the same five methods as the Matrix one.
+// A network with pictures also has `imageOf` (see planInbound).
 const MATRIX_NET = {
   label: "Matrix",
   toRadica: matrixToRadica,
@@ -65,10 +71,11 @@ const MATRIX_NET = {
 
 /**
  * @param {{config, sk: Uint8Array, matrix, logs: {getEntries, append, getFeed}, state, save: (state)=>Promise<void>,
- *          now?: ()=>number, log?: (...a)=>void, net?: typeof MATRIX_NET}} deps
+ *          now?: ()=>number, log?: (...a)=>void, net?: typeof MATRIX_NET,
+ *          images?: {cached: (uid)=>string|undefined, make: (image, put)=>Promise<string>}}} deps
  * `state` is `R.normalizeState(...)`; `save` persists it. `logs` functions take the Freenet `api` as first argument.
  */
-export function createBridge({ config, sk, matrix, logs, state, save, now = Date.now, log = () => {}, net = MATRIX_NET }) {
+export function createBridge({ config, sk, matrix, logs, state, save, now = Date.now, log = () => {}, net = MATRIX_NET, images }) {
   const { label } = net;
   const netId = label.toLowerCase();
   const me = publicKeyOf(sk);
@@ -169,7 +176,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
         log(`[bridge] ${roomId}: ${label} skipped some events (gap in /sync)`);
       }
       R.takeLinkLines(state, roomId, view, botMxid, net, now());
-      const dropped = R.enqueue(state, R.planInbound(view, rs, botMxid, roomId, net.toRadica));
+      const dropped = R.enqueue(state, R.planInbound(view, rs, botMxid, roomId, net.toRadica, net.imageOf));
       if (dropped) log(`[bridge] queue full, dropped ${dropped} oldest ${label} messages`);
     }
     // Rooms whose events were not asked for, or were ignored above: a link code may have passed unseen.
@@ -283,22 +290,54 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     }
   }
 
+  /**
+   * Turn a queued picture into its attachment tag, or its fallback line: from then on the item is plain text, so a failed
+   * append never uploads twice. A throw is a temporary failure, the item stays as it is.
+   */
+  async function settleImage(api, item) {
+    const { image } = item;
+    const paused = () => state.imageRuns?.n >= IMAGE_CRASHES && now() - state.imageRuns.at < IMAGE_PAUSE_MS;
+    let tag = images?.cached(image.uid);
+    if (
+      tag === undefined && images && image.id && image.tries < IMAGE_TRIES && !paused() &&
+      (image.tries > 0 || R.takeToken(buckets, `img:${item.room}`, IMAGES_PER_MIN, now()))
+    ) {
+      image.tries++;
+      state.imageRuns = { n: (state.imageRuns?.n ?? 0) + 1, at: now() };
+      try {
+        await save(state); // a native crash cannot be caught: only what is on disk stops a restart loop
+        tag = await images.make(image, (bytes) => logs.putMedia(api, bytes));
+      } finally {
+        state.imageRuns = null;
+      }
+    }
+    item.text += (parseRelay(item.text)?.text ? "\n" : "") + (tag || image.fallback);
+    delete item.image;
+    await save(state);
+  }
+
   /** Queue -> Radica, oldest first, per-room rate limit; a failure keeps the item and pauses that room until next tick. */
   async function drainQueue(api) {
     const blocked = new Set();
+    const started = now();
     for (const item of [...state.queue]) {
       const ctx = ctxs.get(item.room);
       const drop = ctx?.status === "off" || stopped.has(item.room) || !config.rooms[item.room];
       if (!drop && (ctx?.status !== "on" || blocked.has(item.room))) continue;
       if (!drop && !R.takeToken(buckets, `in:${item.room}`, config.radicaMaxPerMin, now())) { blocked.add(item.room); continue; }
       try {
+        if (!drop && item.image) {
+          await settleImage(api, item);
+          // images are slow: a member may be gone by now, so the next tick reads the room and its key again
+          if (now() - started > KEY_MAX_AGE_MS) return;
+        }
         if (drop) log(`[bridge] ${item.room}: no longer bridged, dropped a queued ${label} message`);
         else if (item.del) await logs.append(api, `room/${item.room}`, await signEntry(sk, `room/${item.room}`, app, { type: "chat_delete", roomId: item.room, messageId: item.del }));
         else R.remember(state.rooms[item.room], item.eventId, await appendChat(api, item.room, item.text, ctx.key, R.linkedMember(state.rooms[item.room], item.ext)));
         state.queue.splice(state.queue.indexOf(item), 1);
         await save(state);
       } catch (e) {
-        log(`[bridge] ${item.room}: append failed (${e.message}), retry next tick`);
+        log(`[bridge] ${item.room}: ${item.image ? "image" : "append"} failed (${e.message}), retry next tick`);
         blocked.add(item.room);
       }
     }
@@ -318,7 +357,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
 export const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 /** Key, persisted state, Freenet logs and the reconnect loop. `keyHint` = where the owner pastes the key. */
-export async function run({ config, client, net, keyHint = "group -> Add bridge" }) {
+export async function run({ config, client, net, images, keyHint = "group -> Add bridge" }) {
   for (const w of config.warnings) log("[config] warning:", w);
   const sk = await loadKey(config.keyFile, log);
   // Printed before any chat network or Freenet call, so the owner can add the bridge even while those are misconfigured.
@@ -329,8 +368,8 @@ export async function run({ config, client, net, keyHint = "group -> Add bridge"
   try { raw = JSON.parse(await readFile(stateFile, "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const state = R.normalizeState(raw);
   client.attach?.(state);
-  const logs = await openLogs({ nodeWs: config.freenetWs, app: config.app, logWasm: config.logWasm, feedWasm: config.feedWasm, log });
-  const bridge = createBridge({ config, sk, matrix: client, net, logs, state, save: (s) => writeJsonAtomic(stateFile, s), log });
+  const logs = await openLogs({ nodeWs: config.freenetWs, app: config.app, logWasm: config.logWasm, feedWasm: config.feedWasm, mediaWasm: config.mediaWasm, log });
+  const bridge = createBridge({ config, sk, matrix: client, net, images, logs, state, save: (s) => writeJsonAtomic(stateFile, s), log });
   let started = false;
   for (;;) {
     try {
