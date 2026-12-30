@@ -8,17 +8,17 @@
         "rust-overlay": "rust-overlay_2"
       },
       "locked": {
-        "lastModified": 1797186270,
-        "narHash": "sha256-3oCf89jCHK/A4qo4J2XaNy+r/oc76tR59spK2zX9wL8=",
+        "lastModified": 1798367032,
+        "narHash": "sha256-gmSZtje6fdXHzDrKMhiP7D0YgBMp5nNJnrN9PvaoQFo=",
         "owner": "free-network",
         "repo": "fedlink",
-        "rev": "1a39f1bf2ba793eef5efac24d5daa465ba48111d",
+        "rev": "e966aa957e4890829a2558e74dbeb3dd85d37aeb",
         "type": "github"
       },
       "original": {
         "owner": "free-network",
         "repo": "fedlink",
-        "rev": "1a39f1bf2ba793eef5efac24d5daa465ba48111d",
+        "rev": "e966aa957e4890829a2558e74dbeb3dd85d37aeb",
         "type": "github"
       }
     },

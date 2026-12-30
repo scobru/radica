@@ -58,6 +58,9 @@ pub type Summary = BTreeMap<String, String>;
 pub const MAX_BODY: usize = 64 * 1024;
 pub const MAX_ID: usize = 100;
 pub const MAX_ENTRIES: usize = 10_000; // ~195 µs per entry to validate: ~2 s, against the node's 5 s per call
+pub const MAX_PER_AUTHOR_CHAT: usize = 2_000;
+pub const MAX_PER_AUTHOR_SHARED: usize = 500;
+pub const MAX_PER_AUTHOR_SHARED_BOT: usize = 5_000;
 pub const MAX_STATE_BYTES: usize = 38 * 1024 * 1024;
 pub const POW_BITS: u32 = 12;
 pub const MAX_SKEW_MS: u64 = 10 * 60 * 1000;
@@ -89,20 +92,49 @@ pub fn pow_bits(msg: &str) -> u32 {
     n
 }
 
-/// Whom the log belongs to (a last name segment that is a 64-hex key), and whether others' oldest entries make room
-/// past the cap (owned logs and chats) instead of new ones being refused (every other shared log).
+fn is_lower_hex64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Allowed authors for `dm/<pkA>:<pkB>` (including Notes `dm/<pk>:<pk>`) and `dm/secret_<pkA>_<pkB>`.
+pub fn dm_participants(name: &str) -> Option<[String; 2]> {
+    let rest = name.strip_prefix("dm/")?;
+    if let Some(pair) = rest.strip_prefix("secret_") {
+        let (a, b) = pair.split_once('_')?;
+        return (is_lower_hex64(a) && is_lower_hex64(b)).then(|| [a.to_string(), b.to_string()]);
+    }
+    let (a, b) = rest.split_once(':')?;
+    (is_lower_hex64(a) && is_lower_hex64(b)).then(|| [a.to_string(), b.to_string()])
+}
+
+/// Whom the log belongs to (a last name segment that is a 64-hex key), optional DM participant ACL,
+/// whether others' entries make room past the cap (owned logs and chats) instead of refusing (shared logs),
+/// and the per-author cap applied to non-owner authors.
 pub struct Kind {
     pub owner: Option<String>,
+    pub allowed_authors: Option<[String; 2]>,
     pub evicts: bool,
+    pub per_author_cap: Option<usize>,
 }
 
 pub fn kind(params_hex: &str) -> Kind {
     let params = hex::decode(params_hex).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
     let name = params.split('|').next().unwrap_or("").strip_prefix("radica/").unwrap_or("");
     let last = name.rsplit('/').next().unwrap_or("");
-    let owner = (name.contains('/') && last.len() == 64 && last.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then(|| last.to_string());
+    let owner = (name.contains('/') && is_lower_hex64(last)).then(|| last.to_string());
+    let allowed_authors = dm_participants(name);
     let chat = ["room/", "dm/", "community-chat/"].iter().any(|p| name.starts_with(p));
-    Kind { evicts: owner.is_some() || chat, owner }
+    let evicts = owner.is_some() || chat;
+    let per_author_cap = if name.starts_with("dm/") {
+        None
+    } else if evicts {
+        Some(MAX_PER_AUTHOR_CHAT)
+    } else if matches!(name, "handles" | "supporter-receipts" | "reports") {
+        Some(MAX_PER_AUTHOR_SHARED_BOT)
+    } else {
+        Some(MAX_PER_AUTHOR_SHARED)
+    };
+    Kind { owner, allowed_authors, evicts, per_author_cap }
 }
 
 fn err(m: &str) -> ContractError {
@@ -117,36 +149,58 @@ pub fn check(params_hex: &str, key: &str, e: &Entry) -> Result<(), ContractError
     if key != format!("{}:{}", e.author, e.id) || e.id.is_empty() || e.id.len() > MAX_ID || e.body.len() > MAX_BODY {
         return Err(err("bad entry key or size"));
     }
+    let k = kind(params_hex);
+    if let Some([a, b]) = &k.allowed_authors {
+        if e.author != *a && e.author != *b {
+            return Err(err("author is not a DM participant"));
+        }
+    }
+    let is_owner = k.owner.as_deref() == Some(e.author.as_str());
     let msg = match e.v {
-        None => entry_msg(params_hex, e),
+        None => {
+            if !is_owner {
+                return Err(err("non-owner entries must use v2"));
+            }
+            entry_msg(params_hex, e)
+        }
         Some(2) => {
-            if !(e.author.len() == 64 && e.author.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))) {
+            if !is_lower_hex64(&e.author) {
                 return Err(err("v2 authors are lowercase hex"));
             }
             let m = entry_msg2(params_hex, e);
-            if kind(params_hex).owner.as_deref() != Some(e.author.as_str()) && pow_bits(&m) < POW_BITS {
+            if !is_owner && pow_bits(&m) < POW_BITS {
                 return Err(err("not enough proof of work"));
             }
             m
         }
         Some(_) => return Err(err("unknown signature version")),
     };
+    let sig: [u8; 64] = hex::decode(&e.sig).map_err(|_| err("sig not hex"))?.try_into().map_err(|_| err("sig must be 64 bytes"))?;
+    let sig = Signature::from_bytes(&sig);
     match &e.cert {
         None => {
             let pk: [u8; 32] = hex::decode(&e.author).map_err(|_| err("author not hex"))?.try_into().map_err(|_| err("author must be 32 bytes"))?;
-            let sig: [u8; 64] = hex::decode(&e.sig).map_err(|_| err("sig not hex"))?.try_into().map_err(|_| err("sig must be 64 bytes"))?;
             VerifyingKey::from_bytes(&pk)
                 .map_err(|_| err("bad author key"))?
-                .verify_strict(msg.as_bytes(), &Signature::from_bytes(&sig))
+                .verify_strict(msg.as_bytes(), &sig)
                 .map_err(|_| err("bad signature"))
         }
         Some(cert) => {
             let params = String::from_utf8(hex::decode(params_hex).map_err(|_| err("params"))?).map_err(|_| err("params not UTF-8"))?;
             let app = params.rsplit_once('|').map(|(_, app)| app).ok_or_else(|| err("this log takes no delegated signatures"))?;
             let app_key = whoiam_delegation::check(&e.author, app, cert).map_err(|_| err("bad delegation"))?;
-            whoiam_delegation::verify(&app_key, msg.as_bytes(), &e.sig).map_err(|_| err("bad signature"))
+            if app_key.is_weak() {
+                return Err(err("weak delegated key"));
+            }
+            app_key.verify_strict(msg.as_bytes(), &sig).map_err(|_| err("bad signature"))
         }
     }
+}
+
+/// Drop others' entries dated beyond `now + MAX_SKEW_MS` so a tainted first PUT heals on update.
+fn prune_future(k: &Kind, state: &mut LogState, now: u64) {
+    let max_ts = now.saturating_add(MAX_SKEW_MS);
+    state.entries.retain(|_, e| k.owner.as_deref() == Some(e.author.as_str()) || e.ts <= max_ts);
 }
 
 /// Merge `inc` into `state` with no clock: for validation, tests and tools. See `merge_at`.
@@ -154,13 +208,19 @@ pub fn merge(params_hex: &str, state: &mut LogState, inc: LogState) -> Result<()
     merge_at(params_hex, state, inc, u64::MAX / 2)
 }
 
-/// Merge `inc` into `state`; fails on a forged or oversized entry, or on a shared log that would go past its cap. An
-/// entry replaces the one under its key when it is newer (its author signs `ts`, and the key starts with the author,
-/// so only they can replace it): an author keeps one entry per key for state that only matters as of now (a read
-/// mark, a hidden room). Equal times fall back to the signature, so every peer keeps the same one. Entries by others
-/// dated past `now + MAX_SKEW_MS` are left out until then.
-pub fn merge_at(params_hex: &str, state: &mut LogState, inc: LogState, now: u64) -> Result<(), ContractError> {
+/// Merge `inc` into `state` with configurable caps (used by `merge_at` and fast unit tests).
+/// Enforces per-author caps on non-owners by dropping that author's oldest entries (never refusing a valid update),
+/// and on global overflow either refuses (shared logs) or evicts fairly by `(is_v2, Reverse(within_author_rank), ts, sig, key)`.
+pub fn merge_at_with_caps(
+    params_hex: &str,
+    state: &mut LogState,
+    inc: LogState,
+    now: u64,
+    max_entries: usize,
+    per_author_cap: Option<usize>,
+) -> Result<(), ContractError> {
     let k = kind(params_hex);
+    prune_future(&k, state, now);
     for (key, e) in inc.entries {
         if k.owner.as_deref() != Some(e.author.as_str()) && e.ts > now.saturating_add(MAX_SKEW_MS) {
             continue;
@@ -170,20 +230,51 @@ pub fn merge_at(params_hex: &str, state: &mut LogState, inc: LogState, now: u64)
             state.entries.insert(key, e);
         }
     }
-    if state.entries.len() > MAX_ENTRIES {
+    if let Some(cap) = per_author_cap {
+        let mut by_author: BTreeMap<String, Vec<(u64, String, String)>> = BTreeMap::new();
+        for (key, e) in &state.entries {
+            if k.owner.as_deref() == Some(e.author.as_str()) {
+                continue;
+            }
+            by_author.entry(e.author.clone()).or_default().push((e.ts, e.sig.clone(), key.clone()));
+        }
+        let mut drop_keys = Vec::new();
+        for mut list in by_author.into_values() {
+            if list.len() > cap {
+                // Sort newest-first: keep `cap` newest, drop the rest.
+                list.sort_by(|a, b| (std::cmp::Reverse(a.0), std::cmp::Reverse(a.1.as_str()), std::cmp::Reverse(a.2.as_str())).cmp(&(std::cmp::Reverse(b.0), std::cmp::Reverse(b.1.as_str()), std::cmp::Reverse(b.2.as_str()))));
+                for (_, _, key) in list.into_iter().skip(cap) {
+                    drop_keys.push(key);
+                }
+            }
+        }
+        for key in drop_keys {
+            state.entries.remove(&key);
+        }
+    }
+    if state.entries.len() > max_entries {
         if !k.evicts {
             return Err(err("log is full"));
         }
-        // others' entries, legacy first then oldest first; a strict total order, so any arrival order keeps the same set
-        let mut others: Vec<(bool, u64, String, String)> = state
-            .entries
-            .iter()
-            .filter(|(_, e)| k.owner.as_deref() != Some(e.author.as_str()))
-            .map(|(key, e)| (e.v.is_some(), e.ts, e.sig.clone(), key.clone()))
-            .collect();
+        // Compute each non-owner entry's recency rank `r` within its own author (0 = newest).
+        let mut by_author: BTreeMap<String, Vec<(bool, u64, String, String)>> = BTreeMap::new();
+        for (key, e) in &state.entries {
+            if k.owner.as_deref() == Some(e.author.as_str()) {
+                continue;
+            }
+            by_author.entry(e.author.clone()).or_default().push((e.v.is_some(), e.ts, e.sig.clone(), key.clone()));
+        }
+        let mut others: Vec<(bool, std::cmp::Reverse<usize>, u64, String, String)> = Vec::new();
+        for mut list in by_author.into_values() {
+            list.sort_by(|a, b| (std::cmp::Reverse(a.0), std::cmp::Reverse(a.1), std::cmp::Reverse(a.2.as_str()), std::cmp::Reverse(a.3.as_str())).cmp(&(std::cmp::Reverse(b.0), std::cmp::Reverse(b.1), std::cmp::Reverse(b.2.as_str()), std::cmp::Reverse(b.3.as_str()))));
+            for (r, (is_v2, ts, sig, key)) in list.into_iter().enumerate() {
+                others.push((is_v2, std::cmp::Reverse(r), ts, sig, key));
+            }
+        }
+        // Worst first: legacy before v2, deepest within-author rank before newer ranks, then oldest ts, sig, key.
         others.sort();
-        let excess = state.entries.len() - MAX_ENTRIES;
-        for (_, _, _, key) in others.into_iter().take(excess) {
+        let excess = state.entries.len() - max_entries;
+        for (_, _, _, _, key) in others.into_iter().take(excess) {
             state.entries.remove(&key);
         }
     }
@@ -191,6 +282,16 @@ pub fn merge_at(params_hex: &str, state: &mut LogState, inc: LogState, now: u64)
         return Err(err("log too large"));
     }
     Ok(())
+}
+
+/// Merge `inc` into `state`; fails on a forged or oversized entry, or on a shared log that would go past its cap. An
+/// entry replaces the one under its key when it is newer (its author signs `ts`, and the key starts with the author,
+/// so only they can replace it): an author keeps one entry per key for state that only matters as of now (a read
+/// mark, a hidden room). Equal times fall back to the signature, so every peer keeps the same one. Entries by others
+/// dated past `now + MAX_SKEW_MS` are left out until then.
+pub fn merge_at(params_hex: &str, state: &mut LogState, inc: LogState, now: u64) -> Result<(), ContractError> {
+    let cap = kind(params_hex).per_author_cap;
+    merge_at_with_caps(params_hex, state, inc, now, MAX_ENTRIES, cap)
 }
 
 fn prefix(s: &str) -> String {
@@ -238,7 +339,9 @@ impl ContractInterface for RadicaLogContract {
 
     fn update_state(p: Parameters<'static>, state: State<'static>, data: Vec<UpdateData<'static>>) -> Result<UpdateModification<'static>, ContractError> {
         let params = hex::encode(p.as_ref());
+        let now = now_ms();
         let mut cur: LogState = de(state.as_ref())?;
+        prune_future(&kind(&params), &mut cur, now);
         for item in data {
             let parts: Vec<Vec<u8>> = match item {
                 UpdateData::State(s) => vec![s.as_ref().to_vec()],
@@ -247,7 +350,7 @@ impl ContractInterface for RadicaLogContract {
                 _ => return Err(ContractError::InvalidUpdate),
             };
             for part in parts {
-                merge_at(&params, &mut cur, de(&part)?, now_ms())?; // keep the reason: the node logs it
+                merge_at(&params, &mut cur, de(&part)?, now)?; // keep the reason: the node logs it
             }
         }
         Ok(UpdateModification::valid(State::from(ser(&cur)?)))
@@ -270,11 +373,30 @@ mod tests {
 
     const P: &str = "7261646963612f74657374"; // "radica/test"
 
+    fn hx(k: &SigningKey) -> String {
+        hex::encode(k.verifying_key().as_bytes())
+    }
+    fn params(name: &str) -> String {
+        hex::encode(format!("radica/{name}|/v1/contract/web/Radica1/"))
+    }
+    /// Legacy v1 entry (only valid for a log's owner now).
     fn entry(k: &SigningKey, id: &str, ts: u64, body: &str, params: &str) -> (String, Entry) {
-        let author = hex::encode(k.verifying_key().as_bytes());
+        let author = hx(k);
         let mut e = Entry { author: author.clone(), id: id.into(), ts, body: body.into(), sig: String::new(), cert: None, v: None, nonce: 0 };
         e.sig = hex::encode(k.sign(entry_msg(params, &e).as_bytes()).to_bytes());
         (format!("{author}:{id}"), e)
+    }
+    /// A v2 entry; `pow` grinds the nonce.
+    fn entry2_body(k: &SigningKey, id: &str, ts: u64, body: &str, params: &str, pow: bool) -> (String, Entry) {
+        let mut e = Entry { author: hx(k), id: id.into(), ts, body: body.into(), sig: String::new(), cert: None, v: Some(2), nonce: 0 };
+        while pow && pow_bits(&entry_msg2(params, &e)) < POW_BITS {
+            e.nonce += 1;
+        }
+        e.sig = hex::encode(k.sign(entry_msg2(params, &e).as_bytes()).to_bytes());
+        (format!("{}:{id}", e.author), e)
+    }
+    fn entry2(k: &SigningKey, id: &str, ts: u64, params: &str, pow: bool) -> (String, Entry) {
+        entry2_body(k, id, ts, "{}", params, pow)
     }
     fn state(es: Vec<(String, Entry)>) -> LogState {
         LogState { entries: es.into_iter().collect() }
@@ -291,9 +413,9 @@ mod tests {
     fn merge_laws_and_delta_path() {
         let (a, b) = (SigningKey::from_bytes(&[1; 32]), SigningKey::from_bytes(&[2; 32]));
         let s = vec![
-            state(vec![entry(&a, "1", 1, "hi", P), entry(&b, "1", 2, "yo", P)]),
-            state(vec![entry(&a, "1", 1, "same id, other body", P)]),
-            state(vec![entry(&b, "2", 3, "{\"type\":\"chat\"}", P)]),
+            state(vec![entry2_body(&a, "1", 1, "hi", P, true), entry2_body(&b, "1", 2, "yo", P, true)]),
+            state(vec![entry2_body(&a, "1", 1, "same id, other body", P, true)]),
+            state(vec![entry2_body(&b, "2", 3, "{\"type\":\"chat\"}", P, true)]),
         ];
         for x in &s {
             assert_eq!(merged(&[x.clone(), x.clone()]), merged(&[x.clone()]));
@@ -315,8 +437,8 @@ mod tests {
     #[test]
     fn an_author_s_newer_entry_replaces_the_older_under_one_key() {
         let a = SigningKey::from_bytes(&[1; 32]);
-        let old = state(vec![entry(&a, "read:room", 1, "{\"upto\":1}", P)]);
-        let new = state(vec![entry(&a, "read:room", 2, "{\"upto\":2}", P)]);
+        let old = state(vec![entry2_body(&a, "read:room", 1, "{\"upto\":1}", P, true)]);
+        let new = state(vec![entry2_body(&a, "read:room", 2, "{\"upto\":2}", P, true)]);
         for s in [merged(&[old.clone(), new.clone()]), merged(&[new.clone(), old.clone()])] {
             assert_eq!(s.entries.len(), 1);
             assert_eq!(s.entries.values().next().unwrap().ts, 2, "the newer one wins, whatever the order");
@@ -333,14 +455,14 @@ mod tests {
         let (a, b) = (SigningKey::from_bytes(&[1; 32]), SigningKey::from_bytes(&[2; 32]));
         let mut s = LogState::default();
         // signed for another log
-        assert!(merge(P, &mut s, state(vec![entry(&a, "1", 1, "x", "6f74686572")])).is_err());
+        assert!(merge(P, &mut s, state(vec![entry2_body(&a, "1", 1, "x", "6f74686572", true)])).is_err());
         // body changed in transit
-        let (k, mut e) = entry(&a, "1", 1, "x", P);
+        let (k, mut e) = entry2_body(&a, "1", 1, "x", P, true);
         e.body = "y".into();
         assert!(merge(P, &mut s, state(vec![(k, e)])).is_err());
         // stored under someone else's key
-        let (_, e) = entry(&a, "1", 1, "x", P);
-        assert!(merge(P, &mut s, state(vec![(format!("{}:1", hex::encode(b.verifying_key().as_bytes())), e)])).is_err());
+        let (_, e) = entry2_body(&a, "1", 1, "x", P, true);
+        assert!(merge(P, &mut s, state(vec![(format!("{}:1", hx(&b)), e)])).is_err());
         assert!(s.entries.is_empty());
     }
 
@@ -350,14 +472,14 @@ mod tests {
         let app_key = SigningKey::from_bytes(&[103; 32]);
         let delegation = |app: &str| {
             let base = format!("http://127.0.0.1:7509{app}");
-            let challenge = format!("wd1.{}.n1", hex::encode(app_key.verifying_key().as_bytes()));
+            let challenge = format!("wd1.{}.n1", hx(&app_key));
             let msg = whoiam_delegation::connect_message(who.verifying_key().as_bytes(), &base, &challenge, 7);
             Cert { base, challenge, ts: 7, sig: hex::encode(who.sign(&msg).to_bytes()) }
         };
-        let with_app = hex::encode("radica/inbox/x|/v1/contract/web/Radica1/");
+        let with_app = hex::encode(format!("radica/inbox/{}|/v1/contract/web/Radica1/", hx(&who)));
         let signed = |params: &str, cert: Cert| {
-            let mut e = Entry { author: hex::encode(who.verifying_key().as_bytes()), id: "1".into(), ts: 1, body: "hi".into(), sig: String::new(), cert: Some(cert), v: None, nonce: 0 };
-            e.sig = hex::encode(app_key.sign(entry_msg(params, &e).as_bytes()).to_bytes());
+            let mut e = Entry { author: hx(&who), id: "1".into(), ts: 1, body: "hi".into(), sig: String::new(), cert: Some(cert), v: Some(2), nonce: 0 };
+            e.sig = hex::encode(app_key.sign(entry_msg2(params, &e).as_bytes()).to_bytes());
             (format!("{}:1", e.author), e)
         };
         let mut s = LogState::default();
@@ -367,35 +489,30 @@ mod tests {
         assert!(merge(P, &mut LogState::default(), state(vec![signed(P, delegation("/v1/contract/web/Radica1/"))])).is_err());
     }
 
-    // ---- v2 ----
+    // ---- v2 / TASK-148 ----
 
-    fn hx(k: &SigningKey) -> String {
-        hex::encode(k.verifying_key().as_bytes())
-    }
-    fn params(name: &str) -> String {
-        hex::encode(format!("radica/{name}|/v1/contract/web/Radica1/"))
-    }
-    /// A v2 entry; `pow` grinds the nonce.
-    fn entry2(k: &SigningKey, id: &str, ts: u64, params: &str, pow: bool) -> (String, Entry) {
-        let mut e = Entry { author: hx(k), id: id.into(), ts, body: "{}".into(), sig: String::new(), cert: None, v: Some(2), nonce: 0 };
-        while pow && pow_bits(&entry_msg2(params, &e)) < POW_BITS {
-            e.nonce += 1;
-        }
-        e.sig = hex::encode(k.sign(entry_msg2(params, &e).as_bytes()).to_bytes());
-        (format!("{}:{id}", e.author), e)
-    }
     fn keys(n: usize) -> Vec<SigningKey> {
         (0..n).map(|i| SigningKey::from_bytes(&{ let mut b = [9u8; 32]; b[..8].copy_from_slice(&(i as u64).to_le_bytes()); b })).collect()
     }
 
     #[test]
     fn kinds_follow_the_log_name() {
-        let pk = "ab".repeat(32);
-        assert_eq!(kind(&params(&format!("inbox/{pk}"))).owner.as_deref(), Some(pk.as_str()));
-        assert!(kind(&params("room/x1")).evicts && kind(&params("dm/x")).evicts && kind(&params("community-chat/c_a")).evicts);
+        let pk_a = "aa".repeat(32);
+        let pk_b = "bb".repeat(32);
+        assert_eq!(kind(&params(&format!("inbox/{pk_a}"))).owner.as_deref(), Some(pk_a.as_str()));
+        assert_eq!(kind(&params(&format!("inbox/{pk_a}"))).per_author_cap, Some(MAX_PER_AUTHOR_CHAT));
+        let dm = kind(&params(&format!("dm/{pk_a}:{pk_b}")));
+        assert!(dm.evicts && dm.owner.is_none() && dm.per_author_cap.is_none());
+        assert_eq!(dm.allowed_authors, Some([pk_a.clone(), pk_b.clone()]));
+        let sdm = kind(&params(&format!("dm/secret_{pk_a}_{pk_b}")));
+        assert_eq!(sdm.allowed_authors, Some([pk_a.clone(), pk_b.clone()]));
+        assert!(kind(&params("room/x1")).evicts && kind(&params("community-chat/c_a")).evicts);
+        assert_eq!(kind(&params("room/x1")).per_author_cap, Some(MAX_PER_AUTHOR_CHAT));
+        let handles = kind(&params("handles"));
+        assert!(handles.owner.is_none() && !handles.evicts && handles.per_author_cap == Some(MAX_PER_AUTHOR_SHARED_BOT));
         let shared = kind(&params("communities"));
-        assert!(shared.owner.is_none() && !shared.evicts);
-        assert!(kind(&params(&pk)).owner.is_none(), "a bare key is a name, not an owned log");
+        assert!(shared.owner.is_none() && !shared.evicts && shared.per_author_cap == Some(MAX_PER_AUTHOR_SHARED));
+        assert!(kind(&params(&pk_a)).owner.is_none(), "a bare key is a name, not an owned log");
     }
 
     #[test]
@@ -418,36 +535,103 @@ mod tests {
     }
 
     #[test]
-    fn full_logs_refuse_or_drop_the_oldest_by_kind() {
-        let o = SigningKey::from_bytes(&[2; 32]);
-        let ks = keys(MAX_ENTRIES + 1);
-        // legacy entries: no proof of work to grind for 10k of them
-        let legacy = |p: &str| state(ks.iter().enumerate().map(|(i, k)| entry(k, "1", 100 + i as u64, "{}", p)).collect());
-        // a shared log refuses what would take it past the cap (update_state then drops the whole update)
-        let shared = params("supporter-receipts");
-        let mut s = LogState::default();
-        let all = legacy(&shared);
-        let first: LogState = LogState { entries: all.entries.iter().take(MAX_ENTRIES).map(|(k, e)| (k.clone(), e.clone())).collect() };
-        merge(&shared, &mut s, first).unwrap();
-        assert!(merge(&shared, &mut s.clone(), all).is_err());
-        // an owned log drops others' oldest, never the owner's
-        let owned = params(&format!("inbox/{}", hx(&o)));
-        let (ok, oe) = entry(&o, "mine", 1, "{}", &owned);
-        let mut with_owner = legacy(&owned);
-        with_owner.entries.insert(ok.clone(), oe);
-        let a = merged_at(&owned, &[with_owner.clone()]);
-        assert_eq!(a.entries.len(), MAX_ENTRIES);
-        assert!(a.entries.contains_key(&ok));
-        assert!(!a.entries.contains_key(&format!("{}:1", hx(&ks[0]))), "the oldest by others went first");
-        assert!(!a.entries.contains_key(&format!("{}:1", hx(&ks[1]))));
+    fn non_owner_legacy_v1_rejected() {
+        let (o, stranger) = (SigningKey::from_bytes(&[1; 32]), SigningKey::from_bytes(&[2; 32]));
+        // Shared log, room, DM, and stranger writing to inbox all reject v1
+        let shared = params("handles");
+        assert!(merge(&shared, &mut LogState::default(), state(vec![entry(&stranger, "1", 1, "{}", &shared)])).is_err());
+        let room = params("room/r1");
+        assert!(merge(&room, &mut LogState::default(), state(vec![entry(&stranger, "1", 1, "{}", &room)])).is_err());
+        let dm = params(&format!("dm/{}:{}", hx(&o), hx(&stranger)));
+        assert!(merge(&dm, &mut LogState::default(), state(vec![entry(&o, "1", 1, "{}", &dm)])).is_err());
+        let inbox = params(&format!("inbox/{}", hx(&o)));
+        assert!(merge(&inbox, &mut LogState::default(), state(vec![entry(&stranger, "1", 1, "{}", &inbox)])).is_err());
+        // Owner legacy v1 on their own owned log remains accepted for carry-forward
+        merge(&inbox, &mut LogState::default(), state(vec![entry(&o, "mine", 1, "{}", &inbox)])).unwrap();
     }
 
-    fn merged_at(p: &str, parts: &[LogState]) -> LogState {
-        let mut s = LogState::default();
-        for x in parts {
-            merge(p, &mut s, x.clone()).unwrap();
+    #[test]
+    fn dm_acl_enforced_for_dm_secret_and_notes() {
+        let (a, b, c) = (SigningKey::from_bytes(&[1; 32]), SigningKey::from_bytes(&[2; 32]), SigningKey::from_bytes(&[3; 32]));
+        let (ha, hb) = (hx(&a), hx(&b));
+        for name in [format!("dm/{ha}:{hb}"), format!("dm/secret_{ha}_{hb}")] {
+            let p = params(&name);
+            let mut s = LogState::default();
+            merge(&p, &mut s, state(vec![entry2(&a, "1", 1, &p, true), entry2(&b, "2", 2, &p, true)])).unwrap();
+            assert!(merge(&p, &mut s, state(vec![entry2(&c, "3", 3, &p, true)])).is_err());
+            assert_eq!(s.entries.len(), 2);
         }
-        s
+        // Notes: only self may write
+        let notes = params(&format!("dm/{ha}:{ha}"));
+        let mut s = LogState::default();
+        merge(&notes, &mut s, state(vec![entry2(&a, "n1", 1, &notes, true)])).unwrap();
+        assert!(merge(&notes, &mut s, state(vec![entry2(&b, "n2", 2, &notes, true)])).is_err());
+    }
+
+    #[test]
+    fn room_fair_eviction_and_per_author_cap_preserve_merge_laws() {
+        let (victim, flooder, other) = (SigningKey::from_bytes(&[1; 32]), SigningKey::from_bytes(&[2; 32]), SigningKey::from_bytes(&[3; 32]));
+        let p = params("room/r1");
+        let v_old = state(vec![entry2(&victim, "v1", 10, &p, true)]);
+        let f_batch = state(vec![
+            entry2(&flooder, "f1", 100, &p, true),
+            entry2(&flooder, "f2", 200, &p, true),
+            entry2(&flooder, "f3", 300, &p, true),
+            entry2(&flooder, "f4", 400, &p, true),
+        ]);
+        let o_msg = state(vec![entry2(&other, "o1", 50, &p, true)]);
+        let run = |parts: &[LogState]| {
+            let mut s = LogState::default();
+            for part in parts {
+                merge_at_with_caps(&p, &mut s, part.clone(), 1_000, 4, Some(3)).unwrap();
+            }
+            s
+        };
+        let r1 = run(&[v_old.clone(), f_batch.clone(), o_msg.clone()]);
+        let r2 = run(&[f_batch.clone(), o_msg.clone(), v_old.clone()]);
+        let r3 = run(&[o_msg.clone(), v_old.clone(), f_batch.clone()]);
+        assert_eq!(r1, r2, "commutativity");
+        assert_eq!(r2, r3, "associativity/order independence");
+        assert_eq!(run(&[r1.clone(), r1.clone()]), r1, "idempotence");
+        assert_eq!(r1.entries.len(), 4);
+        assert!(r1.entries.contains_key(&format!("{}:v1", hx(&victim))), "victim's older message survives flooder");
+        assert!(r1.entries.contains_key(&format!("{}:o1", hx(&other))), "other's message survives flooder");
+        assert!(r1.entries.contains_key(&format!("{}:f4", hx(&flooder))));
+        assert!(r1.entries.contains_key(&format!("{}:f3", hx(&flooder))));
+        assert!(!r1.entries.contains_key(&format!("{}:f1", hx(&flooder))), "flooder's oldest dropped first");
+        assert!(!r1.entries.contains_key(&format!("{}:f2", hx(&flooder))), "flooder's second oldest dropped first");
+    }
+
+    #[test]
+    fn shared_log_per_author_cap_and_global_refusal() {
+        let ks = keys(5);
+        let shared = params("communities");
+        // Single author past per_author_cap=2 drops their own oldest instead of refusing
+        let mut s = LogState::default();
+        merge_at_with_caps(&shared, &mut s, state(vec![
+            entry2(&ks[0], "1", 10, &shared, true),
+            entry2(&ks[0], "2", 20, &shared, true),
+            entry2(&ks[0], "3", 30, &shared, true),
+        ]), 1_000, 4, Some(2)).unwrap();
+        assert_eq!(s.entries.len(), 2);
+        assert!(!s.entries.contains_key(&format!("{}:1", hx(&ks[0]))));
+        // Multiple authors past global max_entries=4 refuse with "log is full"
+        merge_at_with_caps(&shared, &mut s, state(vec![
+            entry2(&ks[1], "1", 40, &shared, true),
+            entry2(&ks[2], "1", 50, &shared, true),
+        ]), 1_000, 4, Some(2)).unwrap();
+        assert_eq!(s.entries.len(), 4);
+        assert!(merge_at_with_caps(&shared, &mut s.clone(), state(vec![entry2(&ks[3], "1", 60, &shared, true)]), 1_000, 4, Some(2)).is_err());
+
+        // Fast MAX_ENTRIES boundary check without grinding 10,000 PoW nonces (distinct authors stay under per_author_cap)
+        let mut full = LogState::default();
+        let (_, base) = entry2(&ks[0], "d", 1, &shared, true);
+        for i in 0..MAX_ENTRIES {
+            let mut d = base.clone();
+            d.author = format!("{i:064x}");
+            full.entries.insert(format!("{}:d", d.author), d);
+        }
+        assert!(merge_at(&shared, &mut full, state(vec![entry2(&ks[4], "over", 2, &shared, true)]), 1_000).is_err());
     }
 
     #[test]
@@ -455,22 +639,25 @@ mod tests {
         let a = SigningKey::from_bytes(&[1; 32]);
         let p = params("room/x");
         let mut s = LogState::default();
-        merge_at(&p, &mut s, state(vec![entry(&a, "1", 1_000 + MAX_SKEW_MS + 1, "{}", &p)]), 1_000).unwrap();
+        merge_at(&p, &mut s, state(vec![entry2(&a, "1", 1_000 + MAX_SKEW_MS + 1, &p, true)]), 1_000).unwrap();
         assert!(s.entries.is_empty());
-        merge_at(&p, &mut s, state(vec![entry(&a, "1", 1_000 + MAX_SKEW_MS, "{}", &p)]), 1_000).unwrap();
+        merge_at(&p, &mut s, state(vec![entry2(&a, "1", 1_000 + MAX_SKEW_MS, &p, true)]), 1_000).unwrap();
         assert_eq!(s.entries.len(), 1);
     }
 
     #[test]
-    fn validity_ignores_the_clock() {
+    fn future_entries_from_first_put_pruned_on_update() {
         let a = SigningKey::from_bytes(&[1; 32]);
         let p = params("room/x");
-        let s = state(vec![entry(&a, "1", 1 << 60, "{}", &p)]);
+        let mut s = state(vec![entry2(&a, "fut", 1 << 60, &p, true)]);
         let r = RadicaLogContract::validate_state(Parameters::from(hex::decode(&p).unwrap()), State::from(ser(&s).unwrap()), RelatedContracts::default());
         assert!(matches!(r, Ok(ValidateResult::Valid)));
-        let mut merged = LogState::default();
-        merge_at(&p, &mut merged, s, 1_000).unwrap();
-        assert!(merged.entries.is_empty());
+        // A merge at real `now` prunes existing future entries from `cur`
+        let real = entry2(&a, "real", 1_000, &p, true);
+        merge_at(&p, &mut s, state(vec![real.clone()]), 1_000).unwrap();
+        assert_eq!(s.entries.len(), 1);
+        assert!(s.entries.contains_key(&real.0));
+        assert!(!s.entries.contains_key(&format!("{}:fut", hx(&a))));
     }
 
     // Shared vector with ui/tests/crypto.test.ts: change both or neither.

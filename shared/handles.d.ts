@@ -43,6 +43,7 @@ export declare function formatHandle(handle: string | null | undefined): string;
 export declare function foldHandles(
   entries: LogEntry[] | Record<string, LogEntry> | null | undefined,
   issuers?: string | readonly string[] | Iterable<string>,
+  now?: number,
 ): HandleFoldResult;
 
 export declare function planHandleAttestations(opts: PlanHandleAttestationsOptions): PlanHandleAttestationsResult;

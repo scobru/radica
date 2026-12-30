@@ -119,12 +119,22 @@ test("signStateEntry and verifyLogEntry validate v2 PoW, legacy v1, Viso Cert, a
   assert.equal(ownEntry.nonce, 0);
   assert.equal(await verifyLogEntry(ownLog, RADICA_APP_PATH, ownEntry, `${pk}:slot1`), true);
 
-  // 2) Valid legacy v1 entry (v omitted)
+  // 2) Legacy v1: rejected for non-owner on shared log, accepted for owner on owned log
   const v1Body = JSON.stringify({ type: "handle_claim", handle: "legacy_alice" });
   const v1Msg = logEntryMessage(HANDLES_LOG, RADICA_APP_PATH, pk, "legacy_1", 5000, v1Body);
   const v1Sig = bytesToHex(await ed.signAsync(enc.encode(v1Msg), sk));
   const v1 = { author: pk, id: "legacy_1", ts: 5000, body: v1Body, sig: v1Sig };
-  assert.equal(await verifyLogEntry(HANDLES_LOG, RADICA_APP_PATH, v1, `${pk}:legacy_1`), true);
+  assert.equal(await verifyLogEntry(HANDLES_LOG, RADICA_APP_PATH, v1, `${pk}:legacy_1`), false);
+
+  const ownV1Msg = logEntryMessage(ownLog, RADICA_APP_PATH, pk, "legacy_own", 5000, v1Body);
+  const ownV1Sig = bytesToHex(await ed.signAsync(enc.encode(ownV1Msg), sk));
+  const ownV1 = { author: pk, id: "legacy_own", ts: 5000, body: v1Body, sig: ownV1Sig };
+  assert.equal(await verifyLogEntry(ownLog, RADICA_APP_PATH, ownV1, `${pk}:legacy_own`), true);
+
+  // DM ACL: third party rejected on dm/<pkA>:<pkB>
+  const dmLog = `dm/${"11".repeat(32)}:${"22".repeat(32)}`;
+  const strangerDm = await signStateEntry(sk, dmLog, RADICA_APP_PATH, "m1", { type: "chat" }, 5000);
+  assert.equal(await verifyLogEntry(dmLog, RADICA_APP_PATH, strangerDm, `${pk}:m1`), false);
 
   // 3) Valid Viso Cert entry (wd1.<appPk>.<nonce> + connectMessage, trailing-slash base tolerance)
   const personaSk = ed.utils.randomPrivateKey();
@@ -187,6 +197,34 @@ test("signStateEntry and verifyLogEntry validate v2 PoW, legacy v1, Viso Cert, a
   assert.equal(await verifyLogEntry(HANDLES_LOG, RADICA_APP_PATH, { ...v2, v: 3 }), false);
   assert.equal(await verifyLogEntry(HANDLES_LOG, RADICA_APP_PATH, { ...v2, v: 1 }), false);
   assert.equal(await verifyLogEntry(HANDLES_LOG, RADICA_APP_PATH, { ...v2, author: v2.author.toUpperCase() }), false);
+});
+
+test("verifyLogEntry refuses a weak delegated app key and small-order R, as log v4 does", async () => {
+  const { RADICA_APP_PATH: app } = await import("../../ui/src/whoiam.ts");
+  const personaSk = ed.utils.randomPrivateKey();
+  const appSk = ed.utils.randomPrivateKey();
+  const author = bytesToHex(await ed.getPublicKeyAsync(personaSk));
+  const identity = "01" + "00".repeat(31);
+  const entryFor = async (appKey, sign) => {
+    const cert = { base: `http://127.0.0.1:7509${app}`, challenge: `wd1.${appKey}.00`, ts: 9000, sig: "" };
+    cert.sig = bytesToHex(await ed.signAsync(connectMessage(hexToBytes(author), cert.base, cert.challenge, cert.ts), personaSk));
+    const e = { author, id: "x", ts: 1, body: "{}", v: 2, nonce: 0, cert };
+    const msg = () => enc.encode(logEntryMessage2(HANDLES_LOG, app, author, e.id, e.ts, e.body, e.nonce));
+    while (leadingZeroBits(blake3(msg())) < LOG_POW_BITS) e.nonce++;
+    return { entry: { ...e, sig: await sign(msg()) }, msg: msg() };
+  };
+  const zeroSig = identity + "00".repeat(32);
+  const weak = await entryFor(identity, async () => zeroSig);
+  assert.equal(await ed.verifyAsync(zeroSig, weak.msg, identity), true, "plain verification takes it");
+  const good = await entryFor(bytesToHex(await ed.getPublicKeyAsync(appSk)), async (m) => bytesToHex(await ed.signAsync(m, appSk)));
+
+  const cases = [
+    ["normal delegated entry", good.entry, true],
+    ["weak app key", weak.entry, false],
+    ["small-order R", { ...good.entry, sig: identity + good.entry.sig.slice(64) }, false],
+    ["rounded cert.ts", { ...good.entry, cert: { ...good.entry.cert, ts: 2 ** 53 } }, false],
+  ];
+  for (const [name, e, ok] of cases) assert.equal(await verifyLogEntry(HANDLES_LOG, app, e), ok, name);
 });
 
 test("end-to-end signed planHandleAttestations -> signStateEntry -> verifyLogEntry -> foldHandles defeats ts=1 hijack", async () => {

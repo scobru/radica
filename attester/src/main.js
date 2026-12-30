@@ -32,6 +32,7 @@ import { HANDLE_ISSUERS, planHandleAttestations } from "../../shared/handles.js"
 import { postImages, scanPosts, loadScanner } from "./imageScan.js";
 import { legacyHashes, sweep } from "./sweep.js";
 import { openLogs, signPrivateRoomMessage } from "./freenetLog.js";
+import { sanitizeLegacyFeedState, sanitizeLegacyLogEntries } from "../../shared/legacyFilter.js";
 
 const env = process.env;
 const NODE_WS = env.FREENET_WS || "ws://127.0.0.1:7509/v1/contract/command";
@@ -125,7 +126,7 @@ const { connect, getEntries, append, getFeed, getMedia, withTimeout, code, codeH
 // What the sweep moves (see sweep.js): "feed:<key>" and "log:<name>". Shared logs, and each directory member's own logs
 // (the names Radica writes as `<name>/<key>`). Chats and rooms are carried by their members when they open them.
 const SHARED_LOGS = ["people", "directory", "communities", "handles", "reports", "supporters", "supporter-claims", "supporter-receipts", "poh", "ghostkeys", "delegations", "post-edits", "greenhouse"];
-const OWNED_LOGS = ["inbox", "blocklist", "reactions", "devices", "wallets", "orto", "freetunes", "freetree", "fh", "delta", "asocial", "mailbox"];
+const OWNED_LOGS = ["inbox", "blocklist", "reactions", "devices", "wallets", "orto", "freetunes", "freetree", "fh", "delta", "asocial", "mailbox", "notices"];
 const parts = (id) => {
   const [kind, rest] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
   return kind === "feed" ? { code: feedCode, hash: feedHash, params: feedParams(rest) } : { code, hash: codeHash, params: paramsOf(rest) };
@@ -160,17 +161,29 @@ async function sweepPass(api) {
   if (sweeping || (!legacyOf.feed.length && !legacyOf.log.length)) return;
   sweeping = true;
   try {
-    // who is on the network: the directory under this build and the earlier ones (it may not be carried forward yet)
-    const dirs = await Promise.all([[undefined, "people"], ...[undefined, ...legacyOf.log].map((h) => [h, "directory"])].map(([h, n]) => stateOf(api, `log:${n}`, h).catch(() => null)));
+    // who is on the network: people and directory under this build and the earlier ones (neither may be carried yet)
+    const dirs = await Promise.all(
+      [...[undefined, ...legacyOf.log].map((h) => [h, "people"]), ...[undefined, ...legacyOf.log].map((h) => [h, "directory"])]
+        .map(([h, n]) => stateOf(api, `log:${n}`, h).catch(() => null)),
+    );
     const people = [...new Set(dirs.flatMap((t) => Object.values(t ? JSON.parse(t).entries ?? {} : {}).map((e) => e.author)))].filter((a) => /^[0-9a-f]{64}$/.test(a));
     const ids = [
       ...(legacyOf.log.length ? SHARED_LOGS.map((n) => `log:${n}`) : []),
       ...people.flatMap((a) => [...(legacyOf.feed.length ? [`feed:${a}`] : []), ...(legacyOf.log.length ? OWNED_LOGS.map((n) => `log:${n}/${a}`) : [])]),
     ];
     const put = (id, text) => {
+      const parsed = JSON.parse(text);
+      let payload;
+      if (id.startsWith("feed:")) {
+        payload = sanitizeLegacyFeedState(parsed, id.slice("feed:".length));
+      } else {
+        const cleaned = sanitizeLegacyLogEntries(id.slice("log:".length), parsed?.entries ?? {});
+        if (!Object.keys(cleaned).length) return Promise.resolve();
+        payload = { ...parsed, entries: cleaned };
+      }
       const p = parts(id);
       const contract = new WasmContractV1(new ContractCodeT(Array.from(p.code), Array.from(p.hash)), Array.from(p.params), keyFor(id));
-      return withTimeout(api.put(new PutRequest(new ContractContainer(ContractType.WasmContractV1, contract), Array.from(new TextEncoder().encode(text)), new RelatedContractsT(), true)));
+      return withTimeout(api.put(new PutRequest(new ContractContainer(ContractType.WasmContractV1, contract), Array.from(new TextEncoder().encode(JSON.stringify(payload))), new RelatedContractsT(), true)));
     };
     let moved = 0, checked = 0, failed = 0;
     for (const kind of ["feed", "log"]) {

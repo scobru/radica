@@ -228,6 +228,9 @@ const identity: Record<string, string> = {
   "Remove the migration banner for everyone?": "Togliere l'avviso di migrazione per tutti?",
   "Migration notice cleared": "Avviso di migrazione rimosso",
   "Could not clear the notice": "Impossibile rimuovere l'avviso",
+  "Remove your old public records?\n\nWhat goes: your comments, likes, reactions, Greenhouse entries, directory entry and badges in the old format. You also leave the communities you joined back then; you can join them again. Newer records are not touched.\n\nWhat stays: your edits to posts, and what you did as a community's creator or moderator. To remove those too, ask Radica's maintainer.\n\nThis cannot be undone. Radica stops showing these records, but copies that others already downloaded may remain.": "Rimuovere i tuoi vecchi dati pubblici?\n\nCosa sparisce: i tuoi commenti, like, reazioni, voci di Greenhouse, la voce nell'elenco delle persone e i badge nel vecchio formato. Esci anche dalle community a cui ti eri unito allora; puoi unirti di nuovo. I dati più recenti non vengono toccati.\n\nCosa resta: le tue modifiche ai post e ciò che hai fatto come creatore o moderatore di una community. Per rimuovere anche questo, chiedi al maintainer di Radica.\n\nNon si può annullare. Radica smette di mostrare questi dati, ma possono restare copie che altri hanno già scaricato.",
+  "Your old public records are removed from view": "I tuoi vecchi dati pubblici non vengono più mostrati",
+  "Could not remove your old public records": "Impossibile rimuovere i tuoi vecchi dati pubblici",
 
   // identity: keys, handle, sign-in
   "Not signed in": "Accesso non effettuato",

@@ -25,16 +25,30 @@ node -> archive (public feeds and logs, read only)
 node <- fedlink bridge: directory -> @name@radica.<domain>
 ```
 
+### After a contract change
+
+A new `contract.wasm` or `log.wasm` moves every feed and log to a new address (the release notes say so). An attester,
+bridge or archive built before it keeps reading and writing the old ones: people on the new Radica do not see what it
+writes, and it does not see what they write. Once the new Radica is published:
+
+- rebuild and redeploy the attester, the bridges and the archive from the released commit, keeping their data volumes
+  (keys and state);
+- update fedlink and run `npm run fedlink:setup` again (section 7, step 4).
+
+Feed v5 / log v4 (planned for 2026-12-30) is such a change; the full order is in the
+[migration runbook](MIGRATION_RUNBOOK.md#6-phase-3--deploy-day-coordinated-rollout). A bridged group created before
+2026-11-20 may need its creator to add the bridge again (runbook, section 7).
+
 ## 1. Freenet node
 
-Run a node: the desktop app ([README: Launch the Desktop App](../README.md#6-launch-the-desktop-app-rust--freenet-node))
+Run a node: the desktop app ([Launch the Desktop App](DEVELOPMENT.md#launch-the-desktop-app-rust--freenet-node))
 starts or installs one, or install Freenet yourself. The attester's Docker compose and its CapRover app bring their
 own node ([attester/README.md](../attester/README.md#run)).
 
 ## 2. Publish the web app
 
-Follow [README: Publish to Freenet](../README.md#5-publish-to-freenet). It needs `fdev` and fdev website keys:
-`radica` (its name sets the app address), `radica-assets`, `radica-filter`, `radica-litert` and one
+Follow [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet). It needs `fdev` and fdev website keys:
+`radica` (its name sets the app address), `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy` and one
 `radica-lang-<code>` per language. The extra containers' keys go in `ui/freenet-assets.json`.
 
 If the `radica` key is lost, the app can no longer be updated at the same address. Back it up first (section 8).
@@ -100,7 +114,7 @@ fedlink is a separate project: [github.com/free-network/fedlink](https://github.
 
 Running one is optional: Radica uses `freenet-fedlink.com` by default (`DEFAULT_FEDLINK_BRIDGE` in
 `ui/src/fedlinkConfig.ts`) and needs no configuration for it. To develop, use the testnet, which starts its own bridge
-([README: Testnet fediverse](../README.md)), never the default one.
+([Testnet fediverse](TESTING.md#local-testnet-developers)), never the default one.
 
 1. **Build** the bridge, admin UI and portal: `nix build .#fedlink-bridge .#fedlink-admin .#fedlink-portal`.
    Radica's claim/follow flow runs through the portal, so `portal` is required.
@@ -113,10 +127,9 @@ Running one is optional: Radica uses `freenet-fedlink.com` by default (`DEFAULT_
    subdomains also need wildcard DNS and a wildcard certificate for `*.<domain>`.
 4. **Add Radica**: with the bridge running, `npm ci --prefix ui && npm run fedlink:setup` (`-- --admin-port <port>` if
    not 8081) adds Radica's `directory` log as the bridge's `radica` source and prints the values for step 6. The log is
-   `96nKb99ypu3A9qRF8r2DKhUzpMSpDsFaULZc2SUbMwCe` today; the id changes when `log.wasm` changes (`CURRENT.log` in
+   `C1YAvpMCrMzAwKYdzFyaVF5nZTuGF1Y2nt1kgXPGgUP2` today; the id changes when `log.wasm` changes (`CURRENT.log` in
    `ui/src/legacy.ts`), so run it again after such a change, with a fedlink whose clover-extract knows
-   the new hash (`LOG_CODE_HASH` in its `radica.rs`). fedlink's README cites the id of an earlier `log.wasm`, which
-   today's extractor does not read.
+   the new hash (`LOG_CODE_HASH` in its `radica.rs`). fedlink's README cites the same id.
 5. **Approvals** (portal settings in the admin UI): manual, LLM moderation (`OPENAI_API_KEY`, `[moderation]` in
    `fedlink.toml`), or always allow.
 6. **In Radica**: **Settings -> Fediverse bridge**, enter the domain and the bridge's public key (base58 Ed25519,
@@ -134,7 +147,7 @@ Back these up; never commit them or paste them in logs or issues.
 
 | Item | Where | Details |
 |---|---|---|
-| fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [README §5](../README.md#5-publish-to-freenet) |
+| fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet) |
 | `attester.key` (receipts, handle attestations) | `/data/attester.key` (`attester-data` volume) | [attester](../attester/README.md#run) |
 | `moderator.key` (AI helper reports) | `/data/moderator.key` | [attester](../attester/README.md#ai-moderation-helper) |
 | `OPENROUTER_API_KEY`, `GITHUB_TOKEN` (optional) | environment | [attester](../attester/README.md#ai-moderation-helper) |

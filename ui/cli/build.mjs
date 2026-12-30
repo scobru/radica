@@ -22,6 +22,7 @@ await build({
   format: "esm",
   target: "node22",
   outfile: resolve(import.meta.dirname, "../dist-cli/radica-chat.mjs"),
+  define: { __RADICA_LEGACY_KEY__: JSON.stringify(JSON.parse(readFileSync(resolve(import.meta.dirname, "../freenet-assets.json"), "utf8")).legacyKey ?? "") },
   external: ["./locales/*"], // interface translations: the terminal chat stays English
   plugins: [wasmAsDataUrl],
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },

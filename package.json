@@ -31,6 +31,10 @@
     "app:testnet-headless": "node ui/scripts/testnet-headless.mjs",
     "testnet:gerda": "node ui/scripts/gerda.mjs",
     "fedlink:setup": "node --experimental-strip-types ui/scripts/fedlink-setup.mjs",
+    "legacy:snapshot": "node --experimental-strip-types ui/scripts/legacy-snapshot.mjs",
+    "legacy:pack": "node --experimental-strip-types ui/scripts/legacy-snapshot.mjs --pack",
+    "legacy:publish": "npm run legacy:pack && fdev website publish ui/dist-legacy --key radica-legacy",
+    "legacy:update": "npm run legacy:pack && fdev website update ui/dist-legacy --key radica-legacy",
     "ci:e2e": "node ui/scripts/ci-e2e.mjs",
     "e2e:matrix": "node ui/scripts/matrix-bridge-e2e.mjs"
   },

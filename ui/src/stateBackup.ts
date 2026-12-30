@@ -7,6 +7,7 @@ import { overlayFeed } from "./feedmerge.ts";
 import { sanitizeFeedState, verifyFeedProfile, type FeedVerifyFn } from "./feedVerify.ts";
 import { compactLog, dedupeChat, type LogEntry } from "./logfold.ts";
 import { FORBIDDEN_PROTO_KEYS, isDurableStorageKey } from "./storageKeys.ts";
+import { sanitizeLegacyLogEntries } from "../../shared/legacyFilter.js";
 import { t } from "./i18n.ts";
 
 export const STATE_BACKUP_VERSION = 1;
@@ -192,8 +193,10 @@ export async function importStateBackup(
       if (shared) incoming = Object.fromEntries(Object.entries(incoming).filter(([, e]) => e.author === me));
       if (!Object.keys(incoming).length) throw new Error("no verified entries");
       const merged = compactLog(name, unionEntries(old, incoming));
-      // a shared log holds everyone's entries: send back only mine
-      res.logs[name] = Object.values(merged).filter((e) => !shared || e.author === me);
+      // a shared log holds everyone's entries: send back only mine, and skip anything log v4 rejects
+      const cleaned = sanitizeLegacyLogEntries(name, merged, now);
+      const toPublish = Object.values(cleaned).filter((e) => !shared || e.author === me);
+      if (toPublish.length) res.logs[name] = toPublish;
       return JSON.stringify(merged);
     }
     if (k === "freenet_private_rooms") {

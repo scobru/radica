@@ -979,6 +979,15 @@
             </div>
           </div>
 
+          <!-- Section: old public records (TASK-154), shown when the copy holds some of mine -->
+          <div class="identity-section" id="identity-legacy-section" hidden>
+            <h4 style="margin: 0 0 8px;">Old public records</h4>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+              Some comments, likes and other public records in Radica's old format could not move to the new contracts, so Radica shows them from a read-only copy. Some of them are yours.
+            </p>
+            <button type="button" class="btn-secondary btn-sm" id="id-legacy-remove-btn" style="color: var(--danger);">Remove my old public records</button>
+          </div>
+
           <!-- Section: Sign in with Viso -->
           <div class="identity-section" id="identity-viso-signin-section">
             <h4>
@@ -1786,6 +1795,11 @@
           <p>Before a planned contract migration, a thin banner appears above the Feed and in Messenger with the date and a <b>Download backup</b> button. <b>✕</b> hides that notice on this device.</p>
         </details>
 
+        <details><summary>🗃️ Old public records</summary>
+          <p>A change to Radica's contracts left some older public records behind: comments, likes, reactions, community pages and badges. Radica shows them from a <b>read-only copy</b>, where they were before. What the network no longer had could not be copied, so some may be missing.</p>
+          <p>To take yours out, open <b>Identity &amp; keys → Access &amp; backup → Remove my old public records</b> (shown only if the copy holds some of yours). It cannot be undone. Your edits to posts and what you did as a community's creator or moderator stay: ask Radica's maintainer to remove those. Copies that others already downloaded may remain.</p>
+        </details>
+
         <details><summary>🏷️ Radica Handles (@handle) &amp; Contacts</summary>
           <p>Claim a unique human-readable handle (like <code>@alice</code>) stored on Freenet's shared <code>handles</code> log. Other users can start direct chats or Secret Chats with you simply by typing your handle without needing to paste a 64-character hex key. Claim, view or update your handle anytime from <b>Identity &amp; keys → Profile</b> or <b>Edit profile</b>. The Identity page is split into the tabs <b>Profile</b>, <b>Access &amp; backup</b>, <b>Devices</b> and <b>Extra</b>.</p>
           <p><b>Anti-hijack attestation</b>: Radica's attester oracle publishes signed observation-time attestations (<code>handle_attest</code>) tied to your exact claim signature, so an attacker cannot back-date a fake claim to steal an existing handle. New or offline claims still resolve immediately in chronological fallback until attested, and renaming or releasing your handle frees the old name right away without waiting for the oracle.</p>
@@ -1987,9 +2001,9 @@
         <details><summary>🧩 Contracts Radica uses on Freenet</summary>
           <p><b>Radica's own</b> (this repo): each contract's code hash is the BLAKE3 of its compiled WASM, so it changes whenever that contract is rebuilt — these are the current ones (<code>ui/src/wasm/</code>):</p>
           <ul>
-            <li><b>Social</b> (posts, profiles, comments, follows), one per persona &mdash; <code>1de9075b…6a581bce</code></li>
+            <li><b>Social</b> (posts, profiles, comments, follows), one per persona &mdash; <code>b3a184f3…5b3ab121</code></li>
             <li><b>Media</b> (images &amp; video chunks), one per file hash &mdash; <code>393faa96…125d0762</code></li>
-            <li><b>Log</b> (named append-only logs: Greenhouse, supporter claims/receipts, chats) &mdash; <code>8fcda219…b5508458</code></li>
+            <li><b>Log</b> (named append-only logs: Greenhouse, supporter claims/receipts, chats) &mdash; <code>84efb902…d7218e23</code></li>
             <li><b>Proof-of-work delegate</b> (post/FreePolls challenges) &mdash; <code>f10f40a3…ce78925f</code></li>
             <li><b>GhostKey delegate</b> (verifies a Freenet GhostKey proof) &mdash; <code>1912d99e…5c526dc2</code></li>
           </ul>
