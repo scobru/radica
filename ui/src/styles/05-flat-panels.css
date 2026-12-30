@@ -102,7 +102,7 @@ body {
 
 .btn-primary,
 .btn-secondary {
-  border-radius: 8px;
+  border-radius: var(--radius-pill);
 }
 
 .btn-primary:hover {

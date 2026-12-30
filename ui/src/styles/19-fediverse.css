@@ -221,13 +221,13 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 16px 6px;
+  padding: 12px 0 8px;
   min-width: 0;
 }
 .fedi-card .fedi-avatar {
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -264,7 +264,7 @@
   white-space: nowrap;
 }
 .fedi-card .fedi-text {
-  padding: 6px 16px 10px;
+  padding: 6px 0 4px 54px; /* same columns as .gram-card */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.5;
@@ -275,7 +275,7 @@
 
 /* Content warning: the summary shows, the text waits behind "Show" */
 .fedi-card .fedi-cw {
-  margin: 6px 16px 10px;
+  margin: 6px 0 10px 54px;
   padding: 8px 12px;
   border: 1px dashed var(--border);
   border-radius: 8px;
@@ -296,7 +296,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 6px;
-  padding: 0 16px 10px;
+  padding: 4px 0 8px 54px;
 }
 .fedi-card .fedi-media-item {
   position: relative;
@@ -337,8 +337,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 16px 12px;
-  border-top: 1px solid var(--border);
+  padding: 6px 0 10px 43px; /* 54px less the first button's own padding and border */
 }
 .fedi-card .fedi-action {
   display: inline-flex;
@@ -348,7 +347,7 @@
   padding: 4px 10px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
   color: var(--text-muted);
   font: inherit;
   font-size: 0.82rem;
@@ -372,7 +371,7 @@
 .fedi-card .fedi-replies {
   list-style: none;
   margin: 0;
-  padding: 0 16px 12px;
+  padding: 0 0 12px 54px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -388,7 +387,7 @@
 .fedi-card .fedi-reply-composer {
   display: flex;
   gap: 8px;
-  padding: 0 16px 12px;
+  padding: 0 0 12px 54px;
   align-items: flex-end;
 }
 .fedi-card .fedi-reply-composer textarea {
@@ -424,7 +423,7 @@
 }
 .fedi-card .fedi-in-reply {
   margin: 0;
-  padding: 0 16px 4px;
+  padding: 0 0 4px 54px;
   font-size: 0.78rem;
   color: var(--text-muted);
   display: flex;
@@ -489,26 +488,29 @@
 }
 
 @media (max-width: 480px) {
-  .fedi-card .fedi-in-reply {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
   .fedi-follow-row {
     flex-direction: column;
     align-items: stretch;
   }
-  .fedi-card .fedi-card-head,
+}
+
+@media (max-width: 768px) {
+  .fedi-card .fedi-in-reply,
   .fedi-card .fedi-text,
   .fedi-card .fedi-media,
   .fedi-card .fedi-actions,
   .fedi-card .fedi-replies,
   .fedi-card .fedi-reply-composer {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-left: 0;
   }
   .fedi-card .fedi-cw {
-    margin-left: 12px;
-    margin-right: 12px;
+    margin-left: 0;
+  }
+  .fedi-card .fedi-actions {
+    column-gap: 12px;
+  }
+  .fedi-card .fedi-action {
+    padding-inline: 2px;
   }
 }
 
