@@ -333,11 +333,13 @@ export async function freshRoomMessages(entries, room, roomKey, seenIds, protect
   return out;
 }
 
-/** Decide warn vs immediate/escalated kick for a flagged native private room sender. */
-export function decideRoomAction(strikes, roomId, sender, category, protectedSet) {
+/** Decide warn vs immediate/escalated kick for a flagged native private room sender. A bridge (`room.bridges`) relays
+ *  other people's lines under its own key, so only the line goes ("delete"): no strike, no kick. */
+export function decideRoomAction(strikes, roomId, sender, category, protectedSet, bridges = {}) {
   const s = normHex(sender);
   if (!s || protectedSet.has(s)) return { action: "skip", nextStrikes: strikes ?? {} };
   const cur = strikes ?? {};
+  if (bridges[s]) return { action: "delete", nextStrikes: cur };
   const k = `${roomId}:${s}`;
   const prev = Number(cur[k] ?? 0);
   const nextStrikes = { ...cur, [k]: prev + 1 };
