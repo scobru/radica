@@ -3,4 +3,4 @@ import { run, log } from "../../bridge-matrix/src/main.js";
 import { loadTelegramConfig, createTelegramClient, TELEGRAM_NET } from "./telegram.js";
 
 const config = loadTelegramConfig(process.env);
-await run({ config, client: createTelegramClient({ token: config.botToken, log }), net: TELEGRAM_NET });
+await run({ config, client: createTelegramClient({ token: config.botToken, log, moderation: config.moderation }), net: TELEGRAM_NET });

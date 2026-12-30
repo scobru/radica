@@ -328,6 +328,7 @@ export async function run({ config, client, net, keyHint = "group -> Add bridge"
   let raw = null;
   try { raw = JSON.parse(await readFile(stateFile, "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const state = R.normalizeState(raw);
+  client.attach?.(state);
   const logs = await openLogs({ nodeWs: config.freenetWs, app: config.app, logWasm: config.logWasm, feedWasm: config.feedWasm, log });
   const bridge = createBridge({ config, sk, matrix: client, net, logs, state, save: (s) => writeJsonAtomic(stateFile, s), log });
   let started = false;

@@ -23,6 +23,7 @@ import {
   openGreenhouseSeeds, buildGithubSyncMessages, parseGithubMatches,
   ownerInvitedRoomIds, foldRoomState, roomJoinProofs, freshRoomMessages, decideRoomAction,
 } from "./moderator.js";
+import { askRaw as askOpenRouter, DEFAULT_MODEL } from "./openrouter.js";
 import {
   decryptRoomKey, encryptRoomKeyForPeer, encryptWithSymmetricKey, decryptWithSymmetricKey,
   computeRoomJoinProof, verifyProfileEncPub,
@@ -46,7 +47,7 @@ const POLL_MS = Number(env.POLL_MS || 60_000);
 // AI moderation helper (see moderator.js): off unless OPENROUTER_API_KEY is set
 const FEED_WASM = env.FEED_WASM || new URL("../../ui/src/wasm/contract.wasm", import.meta.url).pathname;
 const MOD_KEY = env.OPENROUTER_API_KEY || "";
-const MOD_MODEL = env.MOD_MODEL || "openrouter/free";
+const MOD_MODEL = env.MOD_MODEL || DEFAULT_MODEL;
 const MOD_POLL_MS = Number(env.MOD_POLL_MS || 15 * 60_000);
 const MOD_LIMITS = {
   requests: Number(env.MOD_DAILY_REQUESTS || 40),
@@ -294,16 +295,7 @@ const loadMod = async () => {
 };
 const saveMod = (state) => writeJsonAtomic(modFile, state);
 
-async function askRaw(messages) {
-  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
-    headers: { authorization: `Bearer ${MOD_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ model: MOD_MODEL, temperature: 0, messages }),
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!r.ok) throw new Error(`OpenRouter HTTP ${r.status}`);
-  return (await r.json()).choices?.[0]?.message?.content ?? "";
-}
+const askRaw = (messages) => askOpenRouter({ key: MOD_KEY, model: MOD_MODEL }, messages);
 const askModel = (posts) => askRaw(buildMessages(posts));
 
 async function globalProtectedSet(api, extraKeys = []) {

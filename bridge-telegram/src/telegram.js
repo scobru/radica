@@ -4,10 +4,28 @@
 import { join } from "node:path";
 import { parseBridgeRooms, positiveInt, sharedConfig } from "../../bridge-matrix/src/config.js";
 import { relayText } from "../../shared/bridge.js";
+import { askRaw, DEFAULT_MODEL } from "../../attester/src/openrouter.js";
+import { createModerator } from "./moderation.js";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const TOKEN_RE = /^\d+:[A-Za-z0-9_-]+$/;
 const CHAT_ID = /^-\d+$/;
+
+/** `{chats, requests, model}` plus a non-enumerable `key`, or undefined when moderation (TASK-164) is off. */
+function moderationConfig(env, rooms, errors, warnings) {
+  const on = (env.TELEGRAM_MODERATION || "").trim();
+  if (on !== "1") {
+    if (on && on !== "0") warnings.push("TELEGRAM_MODERATION must be 1 to turn moderation on: it is off");
+    return undefined;
+  }
+  const key = (env.OPENROUTER_API_KEY || "").trim();
+  if (!key) {
+    warnings.push("TELEGRAM_MODERATION needs OPENROUTER_API_KEY: moderation is off");
+    return undefined;
+  }
+  const requests = positiveInt(env, "TELEGRAM_MOD_DAILY_REQUESTS", 10, errors);
+  return Object.defineProperty({ chats: Object.values(rooms), requests, model: env.MOD_MODEL || DEFAULT_MODEL }, "key", { value: key, enumerable: false });
+}
 
 /** Env -> config, or one Error listing every problem. `botToken` is non-enumerable. BRIDGE_* and MATRIX_* are ignored. */
 export function loadTelegramConfig(env = process.env) {
@@ -22,12 +40,14 @@ export function loadTelegramConfig(env = process.env) {
   if (!Object.keys(rooms).length) warnings.push("TELEGRAM_ROOMS is empty: nothing is bridged");
 
   const shared = sharedConfig(env, errors);
+  const moderation = moderationConfig(env, rooms, errors, warnings);
   const config = {
     rooms,
     ...shared,
     keyFile: join(shared.dataDir, "bridge.key"),
     matrixMaxPerMin: positiveInt(env, "TELEGRAM_MAX_PER_MIN", 20, errors), // name used by the shared loop: Radica -> remote
     warnings,
+    ...(moderation && { moderation }),
   };
   if (errors.length) throw new Error(`Invalid bridge config:\n- ${errors.join("\n- ")}`);
   Object.defineProperty(config, "botToken", { value: token, enumerable: false });
@@ -97,8 +117,9 @@ export const TELEGRAM_NET = {
   warnOwn: false,
 };
 
-/** @param {{token: string, fetch?: typeof fetch, sleep?: (ms:number)=>Promise<void>, log?: (...a:any[])=>void}} opts */
-export function createTelegramClient({ token, fetch = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} }) {
+/** @param {{token: string, fetch?: typeof fetch, sleep?: (ms:number)=>Promise<void>, log?: (...a:any[])=>void,
+ *  moderation?: {chats: string[], requests: number, model: string, key: string}}} opts */
+export function createTelegramClient({ token, moderation, fetch = globalThis.fetch, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = () => {} }) {
   const scrub = (s) => String(s ?? "").replaceAll(token, "***");
 
   async function call(method, params = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
@@ -123,7 +144,10 @@ export function createTelegramClient({ token, fetch = globalThis.fetch, sleep = 
     throw new TelegramError(method, res.status, scrub(json?.description));
   }
 
+  const mod = moderation && createModerator({ call, ask: (messages) => askRaw({ key: moderation.key, model: moderation.model, fetch }, messages), chats: moderation.chats, requests: moderation.requests, log });
+
   return {
+    ...(mod && { attach: mod.attach }),
     async whoami() {
       const me = await call("getMe");
       if (me.can_read_all_group_messages === false) {
@@ -138,11 +162,21 @@ export function createTelegramClient({ token, fetch = globalThis.fetch, sleep = 
       const secs = Math.ceil(timeout / 1000);
       const updates = await call(
         "getUpdates",
-        { offset: since ? Number(since) : -1, timeout: secs, allowed_updates: ["message", "my_chat_member"] },
+        { offset: since ? Number(since) : -1, timeout: secs, allowed_updates: ["message", "my_chat_member", ...(mod ? ["edited_message"] : [])] },
         secs * 1000 + REQUEST_TIMEOUT_MS,
       );
       const next_batch = updates.length ? String(updates.at(-1).update_id + 1) : since || "0";
-      return { next_batch, rooms: since ? updatesToRooms(updates, log) : {} };
+      if (!since) return { next_batch, rooms: {} };
+      const rooms = updatesToRooms(updates, log);
+      if (mod) {
+        mod.see(updates);
+        // after the new messages: the original was handed over in this sync or an earlier one
+        for (const { chat, id } of mod.takeRemoved()) {
+          const room = (rooms.join[chat] ??= { timeline: { events: [] } });
+          room.timeline.events.push({ type: "m.room.redaction", event_id: `${chat}:${id}:removed`, redacts: `${chat}:${id}`, origin_server_ts: Date.now() });
+        }
+      }
+      return { next_batch, rooms };
     },
     /** Plain text, no parse_mode. Telegram has no transaction id: `_txnId` and `_extra` are unused. */
     sendText: async (chatId, _txnId, body, _extra) => String((await call("sendMessage", { chat_id: chatId, text: body })).message_id),
