@@ -30,7 +30,7 @@ Today each page has its own search box; the feed one matches text, place and the
 Out of scope: private messages and mail, asking the network for things not loaded, fediverse posts, search history.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2026-12-30)
 
 ## Plan
 No contract, wire format, storage or dependency change. Line numbers are at `9083699`.
@@ -107,5 +107,5 @@ Every new text goes in `de`, `es`, `fr`, `it`, `pt`: `static.ts` (markup), `main
 - [x] [ui] ui-2: `globalSearchDialog.ts` (after: core-1, ui-1).
 - [x] [ui] ui-3: `main.ts`: `initGlobalSearch` wiring, openers, shared Clover URL, WoT cover condition of `:3165-3170` made a function for the card and `isCovered`, feed box by author name and handle (after: core-1, core-2, ui-2).
 - [x] [ui] ui-4: texts: a line in the dialog that messages and mail are never searched, Guide ("Search beyond Radica" no longer only posts, "Keyboard shortcuts"), `updates.ts`, 5 locales (after: ui-1, ui-2, ui-3).
-- [ ] [test] test-1: `tests/globalSearch.test.ts` (accents, ranking, limits, key prefix, page names in Italian and English, every page of `index.html` but Welcome and Profile in `SEARCH_PAGES`, each rule of `visibleSearchPosts` with my own posts kept, masking, no invite link or key in any row, room dedupe), `shortcuts.test.ts` (Ctrl+K in a textarea, with a page open, repeat, IME, Messenger, toggle), `roomsPage.test.ts` (`listed` makes no read and follows a new hide; `open(query)`), `caption.test.ts`; raise the counts (after: core-1..3, ui-4).
-- [ ] [test] test-2: `e2e/global-search.spec.ts`: Ctrl+K from a half-written post, find a person and a post, Enter, draft kept; Escape returns the focus, also over the shortcuts window and with a More menu open; a hidden author is not found; a room not joined opens Rooms without joining; 320px without overflow, both themes. Then `npm test`, `npm run build`, `npm run e2e`, `CHANGELOG.md`, `docs/FEATURES.md`, close the spec (after: test-1).
+- [x] [test] test-1: `tests/globalSearch.test.ts` (accents, ranking, limits, key prefix, page names in Italian and English, every page of `index.html` but Welcome and Profile in `SEARCH_PAGES`, each rule of `visibleSearchPosts` with my own posts kept, masking, no invite link or key in any row, room dedupe), `shortcuts.test.ts` (Ctrl+K in a textarea, with a page open, repeat, IME, Messenger, toggle), `roomsPage.test.ts` (`listed` makes no read and follows a new hide; `open(query)`), `caption.test.ts`; raise the counts (after: core-1..3, ui-4).
+- [x] [test] test-2: `e2e/global-search.spec.ts`: Ctrl+K from a half-written post, find a person and a post, Enter, draft kept; Escape returns the focus, also over the shortcuts window and with a More menu open; a hidden author is not found; a room not joined opens Rooms without joining; 320px without overflow, both themes. Then `npm test`, `npm run build`, `npm run e2e`, `CHANGELOG.md`, `docs/FEATURES.md`, close the spec (after: test-1).

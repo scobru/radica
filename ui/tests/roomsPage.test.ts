@@ -281,3 +281,32 @@ test("typing in the search closes a menu left open, so results are not held back
   assert.equal(menu.open, false);
   assert.equal(titles().length, 1);
 });
+
+test("listed(): only what this page already verified, with no read, under the moderation of now, never the link or key", async () => {
+  const { page, s, calls } = setup();
+  assert.deepEqual(await page.listed([]), []);
+  assert.deepEqual(calls, [], "before the first opening nothing is known, and nothing is asked");
+  page.open();
+  await settle();
+  const reads = calls.length;
+  s.open = false;
+  assert.deepEqual((await page.listed([])).map((r) => r.name), ["**** news", "Garden <b>talk</b>"]);
+  s.hidden.add(bob.pubkey);
+  assert.deepEqual(await page.listed([]), [{ id: garden.id, name: "Garden <b>talk</b>", is_channel: false }]);
+  assert.equal(calls.length, reads);
+});
+
+test("open(query): the rooms of that name, in every tab; a plain open keeps the reader's own search", async () => {
+  const { page } = setup();
+  page.open();
+  await settle();
+  click("rooms-filter-tabs", "data-rooms-tab", "channels");
+  page.open("Garden");
+  await settle();
+  assert.equal(el("rooms-search-input").value, "Garden");
+  assert.equal(titles().length, 1);
+  assert.match(titles()[0], /Garden/);
+  page.open();
+  await settle();
+  assert.equal(el("rooms-search-input").value, "Garden");
+});

@@ -14,6 +14,7 @@ import {
   handleKeyboardShortcut,
   toggleShortcutsModal,
   isShortcutsModalOpen,
+  getActiveView,
 } from "../src/shortcuts.ts";
 
 test("shortcuts: SHORTCUTS_LIST contains all essential categories and valid entries", () => {
@@ -455,4 +456,37 @@ test("shortcuts: Messenger mode gates goto keys and customizes HUD", () => {
   }
 });
 
+test("shortcuts: Ctrl+K / Cmd+K toggles the global search, also in a field and over a page, not in Messenger mode", () => {
+  const origDocument = (globalThis as any).document;
+  let mode = "";
+  let prevented = 0;
+  const clicks: string[] = [];
+  const els: any = { "global-search-modal": { style: { display: "none" } }, "notifs-modal": { style: { display: "flex" } } };
+  for (const id of ["global-search-btn", "global-search-close-btn"]) els[id] = { click: () => clicks.push(id) };
+  (globalThis as any).document = { getElementById: (id: string) => els[id] ?? null, querySelectorAll: () => [], documentElement: { getAttribute: () => mode } };
+  const press = (over = {}) =>
+    handleKeyboardShortcut({ key: "k", ctrlKey: true, target: { tagName: "TEXTAREA" }, isComposing: false, preventDefault: () => prevented++, ...over } as unknown as KeyboardEvent);
+  try {
+    assert.ok(SHORTCUTS_LIST.some((s) => s.keyLabel === "Ctrl + K" && s.category === "Navigation"));
+    assert.equal(getActiveView(), "notifs");
+    assert.equal(press(), true);
+    assert.equal(press({ repeat: true }), true);
+    assert.equal(prevented, 2, "a held key must not reach the browser either");
+    assert.deepEqual(clicks, ["global-search-btn"]);
 
+    els["global-search-modal"].style.display = "flex";
+    assert.equal(getActiveView(), "other-modal", "the page under it does not answer");
+    press({ ctrlKey: false, metaKey: true, key: "K" });
+    assert.deepEqual(clicks, ["global-search-btn", "global-search-close-btn"]);
+
+    press({ altKey: true });
+    press({ shiftKey: true });
+    press({ isComposing: true });
+    mode = "messenger";
+    press();
+    assert.equal(clicks.length, 2);
+    assert.equal(prevented, 3);
+  } finally {
+    (globalThis as any).document = origDocument;
+  }
+});
