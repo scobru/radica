@@ -86,3 +86,51 @@ test("the chat list keeps a steady scroll height while scrolling on a computer",
   });
   expect(heights).toHaveLength(1);
 });
+
+test("in the group member list the buttons never cover a name", async ({ page }) => {
+  await page.setViewportSize({ width: 1275, height: 674 });
+  await signIn(page);
+  await page.evaluate(async () => {
+    const { freenet } = await import("/src/freenet.ts");
+    const names = ["🌱 The Gardener", "Agent.666", "p", "Averylongnamewithoutanyspaceinsideitatall"];
+    const pks = names.map((_, i) => `${i + 1}`.repeat(64));
+    names.forEach((display_name, i) => (freenet.knownPeers[pks[i]] = { display_name }));
+    // made-up members have no signed join in the room's log, so they are added to what the page reads
+    const read = freenet.getPrivateRooms.bind(freenet);
+    freenet.getPrivateRooms = async (id) => (await read(id)).map((r) => ({ ...r, members: [...r.members, ...pks], moderators: [pks[0]] }));
+  });
+  await page.click("#open-chat-btn");
+  await page.click('button[title="New chat, group or channel"]');
+  await page.click("#rm-btn-create-room");
+  await page.fill("#privroom-name-input", "Crowded group");
+  await page.click("#create-privroom-submit-btn");
+  const item = page.locator(".rm-conv-item", { hasText: "Crowded group" }).first();
+  await expect(item).toBeVisible({ timeout: 20_000 });
+  await item.click();
+  await page.click("#rm-header-peer-trigger");
+  const rows = page.locator("#rm-drawer-content .rm-member-row");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.locator("[data-room-kick]")).toHaveCount(4);
+
+  // the side panel on a computer, then the full page on a tablet and on phones
+  for (const width of [1275, 800, 412, 320]) {
+    await page.setViewportSize({ width, height: 674 });
+    const problems = await rows.evaluateAll((els) =>
+      els.flatMap((row) => {
+        const box = row.getBoundingClientRect();
+        const buttons = [...row.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+        const texts = [...row.querySelectorAll(".rm-member-name > span, .rm-member-sub")].flatMap((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()];
+        });
+        const who = row.querySelector(".rm-member-name")!.textContent!.trim().slice(0, 14);
+        const out: string[] = [];
+        if (texts.some((a) => buttons.some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) out.push(`${who}: covered`);
+        if ([...texts, ...buttons].some((r) => r.left < box.left - 1 || r.right > box.right + 1)) out.push(`${who}: outside the row`);
+        return out;
+      }),
+    );
+    expect(problems, `at ${width}px`).toEqual([]);
+  }
+});
