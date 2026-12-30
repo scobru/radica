@@ -18,13 +18,15 @@ import {
   type AppFilter,
   type CustomAppRecord,
 } from "./ecosystem";
-import { closeModal, installFocusGuard, installModalDismiss } from "./modals";
+import { closeModal, installFocusGuard, installModalDismiss, openModals } from "./modals";
 import { anchorElementInViewport } from "./scrollAnchor.ts";
 import { initShortcuts } from "./shortcuts";
 import { ARTICLE_PREFIX, fillBareArticle, parseArticleCaption, renderArticleFeedCardHtml } from "./articles.ts";
 import { createReelsPlayer } from "./reelsPlayer.ts";
 import { createTubePage } from "./tubePage.ts";
 import { createRoomsPage } from "./roomsPage.ts";
+import { collectSearchItems, type SearchItem } from "./globalSearch.ts";
+import { initGlobalSearch } from "./globalSearchDialog.ts";
 import { isVideoReelPost } from "./reels.ts";
 import {
   addItemToBoard,
@@ -3151,6 +3153,14 @@ interface BuildPostCardOptions {
   singleView?: boolean;
 }
 
+/** Whether the Web of Trust cover hides a post's text and media from me now, and why. */
+function wotCover(post: Post, wot: WebOfTrust, comm: Community | undefined, postLikers = likers(post), dislikers = freenet.postDislikers(post.author, post.id)) {
+  const wotEval = wot.evaluatePost(post, postLikers, dislikers, comm ? [comm.creator, ...comm.moderators] : []);
+  // a newcomer's post without its anti-bot proof: written around Radica (a script), so covered like a disliked one
+  const noPow = !wotEval.isPenalized && post.timestamp >= POST_POW_SINCE && post.author !== currentIdentity?.pubkey && wot.trustTier(post.author) === 0 && !postHasPow(post);
+  return { wotEval, noPow, isWotShielded: isWotModerationEnabled() && (wotEval.isPenalized || noPow) && !revealedWotPosts.has(post.id) };
+}
+
 /** Build the HTML for a single `.gram-card`, reused by both the main feed (cached) and Single Post View. */
 function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
   const { allKnownPosts, repostCounts, mod, me, topWot, singleView = false } = opts;
@@ -3163,11 +3173,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
   const repostCount = repostCounts.get(`${post.author}:${post.id}`) ?? 0;
   const isReposted = !!me && hasUserReposted(allKnownPosts.values(), me, post.id, post.author);
   const postComm = post.community_id ? mod.commByRef.get(post.community_id) : undefined;
-  const commMods = postComm ? [postComm.creator, ...postComm.moderators] : [];
-  const wotEval = topWot.evaluatePost(post, postLikers, dislikersList, commMods);
-  // a newcomer's post without its anti-bot proof: written around Radica (a script), so covered like a disliked one
-  const noPow = !wotEval.isPenalized && post.timestamp >= POST_POW_SINCE && post.author !== me && topWot.trustTier(post.author) === 0 && !postHasPow(post);
-  const isWotShielded = isWotModerationEnabled() && (wotEval.isPenalized || noPow) && !revealedWotPosts.has(post.id);
+  const { wotEval, noPow, isWotShielded } = wotCover(post, topWot, postComm, postLikers, dislikersList);
   const isMyPost = post.author === me;
   const modScopeComm = activeCommunity ?? (singleView ? postComm : undefined);
   const isModOrOwner = !!modScopeComm && (modScopeComm.creator === me || modScopeComm.moderators.includes(me));
@@ -3759,6 +3765,8 @@ eventsUpcomingList.addEventListener("click", (e) => {
   if (row?.dataset.postId && row.dataset.author) void openSinglePostModal(row.dataset.postId, row.dataset.author);
 });
 
+const cloverUrl = (query: string): string => `${nodeOrigin()}/v1/contract/web/${CLOVER_SEARCH_SITE}/#q=${encodeURIComponent(query)}`;
+
 function renderTimeline() {
   deferredTimelineRender = false;
   if (timelineRenderRaf) {
@@ -3781,7 +3789,7 @@ function renderTimeline() {
   const tagLower = activeTagFilter ? "#" + activeTagFilter.toLowerCase() : null;
   const qLower = searchQuery ? searchQuery.toLowerCase() : null;
   feedSearchFreenet.hidden = !searchQuery;
-  feedSearchFreenet.href = `${nodeOrigin()}/v1/contract/web/${CLOVER_SEARCH_SITE}/#q=${encodeURIComponent(searchQuery)}`;
+  feedSearchFreenet.href = cloverUrl(searchQuery);
 
   // Single-pass filter pipeline (avoids allocating multiple intermediate arrays)
   const nowMs = Date.now();
@@ -3816,7 +3824,8 @@ function renderTimeline() {
 
     if (qLower) {
       const matchCaption = postCaption.toLowerCase().includes(qLower);
-      const matchAuthor = p.author.toLowerCase().includes(qLower);
+      const handle = freenet.handleOf(p.author);
+      const matchAuthor = [p.author, getAuthorDisplayName(p.author), handle ? `@${handle}` : ""].some((s) => s.toLowerCase().includes(qLower));
       const matchLoc = p.location && p.location.toLowerCase().includes(qLower);
       if (!matchCaption && !matchAuthor && !matchLoc) return false;
     }
@@ -8969,6 +8978,14 @@ document.getElementById("open-tube-btn")?.addEventListener("click", () => {
 });
 document.getElementById("tube-close-btn")?.addEventListener("click", () => (tubeModal.style.display = "none"));
 
+function openMyRoom(id: string): void {
+  const room = allPrivateRooms.find((r) => r.id === id);
+  if (!room) return;
+  chatModal.style.display = "flex";
+  void selectPrivateRoom(room);
+  void renderChatSidebar();
+}
+
 // ---- Rooms (TASK-156): groups and channels whose creator shared the invite publicly ----
 const roomsPage = createRoomsPage({
   isOpen: () => isOpen(roomsModal),
@@ -8986,13 +9003,7 @@ const roomsPage = createRoomsPage({
   getAuthorAvatar: (pk) => getAuthorAvatarUrl(pk),
   requireIdentity: (action) => requireIdentity(action),
   join: (link) => handleJoinFromInviteUrl(link),
-  openRoom: (id) => {
-    const room = allPrivateRooms.find((r) => r.id === id);
-    if (!room) return;
-    chatModal.style.display = "flex";
-    void selectPrivateRoom(room);
-    void renderChatSidebar();
-  },
+  openRoom: openMyRoom,
   openAuthor: (pk) => void openUserProfile(pk),
   openPost: (id, author) => void openSinglePostModal(id, author),
   openCommunity: (id) => openCommunitiesPage(allCommunities.find((c) => c.id === id) ?? null),
@@ -9005,6 +9016,59 @@ document.getElementById("open-rooms-btn")?.addEventListener("click", () => {
   roomsPage.open();
 });
 document.getElementById("rooms-close-btn")?.addEventListener("click", () => (roomsModal.style.display = "none"));
+
+// ---- Global search (TASK-167): only what is already loaded; every result leads to a view with Report and Hide author ----
+initGlobalSearch({
+  items: async () => {
+    const me = currentIdentity;
+    const posts = knownPosts();
+    const communities = allCommunities;
+    const commByRef = new Map(communities.flatMap((c): [string, Community][] => [[c.id, c], [c.slug, c]]));
+    const wot = getWebOfTrust();
+    const [myRooms, listedRooms] = await Promise.all([
+      me ? Promise.all(allPrivateRooms.map(async (r) => ({ id: r.id, name: await freenet.getPrivateRoomDecryptedName(me, r), is_channel: r.is_channel, bridges: r.bridges }))) : [],
+      roomsPage.listed(communities),
+    ]);
+    return collectSearchItems({
+      policy: getModerationPolicy(posts),
+      posts,
+      communities,
+      isCovered: (p) => wotCover(p, wot, p.community_id ? commByRef.get(p.community_id) : undefined).isWotShielded,
+      inCircle: freenet.circleOnly ? (pk) => wot.isTrusted(pk) : undefined,
+      captionOf: (p) => freenet.postEdit(p.author, p.id)?.caption ?? p.caption,
+      people: [...Object.keys(freenet.knownPeers), ...freenet.allHandles().values()],
+      following: new Set(followingKeys),
+      nameOf: getAuthorDisplayName,
+      handleOf: (pk) => freenet.handleOf(pk),
+      myRooms,
+      listedRooms,
+      isPageShown: (id) => !document.getElementById(id)?.hidden,
+    });
+  },
+  open: (item) => void openSearchResult(item),
+  cloverUrl,
+});
+
+async function openSearchResult({ kind, id, author, label }: SearchItem): Promise<void> {
+  // popups would cover what opens; their own buttons close them, so videos stop
+  for (const popup of openModals().filter((m) => m.matches(".modal-overlay")).reverse()) closeModal(popup);
+  if (kind === "post") return openSinglePostModal(id, author!);
+  if (kind === "person") return openUserProfile(id);
+  if (kind === "community") return openCommunitiesPage(allCommunities.find((c) => c.id === id) ?? null);
+  if (kind === "tag") {
+    await showFeed();
+    return setTagFilter(id);
+  }
+  if (kind === "room") {
+    if (allPrivateRooms.some((r) => r.id === id)) return openMyRoom(id);
+    // not mine: its card, with Join, Report and Hide author; the search never joins
+    closeRailPages(roomsModal);
+    roomsModal.style.display = "flex";
+    return roomsPage.open(label);
+  }
+  const page = railPages.find(([, btnId]) => btnId === id)?.[0];
+  if (!page || !isOpen(page)) document.getElementById(id)?.click(); // the button of the open page would close it
+}
 
 const reelsPlayer = createReelsPlayer({
   getPosts: knownPosts,

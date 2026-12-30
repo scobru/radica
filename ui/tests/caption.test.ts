@@ -1,7 +1,7 @@
 import { clearResolvedFreenames, setResolvedFreename } from "../src/freenames.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { linkCard, linkify, md, renderCaption, renderChatText, renderPost, renderComment, mentionsIn, plainMentions, setMaskBadWords, trendingTags } from "../src/caption.ts";
+import { hashtagsIn, linkCard, linkify, md, renderCaption, renderChatText, renderPost, renderComment, mentionsIn, plainCaption, plainMentions, setMaskBadWords, trendingTags } from "../src/caption.ts";
 import { FREETUNES_SITE } from "../src/freetunes.ts";
 import { namesToKeys, withMentionKeys } from "../src/mentionPicker.ts";
 
@@ -401,4 +401,18 @@ test("renderComment: links work as in posts, media stay media", () => {
 
   assert.equal(renderComment("[bad](javascript:alert(1))"), "[bad](javascript:alert(1))");
   assert.match(renderComment("[what the fuck](https://a.org/x)"), />what the \*\*\*\*<\/a>$/);
+});
+
+test("hashtagsIn: as written, repeats included, none from inside a link", () => {
+  assert.deepEqual(hashtagsIn("#Verde and #verde, https://x.org/a#frag #p2p"), ["Verde", "verde", "p2p"]);
+  assert.deepEqual(hashtagsIn(""), []);
+});
+
+test("plainCaption: one line, names for mentions, no links, pictures or data tokens, and fast on hostile text", () => {
+  const pk = "ab".repeat(32);
+  assert.equal(plainCaption(`hi @${pk}\n\nsee https://x.org/a ![pic](https://x.org/p.png) radica-media:${pk} bye`, () => "Ann"), "hi @Ann see bye");
+  assert.equal(plainCaption(`key ${pk} end`, () => "Ann"), "key end");
+  const start = Date.now();
+  plainCaption("#[![@(".repeat(20_000));
+  assert.ok(Date.now() - start < 3000);
 });

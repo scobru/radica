@@ -552,6 +552,10 @@ const main: Record<string, string> = {
   "Successfully joined broadcast channel \"{name}\"!": "Ora sei nel canale broadcast \"{name}\"!",
   "Successfully joined private room \"{name}\"!": "Ora sei nella stanza privata \"{name}\"!",
   "Failed to join room: {error}": "Impossibile entrare nella stanza: {error}",
+  // Global search
+  "Pages": "Pagine",
+  "Hashtags": "Hashtag",
+  "Could not search. Close and try again.": "Ricerca non riuscita. Chiudi e riprova.",
 };
 
 export default main;
