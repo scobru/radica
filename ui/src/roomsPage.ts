@@ -4,6 +4,7 @@ import { withBusy } from "./busy.ts";
 import { maskText } from "./caption.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { onUiLang, t, tn } from "./i18n.ts";
+import { renderIcon } from "./icons.ts";
 import type { LogEntry } from "./logfold.ts";
 import { collectRoomShares, foldPublicRoom, listPublicRooms, roomsToRead, type PublicRoom, type RoomShare, type RoomShareSources } from "./publicRooms.ts";
 import type { Community } from "./types.ts";
@@ -107,6 +108,8 @@ export function createRoomsPage(deps: RoomsPageDeps) {
   }
   const render = (): void => void draw().catch((e) => console.warn("[Rooms] Could not list the rooms:", e));
 
+  const openMenus = () => grid.querySelectorAll<HTMLDetailsElement>("details[open]");
+
   let me = "";
   function paint(myKey = me): void {
     me = myKey;
@@ -133,6 +136,7 @@ export function createRoomsPage(deps: RoomsPageDeps) {
     const cards = list.map((r) => ({ r, by: deps.getAuthorName(r.share.sharer), avatar: deps.getAuthorAvatar(r.share.sharer), member: deps.isMember(r.share.roomId) }));
     // feed polls call render() often: unchanged cards keep their focus
     const sig = JSON.stringify([me, cards.map(({ r, by, avatar, member }) => [r.share.roomId, r.share.source, r.share.sourceId, r.name, r.is_channel, r.where, by, avatar, member])]);
+    if (openMenus().length) return; // a repaint would drop the menu under the pointer: its toggle repaints
     shown = list;
     if (sig === lastSig) return;
     lastSig = sig;
@@ -156,8 +160,13 @@ export function createRoomsPage(deps: RoomsPageDeps) {
       r.share.sharer === me
         ? ""
         : `
-    <button type="button" class="btn-secondary btn-sm" data-room-report="${i}" aria-label="${t("Report room {name}", { name })}">${t("Report")}</button>
-    <button type="button" class="btn-secondary btn-sm" data-room-hide="${i}" aria-label="${t("Hide author {name}", { name: n })}">${t("Hide author")}</button>`
+    <details class="post-more">
+      <summary class="action-btn" aria-label="${t("More actions")}">${renderIcon("moreHorizontal", { className: "icon-sm" })}</summary>
+      <div class="post-more-menu">
+        <button type="button" class="action-btn" data-room-report="${i}" aria-label="${t("Report room {name}", { name })}">${renderIcon("alertTriangle", { className: "icon-sm" })} ${t("Report")}</button>
+        <button type="button" class="action-btn" data-room-hide="${i}" aria-label="${t("Hide author {name}", { name: n })}">${renderIcon("ban", { className: "icon-sm" })} ${t("Hide author")}</button>
+      </div>
+    </details>`
     }
   </div>
 </article>`;
@@ -171,6 +180,8 @@ export function createRoomsPage(deps: RoomsPageDeps) {
       const v = target.closest<HTMLElement>(`[data-room-${act}]`)?.getAttribute(`data-room-${act}`);
       return v == null ? undefined : shown[Number(v)];
     };
+    const menu = target.closest<HTMLDetailsElement>("details.post-more");
+    if (menu && target.closest(".post-more-menu button")) menu.open = false;
     let r: Row | undefined;
     if ((r = at("join"))) {
       const { link } = r.share;
@@ -185,6 +196,7 @@ export function createRoomsPage(deps: RoomsPageDeps) {
     } else if ((r = at("report"))) void deps.report(r.share.sharer, r.share.roomId, r.name);
     else if ((r = at("hide"))) deps.hideAuthor(r.share.sharer);
   });
+  grid.addEventListener("toggle", () => paint(), true); // toggle does not bubble
   tabs.addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-rooms-tab]");
     if (!btn) return;
@@ -195,7 +207,10 @@ export function createRoomsPage(deps: RoomsPageDeps) {
     });
     paint();
   });
-  search.addEventListener("input", () => paint());
+  search.addEventListener("input", () => {
+    openMenus().forEach((d) => (d.open = false)); // left open by the keyboard, it would hold the results back
+    paint();
+  });
 
   onUiLang(() => {
     lastSig = "";

@@ -640,6 +640,7 @@
 }
 
 .rooms-card .tube-actions {
+  align-items: center;
   margin-top: auto;
   padding-top: 6px;
 }

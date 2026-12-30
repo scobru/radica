@@ -111,8 +111,10 @@
    and caps its height to the viewport with internal scrolling so bottom buttons like Settings never clip off-screen. */
 @media (min-width: 769px) {
   .rail {
+    /* spare height for the gaps, separators and logo: none at 674px, all of it (4px) from 834px */
+    --rail-slack: clamp(0px, calc((100dvh / var(--ui-zoom, 1) - 674px) / 40), 4px);
     top: 28px;
-    gap: 4px;
+    gap: calc(1px + 0.75 * var(--rail-slack));
     max-height: calc(calc(100dvh / var(--ui-zoom, 1)) - 36px);
     overflow-y: auto;
     overflow-x: hidden;
@@ -121,16 +123,29 @@
   .rail::-webkit-scrollbar {
     display: none;
   }
+  /* main.ts: entries remain below */
+  .rail.has-more-below {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+  }
   .rail-btn {
     width: 68px;
-    height: 52px;
-    gap: 3px;
+    flex: 0 1 52px;
+    min-height: 38px;
+    gap: 2px;
     font-size: 0.7rem;
-    flex-shrink: 0;
+    line-height: 1.2;
   }
   .rail-btn .svg-icon {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
+  }
+  .rail-utility-group {
+    flex-shrink: 0;
+  }
+  /* phones only: here the corner button and Settings switch the theme */
+  .rail-btn.mobile-theme-btn {
+    display: none;
   }
 }
 
@@ -142,7 +157,7 @@
 .rail-brand {
   flex-shrink: 0;
   color: var(--primary);
-  padding: 4px 0 8px;
+  padding: calc(2px + 0.5 * var(--rail-slack, 4px)) 0 calc(4px + var(--rail-slack, 4px));
   background: none;
   border: 0;
   cursor: pointer;
@@ -226,15 +241,16 @@ html[data-fullwidth="true"] #width-toggle-btn {
 }
 
 .rail-brand svg {
-  width: 34px;
-  height: 34px;
+  display: block;
+  width: calc(28px + 1.5 * var(--rail-slack, 4px));
+  height: calc(28px + 1.5 * var(--rail-slack, 4px));
 }
 
 .rail-sep {
   flex-shrink: 0;
   width: 32px;
   height: 1px;
-  margin: 4px 0;
+  margin: calc(2px + 0.5 * var(--rail-slack, 4px)) 0;
   background: var(--border);
 }
 
@@ -293,6 +309,12 @@ html[data-fullwidth="true"] #width-toggle-btn {
   flex-direction: row;
   gap: 8px;
   margin: 12px 0 16px;
+}
+
+/* the Fediverse scope: display: flex would beat [hidden] */
+.main-feed .cat-filters[hidden],
+.feed-sort-nav[hidden] {
+  display: none;
 }
 
 .main-feed .cat-btn {

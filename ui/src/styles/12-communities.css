@@ -57,8 +57,14 @@
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
+  padding: 0 24px 4px 0; /* the last pill stops clear of the fade */
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+
+.comm-page-pills::-webkit-scrollbar {
+  display: none;
 }
 
 .comm-pill {
@@ -195,7 +201,8 @@
   min-width: 0;
 }
 
-.reddit-sidebar-col {
+.reddit-sidebar-col,
+#reddit-sidebar-content {
   display: flex;
   flex-direction: column;
   gap: 12px;
