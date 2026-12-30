@@ -162,6 +162,10 @@ export const LAUNCHER_APPS: EcosystemApp[] = [
 export const hrefOf = (app: EcosystemApp, origin: string): string =>
   app.key ? `${origin}/v1/contract/web/${app.key}/${app.query ? `?${app.query}` : ""}#/` : app.web || app.repo;
 
+/** Radica's repository on Hive, git on Freenet: hive.yml sends master there after each merge. */
+export const hiveRepoUrl = (origin: string): string =>
+  `${origin}/v1/contract/web/AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A/#/h/icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica/`;
+
 /** Keyed on the contract key; `?query` only when set, so the Organizer card and saved pins keep their id. */
 export function appId(app: Pick<EcosystemApp, "name" | "key" | "query">): string {
   if (app.key && app.query) return `${app.key}?${app.query}`;
@@ -242,7 +246,7 @@ export function ecosystemCard(origin: string): string {
 }
 
 /** The Support Radica page: why, where the money goes, how, what you get, transparency. Static text, no amounts. */
-export function supportPageHtml(): string {
+export function supportPageHtml(origin: string): string {
   return `
     <section class="support-why">
       <h4>${t("Why support Radica")}</h4>
@@ -282,7 +286,7 @@ export function supportPageHtml(): string {
         <li>${t("Donations go through a contract nobody can change.")}</li>
         <li>${t("The attester never learns which wallet paid.")}</li>
         <li>${t("Every badge claim is written to a public log.")}</li>
-        <li>${t("All the code is on {link}.", { link: link("https://github.com/scobru/radica", "GitHub", "eco-link") })}</li>
+        <li>${t("All the code is on {link}.", { link: `${link("https://github.com/scobru/radica", "GitHub", "eco-link")} / ${link(hiveRepoUrl(origin), "Hive", "eco-link")}` })}</li>
       </ul>
     </section>
     <section class="support-redeem">

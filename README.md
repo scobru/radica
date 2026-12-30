@@ -53,6 +53,10 @@ npm --prefix ui install
 npm run dev              # http://localhost:5173, with a built-in relay between tabs
 ```
 
+The code is also on Hive, git on Freenet, updated after every merge:
+[open it on your node](http://127.0.0.1:7509/v1/contract/web/AqiX61ZEVgTVWudkbTqDv8w57vsQ24ZhjytEGVwzas7A/#/h/icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica/),
+or `git clone hive://icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica` with Hive's git helper. Please open pull requests on GitHub.
+
 | Command | What it does |
 |---|---|
 | `npm test` | UI, contract and desktop app tests |

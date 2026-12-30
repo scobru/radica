@@ -14,7 +14,7 @@ import {
   ecosystemFooter,
   ecosystemCard,
   CLOVER_SEARCH_SITE,
-  supportPageHtml,
+  hiveRepoUrl, supportPageHtml,
   type AppFilter,
   type CustomAppRecord,
 } from "./ecosystem";
@@ -841,6 +841,7 @@ function paintUpdatesEcoCard() {
   if (ecoCard) ecoCard.innerHTML = ecosystemCard(nodeOrigin());
 }
 
+(document.getElementById("updates-hive-link") as HTMLAnchorElement).href = hiveRepoUrl(nodeOrigin());
 document.getElementById("updates-open-btn")!.addEventListener("click", () => {
   showingAllUpdates = false;
   renderUpdatesList(false);
@@ -854,7 +855,7 @@ document.getElementById("updates-close-btn")!.addEventListener("click", () => (u
 const supportPage = document.getElementById("support-page") as HTMLElement;
 function openSupportPage() {
   const body = document.getElementById("support-page-body")!;
-  body.innerHTML = supportPageHtml();
+  body.innerHTML = supportPageHtml(nodeOrigin());
   const identityBtn = document.getElementById("support-open-identity-btn") as HTMLButtonElement;
   const supSec = document.getElementById("supporter-section");
   // Messenger mode hides #supporter-section (.messenger-hide): no point sending people there
