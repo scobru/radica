@@ -1,13 +1,14 @@
 # Radica <-> Telegram bridge
 
 A relay bot you run yourself. It copies text between one native Radica group (`privroom_…`) and one Telegram group,
-both ways, with the sender's name. Stickers and photos from Telegram show in Radica
-[as images](#stickers-and-photos). It uses the Telegram Bot API with long polling: no webhook, no open port.
+both ways, with the sender's name. Stickers and photos from Telegram show in Radica as images, and images from Radica
+arrive on Telegram as photos ([how](#stickers-and-photos)). It uses the Telegram Bot API with long polling: no webhook, no open port.
 
 ## Privacy warning
 
 **A bridged group is no longer end-to-end encrypted beyond the bridge.** The bridge is a member of the group: it holds
-the group key, reads every message in clear and posts it to the Telegram group, where **Telegram can read it**. Radica
+the group key, reads every message in clear and posts it to the Telegram group, where **Telegram can read it**. This
+includes the images members send in Radica: Telegram receives them in clear, unless you set `IMAGE_SCAN=0`. Radica
 shows a "Bridged" badge and the bridge announces itself in the group when it joins. Only bridge groups whose members
 accept this.
 
@@ -115,7 +116,8 @@ Redeploy the bridge to turn it on; nothing to configure. If you go back to an ol
 ## Stickers and photos
 
 A sticker or a photo sent in the Telegram group shows as an image in the Radica group, with its caption. Nothing to turn on.
-Images go one way only: nothing Radica members send becomes a picture on Telegram.
+An image sent in the Radica group arrives on Telegram as a photo, with `Name: text` as its caption
+([details](#images-from-radica-to-telegram)).
 
 - An animated or video sticker shows its still preview, or its emoji when Telegram gives no preview.
 - The bridge scores each image for explicit content on its own machine, with the model Radica runs at upload
@@ -126,7 +128,19 @@ Images go one way only: nothing Radica members send becomes a picture on Telegra
   deleted, the encrypted file may stay on nodes for a while, as with any chat attachment.
 - An attachment tag typed by hand on Telegram or Matrix is relayed as plain text, so nobody can skip the check.
 
-**What it needs.**
+### Images from Radica to Telegram
+
+- The bridge opens the image, turns a WebP or PNG into a JPEG (transparent parts become white) and makes the same check for
+  explicit content on its own machine. Telegram gets exactly the picture that was checked.
+- The line of text with `[media, open in Radica]` goes out instead when the image is flagged, damaged, moving or cannot be checked,
+  when Telegram refuses it, or when the caption with the name is over 1024 characters.
+- Only the first image of a message becomes a photo; the others stay `[media, open in Radica]` in the caption. What a Matrix
+  bridge in the same group relays is always text.
+- An image not yet on the bridge's Freenet node holds that group's messages to Telegram for about 60 seconds at most in any 10 minutes,
+  then goes out as text. A photo whose sending fails 3 times goes out as text too.
+- Deleting the message in Radica does not delete the photo on Telegram.
+
+### What it needs
 
 - **Memory:** about 290 MB more for the bridge, from the first image on. In one container with the attester, the attester's own scanner
   uses as much again.
@@ -136,16 +150,16 @@ Images go one way only: nothing Radica members send becomes a picture on Telegra
 - **System:** Linux x64 or arm64 (with `libcurl4`), or macOS arm64. The container from `attester/Dockerfile.caprover` has what it needs.
 - The model is loaded once per start. If that fails, the log says so and images stay lines of text until you restart the bridge.
 
-**Turn it off.** Set `IMAGE_SCAN=0` and restart: images become lines of text, and nothing is downloaded. In one container this turns off
+**Turn it off.** Set `IMAGE_SCAN=0` and restart: images become lines of text in both directions, and nothing is downloaded. In one container this turns off
 the attester's image check too.
 
-**Limits.**
+**Limits, from Telegram to Radica.**
 
 - JPEG, WebP and PNG that do not move, up to 768 KB. For a photo the bridge takes the largest size Telegram offers under that.
 - At most 10 new images a minute per group; the others become lines of text. A sticker already seen since the start does not count.
 - A download or upload that fails is tried 3 times, then becomes a line of text. The messages after it in that group wait, usually for
   seconds. The first image may take up to 2 minutes longer, while the model loads.
-- If the scanner crashes the bridge 3 times in a row, images become lines of text for 24 hours. Text goes on.
+- If the scanner crashes the bridge 3 times in a row, images become lines of text for 24 hours, in both directions. Text goes on.
 
 **Updating.** Redeploy the bridge. If the group also has a Matrix bridge, update both: an older Matrix bridge still relays a tag
 typed by hand as if it were a checked image.
@@ -205,7 +219,7 @@ the moderation: also remove the pair from `TELEGRAM_ROOMS`.
 | `OPENROUTER_API_KEY` | empty | needed by moderation; a password, keep it out of git |
 | `TELEGRAM_MOD_DAILY_REQUESTS` | 10 | model requests per day, all groups together |
 | `MOD_MODEL` | `openrouter/free` | model, shared with the attester |
-| `IMAGE_SCAN` | on | `0` = [stickers and photos](#stickers-and-photos) become lines of text; shared with the attester |
+| `IMAGE_SCAN` | on | `0` = [stickers and photos](#stickers-and-photos) become lines of text, both ways; shared with the attester |
 | `MEDIA_WASM` | `ui/src/wasm/media.wasm` of this repository | contract the images are published with |
 | `POLL_MS` | 5000 | long-poll duration |
 | `DATA_DIR` | `/data` | key, state and the image model |
@@ -213,8 +227,8 @@ the moderation: also remove the pair from `TELEGRAM_ROOMS`.
 
 ## Limits (v1)
 
-- Text both ways, plus [stickers and photos](#stickers-and-photos) from Telegram to Radica. Videos, files, voice notes, edits and
-  deletes are not bridged (what the bot removes when it [moderates](#moderate-the-telegram-group) also goes in Radica). A Radica
+- Text both ways, plus [stickers and photos](#stickers-and-photos) from Telegram and images from Radica. Videos, files, voice notes, edits and
+  deletes are not bridged (what the bot removes when it [moderates](#moderate-the-telegram-group) also goes in Radica). Any other Radica
   attachment shows on Telegram as `[media, open in Radica]`. No channels, no River rooms.
 - Telegram messages appear as `[Telegram] Name: text`, posted by the bridge member: Radica readers can Report a
   message or Hide the bridge, not single Telegram senders. Older Radica versions show the line as is, labelled Matrix.

@@ -14,7 +14,7 @@ import {
   MAX_TEXT,
 } from "../../shared/bridge.js";
 import { createImages } from "../../bridge-telegram/src/images.js";
-import { openChatMedia, parseChatMedia } from "../src/chatMedia.ts";
+import { openChatMedia, parseChatMedia, sealChatMedia } from "../src/chatMedia.ts";
 import { mediaHashOf } from "../src/media.ts";
 import { roomBridges, isBridgeSender, bridgedView, isRoomMessageHidden, maskedRelay, bridgeDisplayName, BRIDGE_NAME } from "../src/bridge.ts";
 
@@ -277,5 +277,19 @@ describe("Telegram pictures (TASK-168)", () => {
       assert.deepEqual([item.kind, item.mime, item.width, item.height], ["img", "image/jpeg", 640, 9999]);
       assert.deepEqual(await openChatMedia(sealed, item.hash, item.keyHex), bytes);
     }
+  });
+});
+
+describe("Radica images to Telegram (TASK-169)", () => {
+  it("what the client seals, the bridge finds, opens and scans", async () => {
+    const bytes = Uint8Array.from([0xff, 0xd8, 0xff, ...Array.from({ length: 5000 }, (_, i) => i % 251)]);
+    const { sealed, hash, keyHex } = await sealChatMedia(bytes);
+    const scanned: Uint8Array[] = [];
+    const images = createImages({ fetchFile: async () => null, loadScan: async () => async (b: Uint8Array) => { scanned.push(b); return 0; } });
+    const tag = images.find(`look\n[radica-cm1:img:image/webp:${hash}:${keyHex}:9x9]`)!;
+    assert.equal(tag.rest, "look\n ");
+    const out = await images.open(tag, async (h: string) => (h === hash ? sealed : null));
+    assert.deepEqual(Uint8Array.from(out as Uint8Array), bytes);
+    assert.equal(scanned[0], out, "the bytes scanned are the bytes sent");
   });
 });

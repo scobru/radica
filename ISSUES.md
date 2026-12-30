@@ -108,6 +108,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-166` | Pressing Reply deletes the comment being written (issue 612) | 🟢 DONE (2026-12-30) | High | [`tasks/166-reply-keeps-draft.md`](tasks/166-reply-keeps-draft.md) |
 | `TASK-167` | Global search with Ctrl+K | 🟢 DONE (2026-12-30) | Medium | [`tasks/167-global-search.md`](tasks/167-global-search.md) |
 | `TASK-168` | Telegram stickers and photos as images in Radica | 🟢 DONE (2026-12-30) | Medium | [`tasks/168-telegram-images.md`](tasks/168-telegram-images.md) |
+| `TASK-169` | Radica images shown in the bridged Telegram group | 🟢 DONE (2026-12-30) | Medium | [`tasks/169-radica-images-to-telegram.md`](tasks/169-radica-images-to-telegram.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
 | `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |
 | `TASK-145` | Saving the profile erases a name, bio or picture that has not loaded | 🟢 DONE (2026-12-26) | High | [`tasks/145-profile-save-wipes-fields.md`](tasks/145-profile-save-wipes-fields.md) |
