@@ -28,6 +28,7 @@ const norm = (s) => (typeof s === "string" ? s.toLowerCase() : "");
  * Account links (TASK-162): `links: {[member]: {ext, h, badge?}}`, `used: {[member]: h}` (the last code seen for them, kept
  * for good), `codes: [{ext, secret, prefix, name, user, at}]` in arrival order (`ext` "" = from a refused sender), `gap` = when
  * lines may last have been missed. `ext` is the sender's Matrix or Telegram id: it must never leave this file.
+ * `mod` (only when the Telegram bridge moderates, TASK-164): `{used, announced: [chatId], warned: ["<chatId>:<userId>"]}`.
  * `badgeTs` = the newest badge time signed, `revoke` = badge revocations not yet published.
  */
 export function normalizeState(raw) {
@@ -52,7 +53,13 @@ export function normalizeState(raw) {
     (q) => q && typeof q.room === "string" && typeof q.eventId === "string" && (typeof q.text === "string" || typeof q.del === "string"),
   );
   const revoke = (Array.isArray(s.revoke) ? s.revoke : []).filter((x) => typeof x?.acct === "string" && Number.isFinite(x.ts));
-  return { since: typeof s.since === "string" ? s.since : null, rooms, queue, badgeTs: Number.isFinite(s.badgeTs) ? s.badgeTs : 0, revoke };
+  const strings = (list) => list.filter((x) => typeof x === "string");
+  const mod = Array.isArray(s.mod?.announced) && Array.isArray(s.mod.warned) && {
+    used: Number.isFinite(s.mod.used?.requests) ? s.mod.used : null, // a broken count must not read as "no limit"
+    announced: strings(s.mod.announced),
+    warned: strings(s.mod.warned),
+  };
+  return { since: typeof s.since === "string" ? s.since : null, rooms, queue, badgeTs: Number.isFinite(s.badgeTs) ? s.badgeTs : 0, revoke, ...(mod && { mod }) };
 }
 
 /** The room's state, created on first use with `floor = cursor = now`: nothing older is relayed either way (no backfill). */

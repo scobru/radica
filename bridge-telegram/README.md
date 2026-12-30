@@ -73,7 +73,8 @@ Need the chat id once the bridge already runs? Stop it first, send a message, th
    above; `docker restart` does not reread the file).
 
 Both bridges in one container: `RADICA_SERVICES=bridge,telegram` with both sets of variables. Run one container, not
-two. No attester setting (`RPC_URLS`, `OPENROUTER_API_KEY`, attester key) is needed.
+two. No attester setting (`RPC_URLS`, attester key) is needed; `OPENROUTER_API_KEY` only to
+[moderate the Telegram group](#moderate-the-telegram-group).
 
 A crash restarts only the bridge. Already running the attester app? Just set `TELEGRAM_BOT_TOKEN` there (leave
 `RADICA_SERVICES` unset): data goes to `/data/telegram`.
@@ -110,6 +111,47 @@ again, and the bridge can no longer revoke the badges it signed.
 **Updating.** An older bridge relays the code in clear, so Radica shows the Link button only once the bridge announces support.
 Redeploy the bridge to turn it on; nothing to configure. If you go back to an older version, it drops the links from `bridge.json`.
 
+## Moderate the Telegram group
+
+Optional, off by default. The bot reads the Telegram group's messages with an AI model, by the same rules as Radica's AI helper, The Gardener,
+and deletes spam, scams, threats, illegal content and doxxing, on Telegram and in Radica.
+
+**Turn it on.**
+
+1. In Telegram, make the bot a group admin with the **Delete messages** right.
+2. Set `TELEGRAM_MODERATION=1` and `OPENROUTER_API_KEY` (from [openrouter.ai](https://openrouter.ai)), then restart.
+3. The bot says once in the group, before the first check, that an AI service reads the messages.
+
+**What happens.** A message is relayed at once and checked later: when 10 are waiting in the group, or after 15 minutes. A flagged one is
+checked a second time alone, and deleted only if both answers agree. The first time, the bot also posts a short warning; after that it only deletes.
+It **never bans or mutes**: that stays with the human admins.
+
+**What the AI service reads.** The first 1000 characters of each new or edited message or caption, without name or id, sent to OpenRouter and
+the model it picks. Never sent: messages of admins, bots and channels, and account link codes.
+
+**When it does nothing.** Without the admin right, or when the list of admins cannot be read, nothing is sent or deleted; the log says so once
+and bridging goes on. The same when the model is down or the daily limit is reached: those messages are not checked later.
+
+**Daily limit.** `TELEGRAM_MOD_DAILY_REQUESTS` is 10 by default (at least 2 are needed: a check and its second opinion). It is separate from The
+Gardener's 40, but free models share one quota per account: [OpenRouter allows](https://openrouter.ai/docs/api-reference/limits.md) 50 requests a
+day, or 1000 once you have bought at least 10 credits, and 20 a minute in both cases. One request checks up to 10 messages. A busy group needs
+the 10 credits and a higher `TELEGRAM_MOD_DAILY_REQUESTS`.
+
+**Limits.**
+
+- Several people flooding with different texts can fill more than half of a check: that answer is then refused, and the messages are left to the
+  human admins. Telegram's slow mode helps.
+- One person flooding with different texts costs about 1.5 requests per text: 10 texts need 15 requests, more than the default day. The same
+  text repeated counts once.
+- Messages waiting when the bridge restarts are not checked; at most 200 wait.
+- Images are not checked. In an album only the message with the caption is deleted.
+- Messages sent as a channel are not checked.
+
+**Turn it off.** Unset `TELEGRAM_MODERATION` and restart, or take the bot's admin right away. Removing the bridge in Radica stops the relay, **not**
+the moderation: also remove the pair from `TELEGRAM_ROOMS`.
+
+`bridge.json` then also holds the Telegram ids of the people already warned: private data, as above.
+
 ## Settings
 
 | Variable | Default | |
@@ -118,6 +160,10 @@ Redeploy the bridge to turn it on; nothing to configure. If you go back to an ol
 | `TELEGRAM_ROOMS` | empty | `privroom_x=-100…` pairs |
 | `TELEGRAM_MAX_PER_MIN` | 20 | Radica -> Telegram, per group |
 | `RADICA_MAX_PER_MIN` | 20 | Telegram -> Radica, per group |
+| `TELEGRAM_MODERATION` | off | `1` = [moderate the Telegram group](#moderate-the-telegram-group) |
+| `OPENROUTER_API_KEY` | empty | needed by moderation; a password, keep it out of git |
+| `TELEGRAM_MOD_DAILY_REQUESTS` | 10 | model requests per day, all groups together |
+| `MOD_MODEL` | `openrouter/free` | model, shared with the attester |
 | `POLL_MS` | 5000 | long-poll duration |
 | `DATA_DIR` | `/data` | key and state |
 | `FREENET_WS`, `RADICA_APP` | local node, official app | as for the Matrix bridge |
