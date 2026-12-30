@@ -32,7 +32,7 @@ Since TASK-160 The Gardener removes a flagged relayed line from Radica only; the
 Out of scope: Matrix moderation, images, bans and mutes, blocklists shared across groups, acting on Telegram when a Radica moderator deletes the copy.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2026-12-30)
 
 ## Plan
 
@@ -50,7 +50,7 @@ Out of scope: Matrix moderation, images, bans and mutes, blocklists shared acros
 - Without `OPENROUTER_API_KEY`: a warning, moderation off, bridging on. The key is non-enumerable in the config, like `botToken`.
 - `TELEGRAM_MOD_DAILY_REQUESTS`, default 10 (The Gardener's is 40). `MOD_MODEL` is shared with the attester.
 
-**What is judged.** Only chats listed in `TELEGRAM_ROOMS`. From `message` and `edited_message`: `text ?? caption`, first 1000 characters, more than 2 characters. Skipped: `sender_chat` (anonymous admins, channels), `from.is_bot`, and any `isLinkLine` text, because a live link code must not reach OpenRouter. A newer edit replaces the same message still waiting. At most 200 messages wait, in memory, oldest dropped first.
+**What is judged.** Only chats listed in `TELEGRAM_ROOMS`. From `message` and `edited_message`: `text ?? caption`, first 1000 characters, then the addresses hidden behind words (`text_link` entities of the text or caption), 1500 characters in all, more than 2 characters. Skipped: `sender_chat` (anonymous admins, channels), `from.is_bot`, and a text that is only a link command. Long hex runs are cut out of every text, because a live link code must not reach OpenRouter; the rest is judged, so adding `radica-link` to spam does not hide it. A newer edit replaces the same message still waiting. At most 200 messages wait, in memory, oldest dropped first.
 
 **One pass** (one at a time, a `busy` flag; started from `sync` when a chat has 10 lines waiting or its oldest has waited 15 minutes, The Gardener's pace):
 1. Fewer than 2 requests left today: empty the waiting list, log once that day, stop. A flag needs its second opinion, so the last request is never spent on a first look.
@@ -59,7 +59,7 @@ Out of scope: Matrix moderation, images, bans and mutes, blocklists shared acros
 4. Build the batch (see Flood), ask, `parseVerdicts`. For each flagged item ask again alone and require `confirmsHold`. Each request is counted before it is sent. Model down or unreadable answer: that batch is let go, no retry, as in The Gardener's rooms.
 5. `deleteMessage` for each copy. Success: hand over the Radica removal and, if this person was never warned in this chat, post one short warning and remember it. HTTP 400 (already deleted, or too old): only the Radica removal. Any other error: log, nothing else.
 
-The warning carries the `cleanName` of the person and the category, never the model's own words: the message may have steered them. No ban or mute method is called anywhere. Log lines carry chat id and category, never a user id, a name or the text.
+The warning carries the category only. It names nobody, because a name can itself be the advert, and never repeats the model's own words: the message may have steered them. No ban or mute method is called anywhere. Log lines carry chat id and category, never a user id, a name or the text.
 
 **Flood.** Two rules before the batch is built; `parseVerdicts` is untouched:
 - identical texts become one item, whoever sent them; the verdict applies to all copies;
@@ -89,7 +89,7 @@ The pass catches its own errors: no unhandled rejection may stop the bridge.
 - [x] [core] core-3 (after: core-2): wiring: config in `telegram.js`, `allowed_updates`, `see` / `takeRemoved` in `sync`, `bridge-telegram/src/main.js`, `client.attach?.(state)` in `run()`, `mod` in `normalizeState`
 - [x] [core] core-4 (after: core-3): `bridge-telegram/README.md`: section "Moderate the Telegram group" (turn on, admin right, what the AI service reads, no bans, limits above, turning off), settings table, `bridge.json` now also holds ids of warned people, correct "No attester setting (… `OPENROUTER_API_KEY` …) is needed"
 - [x] [ui] ui-1: `ui/src/updates.ts` entry; `ui/index.html` guide, "Bridge a group to Matrix or Telegram": one paragraph (operator turns it on, spam and abuse deleted on both sides, first time a warning, never a ban, messages read by an AI service); the same string in `ui/src/locales/{de,es,fr,it,pt}/guide.ts`
-- [ ] [test] test-1 (after: core-3): `bridge-telegram/src/moderation.test.js` with fake `call` / `ask` / clock: flagged and confirmed -> deleted, copy removed, one warning, second time no warning; unconfirmed -> nothing; admin, anonymous admin, channel, bot, link line never sent to the model; admin list or own right unreadable or missing -> nothing sent, logged once; edit and caption judged; 10 identical spam lines are removed with 2 requests, 10 different ones from one person with a budget that allows it; raid limit; budget end, new day, model down; HTTP 400 and 429 on delete; notice before the first request; no id, name, text, token or key in logs
-- [ ] [test] test-2 (after: core-3): off = same `allowed_updates`, same `bridge.json`, no extra calls; `createBridge` run with a model that never answers still relays; flagged line still queued is never relayed, a relayed one gets one `chat_delete`; `mod` survives `normalizeState`, old files load; config cases and key never printed
-- [ ] [test] test-3 (after: core-4, ui-1, test-1, test-2): `node --test` in `attester`, `bridge-matrix`, `bridge-telegram`; `npm test` and `npm run build` in `ui`; `docs/{SELF-HOSTING,FEATURES,ECOSYSTEM,STACK}.md`, `CHANGELOG.md`; close the spec
-  > note (ui-1): one new guide string, so `refGuideKeys.length` in `ui/tests/i18nBuild.test.ts` line 25 must go from 287 to 288; until then that test fails.
+- [x] [test] test-1 (after: core-3): `bridge-telegram/src/moderation.test.js` with fake `call` / `ask` / clock: flagged and confirmed -> deleted, copy removed, one warning, second time no warning; unconfirmed -> nothing; admin, anonymous admin, channel, bot, bare link command and link code never sent to the model; admin list or own right unreadable or missing -> nothing sent, logged once; edit and caption judged; 10 identical spam lines are removed with 2 requests, 10 different ones from one person with a budget that allows it; raid limit; budget end, new day, model down; HTTP 400 and 429 on delete; notice before the first request; no id, name, text, token or key in logs
+- [x] [test] test-2 (after: core-3): off = same `allowed_updates`, same `bridge.json`, no extra calls; `createBridge` run with a model that never answers still relays; flagged line still queued is never relayed, a relayed one gets one `chat_delete`; `mod` survives `normalizeState`, old files load; config cases and key never printed
+- [x] [test] test-3 (after: core-4, ui-1, test-1, test-2): `node --test` in `attester`, `bridge-matrix`, `bridge-telegram`; `npm test` and `npm run build` in `ui`; `docs/{SELF-HOSTING,FEATURES,ECOSYSTEM,STACK}.md`, `CHANGELOG.md`; close the spec
+  > note (ui-1): one new guide string, so `refGuideKeys.length` in `ui/tests/i18nBuild.test.ts` line 25 went from 287 to 288 (done).

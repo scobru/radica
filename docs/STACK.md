@@ -146,7 +146,8 @@ store `sk/<id>/kv/<key>`, values ≤ 256 KB **[code]** (`delegate/src/lib.rs`, `
 - Archive (`archive/`): read only, no key, allow-listed logs only, never `inbox/`, `mailbox/`, `devices/`, `dm/` or
   `room/` **[code]** (`archive/src/main.js`).
 - Matrix bridge (`bridge-matrix/`) on `FREENET_WS` and a Matrix homeserver; Telegram bridge (`bridge-telegram/`) and
-  `api.telegram.org` **[code]** (`bridge-matrix/src/config.js`, `bridge-telegram/src/telegram.js`). Bridges are
+  `api.telegram.org` **[code]** (`bridge-matrix/src/config.js`, `bridge-telegram/src/telegram.js`), plus OpenRouter when
+  `TELEGRAM_MODERATION=1` **[code]** (`bridge-telegram/src/moderation.js`). Bridges are
   ordinary group members that read the group in clear (`Bridged` badge), with two-party consent **[docs]**
   ([CONTEXT.md Bridge](../CONTEXT.md#bridge)).
 - fedlink: an external bridge; Radica talks to it only through Freenet contracts (meta contract, shards, outbox,
@@ -359,7 +360,7 @@ over a second WebSocket; the services use a separate node without hosted mode, a
 | WebRTC calls | STUN `stun.l.google.com:19302`, no TURN **[code]** (`ui/src/callMedia.ts`, `apps/desktop/src/call_rtc.rs`) | each side's IP to the other; off by default, with a warning; desktop and Android apps only **[docs]** ([CONTEXT.md Calls](../CONTEXT.md#calls-task-084)) |
 | libp2p calls | rtc-node, downloaded from libp2p-rtc's GitHub `nightly`, sha256-checked **[code]** (`apps/desktop/src/rtc_node.rs`); the sidecar: [CONTEXT.md Calls](../CONTEXT.md#calls-task-084) "rtc-node" **[docs]** | — |
 | LAN mesh | UDP broadcast on port 47509, desktop and Android **[code]** (`apps/desktop/src/mesh.rs` `PORT`, `ui/src/lanMesh.ts`) | the same sealed DM packets **[code]** (`ui/src/lanMesh.ts`) |
-| Matrix and Telegram bridges | a Matrix homeserver; `api.telegram.org` **[code]** (`bridge-matrix/src/config.js`, `bridge-telegram/src/telegram.js`) | the bridged group, read in clear by the bridge **[docs]** ([CONTEXT.md Bridge](../CONTEXT.md#bridge)) |
+| Matrix and Telegram bridges | a Matrix homeserver; `api.telegram.org` **[code]** (`bridge-matrix/src/config.js`, `bridge-telegram/src/telegram.js`) | the bridged group, read in clear by the bridge **[docs]** ([CONTEXT.md Bridge](../CONTEXT.md#bridge)); with `TELEGRAM_MODERATION=1`, OpenRouter reads the Telegram group's messages, without names or ids **[code]** (`bridge-telegram/src/moderation.js`) |
 | fedlink | the fediverse, over ActivityPub; Radica reaches fedlink only through Freenet **[docs]** ([CONTEXT.md Fediverse](../CONTEXT.md#fediverse-task-105)) | — |
 | Fediverse pictures | nothing: the bridge's copy is read from Freenet **[code]** (`ui/src/fediGlue.ts`). Without a copy, a fetch to the remote server on tap, no cookies, no referrer, which the node's CSP blocks | — |
 | Spore shared station invite | Spore's web listener **[docs]** ([CONTEXT.md Spore Radio](../CONTEXT.md#spore-radio-task-085-task-116)) | the listener's IP **[docs]** |

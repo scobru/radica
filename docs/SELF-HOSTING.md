@@ -107,6 +107,10 @@ app (`RADICA_SERVICES`). A bridged group is no longer end-to-end encrypted beyon
 Follow [bridge-telegram/README.md](../bridge-telegram/README.md): your own container, or inside the attester's
 CapRover app (`RADICA_SERVICES`). Telegram can read every bridged message (see its privacy warning).
 
+Optional, off by default: the bot can [moderate the Telegram group](../bridge-telegram/README.md#moderate-the-telegram-group),
+with `TELEGRAM_MODERATION=1`, `OPENROUTER_API_KEY` and the "Delete messages" admin right. OpenRouter then reads the group's messages.
+The key is the attester's: in one container both use it, each with its own daily limit (`TELEGRAM_MOD_DAILY_REQUESTS`, 10).
+
 ## 7. fedlink (Mastodon and the fediverse)
 
 fedlink is a separate project: [github.com/free-network/fedlink](https://github.com/free-network/fedlink). Its README
@@ -150,7 +154,7 @@ Back these up; never commit them or paste them in logs or issues.
 | fdev website keys `radica`, `radica-assets`, `radica-filter`, `radica-litert`, `radica-legacy`, `radica-lang-*` | fdev config dir, `freenet/website-keys/` (Windows: `%APPDATA%\freenet\website-keys`) | [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet) |
 | `attester.key` (receipts, handle attestations) | `/data/attester.key` (`attester-data` volume) | [attester](../attester/README.md#run) |
 | `moderator.key` (AI helper reports) | `/data/moderator.key` | [attester](../attester/README.md#ai-moderation-helper) |
-| `OPENROUTER_API_KEY`, `GITHUB_TOKEN` (optional) | environment | [attester](../attester/README.md#ai-moderation-helper) |
+| `OPENROUTER_API_KEY`, `GITHUB_TOKEN` (optional) | environment | [attester](../attester/README.md#ai-moderation-helper), [bridge-telegram](../bridge-telegram/README.md#moderate-the-telegram-group) (`OPENROUTER_API_KEY`) |
 | Matrix `bridge.key` | compose: `/data/bridge.key` (`bridge-data` volume); CapRover / attester container: `/data/bridge/bridge.key` | [bridge-matrix](../bridge-matrix/README.md) |
 | `MATRIX_ACCESS_TOKEN` | `bridge-matrix/.env` (gitignored) or environment | [bridge-matrix](../bridge-matrix/README.md#setup) |
 | Telegram `bridge.key` | `/data/telegram/bridge.key` | [bridge-telegram](../bridge-telegram/README.md#run-your-own-bridge-without-the-attester) |

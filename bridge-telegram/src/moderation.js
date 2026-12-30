@@ -2,7 +2,7 @@
 // messages are deleted, the first time with a warning; never a ban or a mute. It runs beside the bridge loop, which never
 // waits for it, and changes only `state.mod`: the loop saves it. No user id, name or message text goes into a log line.
 import { BATCH, budget, buildMessages, confirmsHold, parseVerdicts } from "../../attester/src/moderator.js";
-import { isLinkLine } from "../../shared/bridge.js";
+import { cleanText } from "../../shared/bridge.js";
 
 export const WAIT_MS = 15 * 60_000;
 export const WAITING_MAX = 200;
@@ -46,11 +46,13 @@ export function createModerator({ call, ask, chats, requests, log = () => {}, no
     const chat = String(m?.chat?.id);
     if (!chats.includes(chat)) return;
     const old = waiting.findIndex((w) => w.chat === chat && w.id === m.message_id);
-    const full = String(m.text ?? m.caption ?? "");
-    const hidden = (m.entities ?? m.caption_entities ?? []).map((e) => e.url).filter(Boolean); // links behind words
-    const text = [full.trim().slice(0, 1000), ...hidden].join("\n").slice(0, 1500);
-    // sender_chat: an anonymous admin or a channel. A live link code must never reach the model.
-    if (m.sender_chat || !m.from || m.from.is_bot || text.length <= 2 || isLinkLine(full)) {
+    // A live link code must never reach the model: long hex runs are cut out, and what is left is judged like any other text.
+    const noCodes = (s) => cleanText(s).replace(/[0-9a-f]{16,}/gi, "");
+    const full = noCodes(m.text ?? m.caption ?? "").trim();
+    const hidden = (m.entities ?? m.caption_entities ?? []).map((e) => noCodes(e.url)).filter(Boolean); // links behind words
+    const text = [full.slice(0, 1000), ...hidden].join("\n").slice(0, 1500);
+    // sender_chat: an anonymous admin or a channel. A bare link command is nothing to judge.
+    if (m.sender_chat || !m.from || m.from.is_bot || text.length <= 2 || /^radica-(un)?link\W*$/i.test(text)) {
       if (old >= 0) waiting.splice(old, 1);
       return;
     }

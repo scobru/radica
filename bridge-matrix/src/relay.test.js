@@ -34,6 +34,14 @@ describe("normalizeState / roomState", () => {
     assert.deepEqual(s.rooms.a, { floor: 5, cursor: 5, seen: ["x"], mx2rad: { $e: "m" }, announced: true, keyProof: "p", links: {}, used: {}, codes: [], gap: 0 });
     assert.equal(s.queue.length, 2);
   });
+  it("an old bridge.json loads without `mod`; a saved one survives, a broken one is cleaned (TASK-164)", () => {
+    const old = { since: "s1", rooms: { a: { floor: 5 } }, queue: [], badgeTs: 0, revoke: [] };
+    assert.deepEqual(Object.keys(R.normalizeState(old)), ["since", "rooms", "queue", "badgeTs", "revoke"]);
+    const mod = { used: { day: "2026-12-30", requests: 4, reports: 0, holds: 0 }, announced: ["-1"], warned: ["-1:7"] };
+    assert.deepEqual(R.normalizeState({ ...old, mod }).mod, mod);
+    assert.deepEqual(R.normalizeState({ mod: { used: { day: "2026-12-30", requests: "x" }, announced: ["-1", 3], warned: [null] } }).mod, { used: null, announced: ["-1"], warned: [] });
+    for (const bad of ["x", null, {}, { announced: ["-1"] }]) assert.equal("mod" in R.normalizeState({ mod: bad }), false);
+  });
   it("caps seen to SEEN_MAX", () => {
     const seen = Array.from({ length: R.SEEN_MAX + 10 }, (_, i) => `m${i}`);
     assert.equal(R.normalizeState({ rooms: { a: { floor: 1, seen } } }).rooms.a.seen.length, R.SEEN_MAX);

@@ -123,11 +123,12 @@ and deletes spam, scams, threats, illegal content and doxxing, on Telegram and i
 3. The bot says once in the group, before the first check, that an AI service reads the messages.
 
 **What happens.** A message is relayed at once and checked later: when 10 are waiting in the group, or after 15 minutes. A flagged one is
-checked a second time alone, and deleted only if both answers agree. The first time, the bot also posts a short warning; after that it only deletes.
+checked a second time alone, and deleted only if both answers agree. The first time, the bot also posts a short warning, which names
+nobody (a name can itself be the advert); after that it only deletes.
 It **never bans or mutes**: that stays with the human admins.
 
-**What the AI service reads.** The first 1000 characters of each new or edited message or caption, without name or id, sent to OpenRouter and
-the model it picks. Never sent: messages of admins, bots and channels, and account link codes.
+**What the AI service reads.** The first 1000 characters of each new or edited message or caption, plus the web addresses
+hidden behind its words (1500 characters in all), without the sender's name or id, sent to OpenRouter and the model it picks. Never sent: messages of admins, bots and channels, and account link codes.
 
 **When it does nothing.** Without the admin right, or when the list of admins cannot be read, nothing is sent or deleted; the log says so once
 and bridging goes on. The same when the model is down or the daily limit is reached: those messages are not checked later.
@@ -145,7 +146,8 @@ the 10 credits and a higher `TELEGRAM_MOD_DAILY_REQUESTS`.
   text repeated counts once.
 - Messages waiting when the bridge restarts are not checked; at most 200 wait.
 - Images are not checked. In an album only the message with the caption is deleted.
-- Messages sent as a channel are not checked.
+- Messages sent as a channel are not checked. A message that is only a link command is not checked either;
+  in any other text a link code is cut out before the text is sent to the model.
 
 **Turn it off.** Unset `TELEGRAM_MODERATION` and restart, or take the bot's admin right away. Removing the bridge in Radica stops the relay, **not**
 the moderation: also remove the pair from `TELEGRAM_ROOMS`.
