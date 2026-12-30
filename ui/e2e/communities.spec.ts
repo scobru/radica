@@ -102,3 +102,73 @@ test("a stranger's thread card has Hide (drops it at once) and Report (asks why)
   await keptCard.locator('[data-raction="report"]').click();
   await expect(page.locator("[data-dialog-ok]")).toBeVisible();
 });
+
+/** The address of my local post with `tag`, as Share copies it. */
+async function postLink(page: Page, tag: string) {
+  return page.evaluate(async (tag) => {
+    const { freenet } = await import("/src/freenet.ts");
+    const f = freenet as unknown as { me: string; getFeed(pk: string): Promise<{ posts: Record<string, { id: string; caption: string }> }> };
+    const post = Object.values((await f.getFeed(f.me)).posts).find((p) => p.caption.includes(tag))!;
+    return `${location.origin}/#post=${post.id}&author=${f.me}`;
+  }, tag);
+}
+
+test("a post link in a comment opens the post in the feed, from Communities and from the single post", async ({ page, context }) => {
+  await signIn(page);
+  await openRadicaCommunity(page);
+  const tag = tagOf();
+  await page.fill("#reddit-post-title", `link thread ${tag}`);
+  await page.click("#reddit-publish-btn");
+  const thread = page.locator(".reddit-post-card", { hasText: tag });
+  await expect(thread).toHaveCount(1, { timeout: 30_000 });
+  await expect.poll(() => localPostsWith(page, tag).then((p) => p.length), { timeout: 10_000 }).toBe(1);
+  const link = await postLink(page, tag);
+
+  await thread.locator('[data-raction="toggle-comments"]').click();
+  await thread.locator(".comment-input").fill(`see [this post](${link})`);
+  await thread.locator(".comment-input").press("Enter");
+  await thread.locator(".reddit-comment-body a.post-link", { hasText: "this post" }).click({ timeout: 20_000 });
+  await expect(page.locator("#communities-modal")).toBeHidden();
+  const card = page.locator("#feed-view .gram-card", { hasText: tag });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+
+  await page.click("#open-communities-btn");
+  await thread.locator('.reddit-footer-btn[data-raction="open-single"]').click();
+  const modal = page.locator("#single-post-modal");
+  await modal.locator(".comment-text a.post-link", { hasText: "this post" }).click({ timeout: 20_000 });
+  await expect(modal).toBeHidden();
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  expect(context.pages()).toHaveLength(1);
+});
+
+test("a long word in a feed comment wraps inside the card", async ({ page }) => {
+  await signIn(page);
+  const tag = tagOf();
+  await page.fill("#post-caption", `long word ${tag}`);
+  await page.getByRole("button", { name: "Plant post" }).click();
+  const card = page.locator("#feed-view .gram-card", { hasText: tag }).first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.locator(".comment-input").fill("w".repeat(200));
+  await card.locator(".comment-input").press("Enter");
+  await expect(card.locator(".comment-text", { hasText: "wwww" })).toBeVisible({ timeout: 15_000 });
+  const { scroll, client } = await card.locator(".comments-list").evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(scroll).toBeLessThanOrEqual(client);
+});
+
+test("the reply bar shows links and mentions by name, and masks bad words", async ({ page }) => {
+  await signIn(page);
+  const tag = tagOf();
+  await page.fill("#post-caption", `reply bar ${tag}`);
+  await page.getByRole("button", { name: "Plant post" }).click();
+  const card = page.locator("#feed-view .gram-card", { hasText: tag }).first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.locator(".comment-input").fill(`fuck @${hex()} [the docs](https://example.org/guide)`);
+  await card.locator(".comment-input").press("Enter");
+  const comment = card.locator(".comment-item", { hasText: "the docs" });
+  await expect(comment.locator(".comment-edit-btn")).toBeVisible({ timeout: 20_000 }); // once the real comment is back
+  const mention = await comment.locator(".mention").innerText(); // "@Name"
+  await comment.locator(".comment-reply-btn").click();
+  const bar = card.locator(".comment-reply-banner-text");
+  await expect(bar).toContainText(`**** ${mention} the docs`);
+  await expect(bar).not.toContainText(/fuck|example\.org|[0-9a-f]{64}/);
+});
