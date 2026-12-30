@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   renderAnteBadgeHtml,
+  renderBridgeBadgesHtml,
+  renderBridgeUsersHtml,
   renderPohProviderBadgesHtml,
   renderPostSubMetaHtml,
   renderTrustBadgeHtml,
@@ -63,4 +65,15 @@ test("badges: post sub-meta groups community, mod, category, repost, and NSFW pi
   assert.match(html, /class="gram-category-tag moment" title="moment"><svg data-cat='moment'><\/svg><\/span>/);
   assert.match(html, /class="gram-category-tag repost"[^>]*><svg data-rep='1'><\/svg> reposted<\/span>/);
   assert.match(html, /class="gram-category-tag nsfw"[^>]*>NSFW<\/span>/);
+});
+
+test("badges: linked accounts show without the username, which only the profile line has, masked and escaped", () => {
+  const badges = { telegram: { user: "alice_tg", ts: Date.UTC(2026, 11, 30, 12) }, matrix: { user: "", ts: 1 } };
+  const html = renderBridgeBadgesHtml(badges);
+  assert.match(html, /badge-net-telegram[\s\S]*badge-net-matrix/);
+  assert.doesNotMatch(html, /alice_tg/);
+  assert.equal(renderBridgeBadgesHtml(undefined), "");
+  const users = renderBridgeUsersHtml(badges, (s) => s.replace("alice", "<i>"));
+  assert.match(users, /Telegram: @&#60;i&#62;_tg · checked on .*2026/);
+  assert.doesNotMatch(users, /Matrix/);
 });

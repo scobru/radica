@@ -63,7 +63,7 @@ export interface InboxCtx {
   pinnedSet: () => Set<string>;
   isThreadVisible: () => boolean;
   roomNameCache: Map<string, string>;
-  relayOf: (m: { sender: string; text: string }, room: PrivateRoom | null | undefined) => { name: string; text: string } | null;
+  relayOf: (m: { sender: string; text: string; linked?: string }, room: PrivateRoom | null | undefined) => { label: string; text: string } | null;
 }
 
 export function createInbox(ctx: InboxCtx) {
@@ -96,8 +96,12 @@ export function createInbox(ctx: InboxCtx) {
     try { safeStorage.removeItem(`radica_preview_${roomId}`); } catch {}
   }
 
+  /** The member a bridged line is linked to. Read from the stored messages each time: a cached preview outlives an unlink. */
+  const linkedOf = (r: PrivateRoom, sender: string, id: string | undefined) =>
+    r.bridges && id ? freenet.visibleChat(r.id).find((m) => m.id === id && m.sender === sender)?.linked : undefined;
+
   /** Layer 2 for a room's preview: same rule as the thread (`me` stays visible). */
-  const hiddenIn = (r: PrivateRoom) => (sender: string, id: string) => deps.isRoomContentHidden?.(r, sender, id) ?? false;
+  const hiddenIn = (r: PrivateRoom) => (sender: string, id: string) => deps.isRoomContentHidden?.(r, sender, id, linkedOf(r, sender, id)) ?? false;
 
   function setCachedPreview(roomId: string, preview: PreviewItem) {
     previewCache.set(roomId, preview);
@@ -155,14 +159,14 @@ export function createInbox(ctx: InboxCtx) {
     return meta;
   }
 
-  function formatPreviewLine(rawText: string, sender: string, me: string, type: "dm" | "priv", room?: PrivateRoom): string {
-    const relay = relayOf({ sender, text: rawText }, room);
+  function formatPreviewLine(rawText: string, sender: string, me: string, type: "dm" | "priv", room?: PrivateRoom, id?: string): string {
+    const relay = relayOf({ sender, text: rawText, linked: room && linkedOf(room, sender, id) }, room);
     const text = shownMarker(relay ? relay.text : rawText);
     const clean = summarizeChatMediaText(text, (t) => plainMentions(t, deps.getAuthorDisplayName));
     if (!clean) return t("Encrypted message");
     if (sender === me) return clean;
     if (type !== "dm" && sender) {
-      const who = relay ? relay.name : sender === "system" ? t("System") : deps.getAuthorDisplayName(sender);
+      const who = relay ? relay.label : sender === "system" ? t("System") : deps.getAuthorDisplayName(sender);
       return `${who}: ${clean}`;
     }
     return clean;
@@ -224,14 +228,14 @@ export function createInbox(ctx: InboxCtx) {
         if (cached) {
           previewMine = cached.sender === me;
           previewOptimistic = !!cached.optimistic;
-          previewText = formatPreviewLine(cached.id?.startsWith("join_") ? t(JOINED) : cached.text, cached.sender, me, "priv", r);
+          previewText = formatPreviewLine(cached.id?.startsWith("join_") ? t(JOINED) : cached.text, cached.sender, me, "priv", r, cached.id);
         } else if (meta.lastId && hide(meta.lastSender, meta.lastId)) {
           previewText = t("Hidden message");
         } else if (meta.count > 0) {
           previewMine = meta.lastSender === me;
           previewOptimistic = meta.optimistic;
           previewText = meta.rawText && !meta.rawText.startsWith("sym:")
-            ? formatPreviewLine(meta.rawText, meta.lastSender, me, "priv", r)
+            ? formatPreviewLine(meta.rawText, meta.lastSender, me, "priv", r, meta.lastId)
             : t("Encrypted message…");
         }
 

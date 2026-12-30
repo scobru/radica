@@ -1,7 +1,9 @@
 import { escapeHtml } from "./html.ts";
 import type { PostCategory } from "./types.ts";
 import type { TrustBadgeInfo } from "./wot.ts";
-import { t } from "./i18n.ts";
+import { t, uiLocale } from "./i18n.ts";
+import { NET_NAMES, type BridgeBadges, type BridgeNet } from "./bridge.ts";
+import { renderIcon } from "./icons.ts";
 
 /** Render a Web-of-Trust / Supporter / GhostKey / PoH trust pill with semantic label spans for mobile compaction. */
 export function renderTrustBadgeHtml(
@@ -31,6 +33,31 @@ export function renderPohProviderBadgesHtml(opts: {
     );
   }
   return parts.join("");
+}
+
+const linkedNets = (badges: BridgeBadges | undefined) => (Object.keys(NET_NAMES) as BridgeNet[]).filter((net) => badges?.[net]);
+
+/** Telegram / Matrix badges of a linked account (TASK-161), beside GitHub and Google. The username is not in them: see `renderBridgeUsersHtml`. */
+export function renderBridgeBadgesHtml(badges: BridgeBadges | undefined): string {
+  return linkedNets(badges)
+    .map(
+      (net) =>
+        `<span class="gram-trust-badge badge-net-${net}" title="${t("Owns a {network} account, checked by Radica's bridge", { network: NET_NAMES[net] })}" aria-label="${t("{network} account linked", { network: NET_NAMES[net] })}">${renderIcon(net, { className: "icon-xs" })}<span class="badge-label">${NET_NAMES[net]}</span></span>`,
+    )
+    .join("");
+}
+
+/** The outside usernames a person chose to show, for the profile page only; the date because usernames change hands. */
+export function renderBridgeUsersHtml(badges: BridgeBadges | undefined, mask: (s: string) => string): string {
+  return linkedNets(badges)
+    .filter((net) => badges![net]!.user)
+    .map((net) => {
+      const { user, ts } = badges![net]!;
+      const date = new Date(ts).toLocaleDateString(uiLocale(), { day: "numeric", month: "long", year: "numeric" });
+      const name = mask(net === "telegram" ? `@${user}` : user);
+      return `<span class="uview-linked-user">${renderIcon(net, { className: "icon-xs" })}<span>${escapeHtml(t("{network}: {user} · checked on {date}", { network: NET_NAMES[net], user: name, date }))}</span></span>`;
+    })
+    .join("");
 }
 
 /** Render a Viso ante commitment PoW badge, keeping the bit count visible on narrow mobile headers. */

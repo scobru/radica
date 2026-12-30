@@ -63,6 +63,7 @@ export function bridgeDisplayName(room: Pick<PrivateRoom, "bridges"> | null | un
 
 export const BRIDGE_BADGES_LOG = "bridge-badges";
 export type BridgeNet = "matrix" | "telegram";
+export const NET_NAMES: Readonly<Record<BridgeNet, string>> = { telegram: "Telegram", matrix: "Matrix" };
 
 /** `messages` without any `linked` field that is not a live link of the bridge that sent it. */
 export function trustedLinks(messages: ChatMessage[], links: Record<string, BridgeLinks>): ChatMessage[] {

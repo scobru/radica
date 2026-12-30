@@ -270,7 +270,7 @@ export function filterContactPeers(
 /** Where the "N unread messages" pill goes: before the first message from someone else newer than `since` (the rule
  *  of `freenet.unreadCount`), with how many such messages follow; room events (join/leave) never count. */
 export function unreadSeparatorAt(
-  msgs: { sender: string; timestamp: number; system_event?: string }[],
+  msgs: { sender: string; timestamp: number; system_event?: string; linked?: string }[],
   me: string,
   since: number | undefined,
 ): { index: number; count: number } | null {
@@ -278,7 +278,7 @@ export function unreadSeparatorAt(
   let index = -1;
   let count = 0;
   msgs.forEach((m, i) => {
-    if (m.sender === me || m.system_event || m.timestamp <= since) return;
+    if (m.sender === me || m.linked === me || m.system_event || m.timestamp <= since) return;
     if (index < 0) index = i;
     count++;
   });

@@ -11,7 +11,7 @@ import { renderChatText } from "./caption.ts";
 import { computeSafetyBlocks } from "./messengerLogic.ts";
 import { analyzeTextContent, checkUploadImage, maskProfanity } from "./moderation.ts";
 import { ROOM_DESCRIPTION_MAX } from "./privateRooms.ts";
-import { bridgeDisplayName, isBridgeSender } from "./bridge.ts";
+import { bridgeDisplayName, isBridgeSender, NET_NAMES } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import type { MessengerDeps } from "./messengerChat.ts";
 import { t, tn } from "./i18n.ts";
@@ -208,6 +208,127 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
   /** Group description being edited inline (survives drawer re-renders). */
   let descEdit: { roomId: string; text: string } | null = null;
+
+  // Linked accounts (TASK-161). Both survive drawer re-renders; the code exists only here, it is never stored.
+  let linkForm: { roomId: string; bridge: string; badge: boolean; user: boolean } | null = null;
+  const linkCodeOf = new Map<string, { line: string; exp: number }>(); // `<room>|<bridge>` → the code to paste
+  let linkTimer: ReturnType<typeof setTimeout> | undefined;
+  let linkBusy = false; // a re-render replaces a busy button
+
+  /** One row per bridge of the room that supports linking; "" when none does. */
+  function linkedAccountsHtml(identity: UserIdentity, room: PrivateRoom): string {
+    clearTimeout(linkTimer);
+    const accounts = freenet.bridgeAccounts(identity, room);
+    if (!accounts.length || room.river || room.is_channel) return "";
+    const nextExp = Math.min(...accounts.filter((a) => a.state === "waiting").map((a) => a.exp));
+    if (Number.isFinite(nextExp)) linkTimer = setTimeout(() => refreshDrawer(), Math.max(0, nextExp - Date.now()) + 500);
+
+    const rows = accounts.map(({ bridge, net, pinned, state, exp }) => {
+      const network = NET_NAMES[net];
+      const id = `data-bridge="${escapeHtml(bridge)}"`;
+      const form = linkForm?.roomId === room.id && linkForm.bridge === bridge ? linkForm : null;
+      const code = linkCodeOf.get(`${room.id}|${bridge}`);
+      const btn = (act: string, label: string, cls = "") => `<button type="button" class="rm-link-btn ${cls}" data-link-act="${act}" ${id}>${label}</button>`;
+      let status = t("Not linked");
+      let body = "";
+      if (state === "linked") {
+        status = t("Linked");
+        body = `<p>${t("What you write on {network} shows here with your Radica name and picture.", { network })}</p>
+          <div class="rm-link-actions">${btn("unlink", t("Unlink"), "danger")}</div>`;
+      } else if (form) {
+        const choice = (key: "badge" | "user", label: string, note: string) =>
+          `<label class="rm-link-choice"><input type="checkbox" data-link-choice="${key}" ${form[key] ? "checked" : ""} ${key === "user" && !form.badge ? "disabled" : ""} /><span>${label}<small>${note}</small></span></label>`;
+        body = `<p>${t("What you write on {network} will show here with your Radica name and picture, always marked via {network}.", { network })}</p>
+          <p>${t("<b>Who can see the link</b>: members, former members, people with an invite link, and everyone if the group is listed in Rooms.")}</p>
+          <p>${t("<b>The code</b>: you will send one line in the bridged {network} group. People there see it, and the bridge answers with both your names. Send it only in that group, and never send a code that someone else gives you.", { network })}</p>
+          <p>${t("You can unlink at any time, but signed records already on the network cannot surely be erased.")}</p>
+          ${
+            pinned
+              ? choice("badge", t("Show a {network} badge on my Radica profile", { network }), t("Public: everyone sees that you have a {network} account.", { network })) +
+                choice("user", t("Show my {network} username too", { network }), t("Public, in clear, also in this group's record."))
+              : ""
+          }
+          <div class="rm-link-actions">${btn("cancel-form", t("Cancel"))}${btn("start", t("Get my code"), "primary")}</div>`;
+      } else if (state === "waiting") {
+        status = t("Waiting until {time}", { time: formatClock(exp) });
+        // the code of an older request does not work any more
+        body =
+          code?.exp === exp
+            ? `<p>${t("Send this line from your {network} account in the bridged group, and nowhere else. It works once.", { network })}</p>
+              <code class="rm-link-code">${escapeHtml(code.line)}</code>
+              <div class="rm-link-actions">${btn("unlink-now", t("Cancel request"))}${btn("copy", `${renderIcon("copy", { size: 12 })} ${t("Copy line")}`, "primary")}</div>`
+            : `<p>${t("You asked for a code, but it is shown only once, where you asked for it. If you no longer have it, get a new one.")}</p>
+              <div class="rm-link-actions">${btn("unlink-now", t("Cancel request"))}${btn("form", t("Get a new code"), "primary")}</div>`;
+      } else {
+        if (state === "expired") {
+          status = t("Code expired");
+          body = `<p>${t("The code was not used in time: nothing is linked.")}</p>`;
+        }
+        body += `<div class="rm-link-actions">${btn("form", state === "expired" ? t("Get a new code") : t("Link my {network} account", { network }), "primary")}</div>`;
+      }
+      return `<div class="rm-link-card" ${id}>
+        <div class="rm-link-head">${renderIcon(net, { size: 16 })}<strong>${network}</strong><span class="rm-link-status ${state}" role="status">${status}</span></div>
+        ${body}
+      </div>`;
+    });
+    return `<div class="rm-drawer-section rm-linked-accounts"><h4>${t("Linked accounts")}</h4>${rows.join("")}</div>`;
+  }
+
+  async function onLinkAction(btn: HTMLElement, identity: UserIdentity, room: PrivateRoom): Promise<void> {
+    const bridge = btn.dataset.bridge!;
+    const net = freenet.bridgeAccounts(identity, room).find((a) => a.bridge === bridge)?.net;
+    if (!net || linkBusy) return;
+    const network = NET_NAMES[net];
+    const key = `${room.id}|${bridge}`;
+    /** Redraw, then put the focus on what comes next: the pressed button is gone. */
+    const redraw = (next: string) => {
+      refreshDrawer();
+      drawerContentEl.querySelector<HTMLElement>(`.rm-link-card[data-bridge="${CSS.escape(bridge)}"] ${next}`)?.focus();
+    };
+    const act = btn.dataset.linkAct;
+    if (act === "form") {
+      linkForm = { roomId: room.id, bridge, badge: false, user: false };
+      return redraw("[data-link-choice], [data-link-act]");
+    }
+    if (act === "cancel-form") {
+      linkForm = null;
+      return redraw("[data-link-act]");
+    }
+    if (act === "copy") {
+      try {
+        await navigator.clipboard.writeText(linkCodeOf.get(key)?.line ?? "");
+        deps.showToast(t("Copied: now send it in the {network} group", { network }), "info");
+      } catch {
+        deps.showToast(t("Could not copy: select the line and copy it by hand"), "error");
+      }
+      return;
+    }
+    if (
+      act === "unlink" &&
+      !(await confirmDialog(
+        t("Unlink your {network} account?\n\nYour messages, older ones too, go back to your {network} name, and the badge this link gave leaves your profile. Signed records already on the network cannot surely be erased.", { network }),
+        { okLabel: t("Unlink"), danger: true },
+      ))
+    )
+      return;
+    linkBusy = true;
+    try {
+      if (act === "start") {
+        const { badge, user } = linkForm ?? { badge: false, user: false };
+        linkCodeOf.set(key, await withBusy(btn, t("Preparing…"), () => freenet.startBridgeLink(identity, room, bridge, { badge, user: badge && user })));
+        linkForm = null;
+      } else {
+        await withBusy(btn, t("Unlinking…"), () => freenet.unlinkBridge(identity, room, bridge));
+        linkCodeOf.delete(key);
+      }
+    } catch (err: any) {
+      const error = err.message || err;
+      deps.showToast(act === "start" ? t("Could not start the link: {error}", { error }) : t("Could not unlink: {error}", { error }), "error");
+    } finally {
+      linkBusy = false;
+    }
+    redraw(act === "start" ? ".primary" : "[data-link-act]");
+  }
 
   async function fillRoomDescription(identity: UserIdentity, room: PrivateRoom, canEdit: boolean): Promise<void> {
     const el = drawerContentEl.querySelector<HTMLElement>(".rm-drawer-desc");
@@ -512,6 +633,8 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
         ${discussionSectionHtml}
 
+        ${linkedAccountsHtml(identity, room)}
+
         <div class="rm-drawer-section">
           <h4>${t("Room Security")}</h4>
           <div class="rm-safety-card">
@@ -580,6 +703,17 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
   }
 
   function bindEvents() {
+  drawerContentEl.addEventListener("change", (e) => {
+    const box = e.target as HTMLInputElement;
+    const choice = box.dataset.linkChoice as "badge" | "user" | undefined;
+    if (!choice || !linkForm) return;
+    linkForm[choice] = box.checked;
+    if (choice === "user") return;
+    const user = box.closest(".rm-link-card")!.querySelector<HTMLInputElement>('[data-link-choice="user"]')!;
+    linkForm.user = user.checked = false; // the username is a second yes, given with the badge on
+    user.disabled = !box.checked;
+  });
+
   // Delegated interactions inside Info Drawer
   drawerContentEl.addEventListener("click", async (e) => {
     const hit = e.target as HTMLElement;
@@ -672,6 +806,12 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
     if (hit.closest("[data-invite-room]")) {
       deps.onOpenInviteRoomModal();
+      return;
+    }
+
+    const linkBtn = hit.closest<HTMLElement>("[data-link-act]");
+    if (linkBtn && st.privateRoom) {
+      await onLinkAction(linkBtn, identity, st.privateRoom);
       return;
     }
 

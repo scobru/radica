@@ -98,7 +98,8 @@ import { durable } from "./durable.ts";
 import { normalizeHandle } from "./handles.ts";
 import { dayKey, dueReminders, eventReminderId, eventsByDay, eventWindow, formatEventWhen, parseEventLine, rsvpSummary, upcomingEvents, withEventLine, zonedToUtc, type RsvpStatus, type UpcomingEvent } from "./events.ts";
 import { isPostDeletedInCommunity } from "./logfold";
-import { renderAnteBadgeHtml, renderPohProviderBadgesHtml, renderPostSubMetaHtml, renderTrustBadgeHtml } from "./badges.ts";
+import { NET_NAMES, type BridgeBadges, type BridgeNet } from "./bridge.ts";
+import { renderAnteBadgeHtml, renderBridgeBadgesHtml, renderBridgeUsersHtml, renderPohProviderBadgesHtml, renderPostSubMetaHtml, renderTrustBadgeHtml } from "./badges.ts";
 import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, isSensitiveScore, checkUploadImage } from "./moderation";
 import {
   HIDDEN_USERS_KEY,
@@ -498,7 +499,49 @@ const pohProviderBadgesHtml = (pubkey: string): string =>
     google: googlePohKeys.has(pubkey),
     githubIcon: renderIcon("github", { className: "icon-xs" }),
     googleIcon: renderIcon("google", { className: "icon-xs" }),
-  });
+  }) + renderBridgeBadgesHtml(bridgeBadges.get(pubkey));
+/** Telegram / Matrix accounts people chose to show (the bridge-badges log, TASK-161). */
+let bridgeBadges = new Map<string, BridgeBadges>();
+let bridgeBadgesKey = "[]";
+/** Redraws the badges of the open profile, set by openUserProfile. */
+let drawUviewBadges = () => {};
+async function refreshBridgeBadges(): Promise<void> {
+  const next = await freenet.bridgeBadges();
+  const key = JSON.stringify([...next].sort(([a], [b]) => (a < b ? -1 : 1)));
+  if (key === bridgeBadgesKey) return;
+  bridgeBadgesKey = key;
+  bridgeBadges = next;
+  renderMyPohBadges();
+  drawUviewBadges();
+  cardCache.clear(); // badges are part of each card
+  if (!isMessengerMode()) scheduleRenderTimeline();
+}
+/** Identity → Profile: my Telegram / Matrix badges, each with Remove; it works without the group. */
+function renderMyLinkedAccounts(me: string): void {
+  const nets = (Object.keys(NET_NAMES) as BridgeNet[]).filter((net) => bridgeBadges.get(me)?.[net]);
+  document.getElementById("identity-linked-section")!.hidden = !nets.length;
+  document.getElementById("identity-linked-list")!.innerHTML = nets
+    .map((net) => {
+      const { user } = bridgeBadges.get(me)![net]!;
+      const label = t("Remove the {network} badge", { network: NET_NAMES[net] });
+      return `<div class="identity-linked-row"><span>${renderBridgeBadgesHtml({ [net]: bridgeBadges.get(me)![net] })} ${escapeHtml(net === "telegram" && user ? `@${user}` : user)}</span><button type="button" class="btn-secondary btn-sm" data-remove-net="${net}" aria-label="${label}">${t("Remove")}</button></div>`;
+    })
+    .join("");
+}
+document.getElementById("identity-linked-list")!.addEventListener("click", async (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-remove-net]");
+  const identity = currentIdentity;
+  if (!btn || !identity) return;
+  const net = btn.dataset.removeNet as BridgeNet;
+  if (!(await confirmDialog(t("Remove the {network} badge from your profile? To show it again you will have to link the account again.", { network: NET_NAMES[net] }), { okLabel: t("Remove"), danger: true }))) return;
+  try {
+    await withBusy(btn, t("Removing…"), () => freenet.removeBridgeBadge(identity, net));
+    await refreshBridgeBadges();
+    showToast(t("Badge removed from your profile"), "info");
+  } catch (err: any) {
+    showToast(t("Could not remove the badge: {error}", { error: err.message || err }), "error");
+  }
+});
 const anteBadgeHtml = (pubkey: string): string => {
   const bits = anteBitsByKey.get(pubkey);
   const tier = bits !== undefined ? anteTierOf(bits) : null;
@@ -513,6 +556,7 @@ function renderMyPohBadges(): void {
   if (sb) sb.innerHTML = html;
   const pp = document.getElementById("pp-poh-badge");
   if (pp) pp.innerHTML = html;
+  renderMyLinkedAccounts(me);
 }
 function getWebOfTrust(): WebOfTrust {
   const me = currentIdentity?.pubkey ?? "";
@@ -569,6 +613,7 @@ function refreshMyViso(me: string): void {
 }
 
 async function refreshSupporters() {
+  void refreshBridgeBadges();
   const wall = await foldSupporters(freenet.supporterTokens()); // every receipt is checked against the attester's key
   const me = currentIdentity?.pubkey;
   let myLocalGithub = false;
@@ -6748,9 +6793,17 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
     const badges = [renderTrustBadgeHtml(b), pohProviderBadgesHtml(pubkey), anteBadgeHtml(pubkey)].filter(Boolean).join("");
     return `${escapeHtml(displayName)}${badges ? ` <span class="uview-badges">${badges}</span>` : ""}`;
   };
+  let shownName = getAuthorDisplayName(pubkey);
+  drawUviewBadges = () => {
+    if (uviewKey.textContent !== pubkey) return;
+    uviewName.innerHTML = uviewNameHtml(shownName);
+    const maskOn = safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0";
+    document.getElementById("uview-linked")!.innerHTML = renderBridgeUsersHtml(bridgeBadges.get(pubkey), (s) => (maskOn ? maskProfanity(s) : s));
+  };
   // open at once with what is known; the feed (bio, posts) may take a few seconds to come from the network
-  uviewName.innerHTML = uviewNameHtml(getAuthorDisplayName(pubkey));
   uviewKey.textContent = pubkey;
+  drawUviewBadges();
+  void refreshBridgeBadges(); // Messenger has no other refresh of them
   uviewAvatar.src = getAuthorAvatarUrl(pubkey);
   uviewBio.textContent = "";
   if (uviewChannel) uviewChannel.innerHTML = "";
@@ -6845,7 +6898,8 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   uviewAvatar.onerror = () => {
     uviewAvatar.src = generateDefaultAvatar(pubkey);
   };
-  uviewName.innerHTML = uviewNameHtml(name);
+  shownName = name;
+  drawUviewBadges();
   if (!githubPohKeys.has(pubkey) || !googlePohKeys.has(pubkey)) {
     void freenet.visoPoh(pubkey).then((badges) => {
       if (!badges.length) return;
@@ -9521,6 +9575,7 @@ onUiLang(() => {
   renderDiscoveredPeers();
   renderCommunities();
   renderMyPohBadges();
+  drawUviewBadges();
   if (isOpen(identityModal)) renderIdentityModal();
   if (isOpen(updatesModal)) {
     renderUpdatesList(showingAllUpdates);

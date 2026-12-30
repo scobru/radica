@@ -671,6 +671,8 @@ html[data-fullwidth="true"] #width-toggle-btn {
   }
   .gram-author-badges .gram-trust-badge.badge-github-poh,
   .gram-author-badges .gram-trust-badge.badge-google-poh,
+  .gram-author-badges .gram-trust-badge.badge-net-telegram,
+  .gram-author-badges .gram-trust-badge.badge-net-matrix,
   .gram-author-badges .gram-trust-badge.badge-trusted-supporter,
   .gram-author-badges .gram-trust-badge.badge-ghostkey,
   .gram-author-badges .gram-trust-badge.badge-poh-human {

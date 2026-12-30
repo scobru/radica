@@ -544,6 +544,7 @@
               <h3 id="uview-name" style="margin: 0;"></h3>
               <div id="uview-key" style="font-family: monospace; font-size: 0.75rem; color: var(--text-muted);"></div>
               <div id="uview-names" class="uview-names"></div>
+              <div id="uview-linked" class="uview-linked"></div>
             </div>
           </div>
           <button class="btn-secondary btn-sm" id="uview-close-btn">✕</button>
@@ -925,6 +926,13 @@
                 <div id="identity-handle-status" style="font-size: 0.74rem; color: var(--text-muted); margin-top: 4px;">3-30 chars: lowercase letters, numbers, hyphens and underscores. First-come, first-served on Freenet. Leave empty and click Register to release your handle.</div>
               </div>
             </div>
+          </div>
+
+          <!-- Section: Telegram / Matrix badges I show (TASK-161), hidden when I have none -->
+          <div class="identity-section" id="identity-linked-section" hidden>
+            <h4>Linked accounts on my profile</h4>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">Everyone sees these badges. Remove takes one off your profile; the link in the group stays until you press Unlink in its Info.</p>
+            <div id="identity-linked-list"></div>
           </div>
         </div>
 
@@ -2178,6 +2186,13 @@
           <p><b>What members see</b>: an amber <b>🌉 Bridged</b> badge in the header, a line in the banner and a notice in Info. Bridged messages show the sender's name there with a <b>via Matrix 🌉</b> or <b>via Telegram 🌉</b> tag; bad words are masked if you turned that on. Older Radica apps may not show the badge, so the bridge also posts an announcement when it starts.</p>
           <p><b>Privacy</b>: the bridge is a member that decrypts every message and copies it in clear to the Matrix room (and every network bridged to it) or to the Telegram group, where Matrix servers or Telegram can read it. From there messages are no longer end-to-end encrypted, so only add a bridge you or someone you trust runs.</p>
           <p><b>Moderation and removal</b>: <b>Report</b> a bridged message, or <b>Hide bridge</b> to hide everything it relays on your device. Moderators can delete bridged messages. To stop bridging, press <b>Remove</b> on the bridge in <b>Info → Members</b>: it is kicked and the room key rotated, so it reads nothing new.</p>
+        </details>
+        <details><summary>🔗 Link my Telegram or Matrix account</summary>
+          <p>In a bridged group you can link the account you use on Telegram or Matrix to your Radica identity. What you write there then shows here with your Radica name and picture, always with <b>via Telegram 🌉</b> or <b>via Matrix 🌉</b>. The bridge must support it: if <b>Linked accounts</b> is not in the group's <b>Info</b>, it does not yet.</p>
+          <p><b>How</b>: open <b>Info → Linked accounts</b>, press <b>Link</b>, read what becomes public and press <b>Get my code</b>. Copy the line and send it from your Telegram or Matrix account in the bridged group, within 10 minutes. It works once. Send it only there, and never send a code that someone else gives you: it would link your account to theirs. If that happens, send <code>radica-unlink</code> in the outside group.</p>
+          <p><b>Who can see it</b>: anyone who can read the group's record (members, former members, people with an invite link, and everyone if the group is listed in <b>Rooms</b>) sees that you linked an account. The outside group sees the code and the bridge's answer with both names.</p>
+          <p><b>Badge on your profile</b>: off unless you tick it, and offered only with the bridges Radica knows. A second box, also off, shows your username there too, with the date it was checked, because usernames can change hands. The badge says you own that account; it is not a proof of being human and adds no trust.</p>
+          <p><b>Undo</b>: <b>Unlink</b> in the group's <b>Info</b> ends the link and removes the badge. You can also remove only the badge in <b>Identity → Profile</b>. Signed records already on the network cannot surely be erased. On a linked message, <b>Report</b> and <b>Hide author</b> act on the person, and <b>Hide bridge</b> on everything the bridge relays.</p>
         </details>
         <details><summary>🌊 Old River rooms</summary>
           <p>Radica no longer uses River: River's room contract changed often, and each change broke groups and channels. Groups and channels are now always native Radica rooms, end-to-end encrypted as before.</p>
