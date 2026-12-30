@@ -98,6 +98,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-156` | Rooms page: every publicly shared room in one place | 🟢 DONE (2026-12-29; merges after `TASK-148`) | Medium | [`tasks/156-public-rooms-page.md`](tasks/156-public-rooms-page.md) |
 | `TASK-157` | A small box when someone I follow goes live on Spore radio | 🟢 DONE (2026-12-30) | Medium | [`tasks/157-live-radio-alert.md`](tasks/157-live-radio-alert.md) |
 | `TASK-158` | Spacing and buttons polish | 🟢 DONE | Medium | [`tasks/158-spacing-and-buttons-polish.md`](tasks/158-spacing-and-buttons-polish.md) |
+| `TASK-159` | Links in comments are shown as plain text | 🟢 DONE (2026-12-30) | Medium | [`tasks/159-links-in-comments.md`](tasks/159-links-in-comments.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
 | `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |
 | `TASK-145` | Saving the profile erases a name, bio or picture that has not loaded | 🟢 DONE (2026-12-26) | High | [`tasks/145-profile-save-wipes-fields.md`](tasks/145-profile-save-wipes-fields.md) |

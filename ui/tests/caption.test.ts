@@ -353,3 +353,27 @@ test("caption: the event line is data, not rendered or used for a link card", ()
   // not at the end: ordinary text
   assert.match(renderPost("radica-event:cap=3\nmore").html, /radica-event/);
 });
+
+test("renderComment: links work as in posts, media stay media", () => {
+  const href = "http://127.0.0.1:7509/v1/contract/web/Ex88TLxyzAbcL2SwEx88TLxyzAbcL2SwEx88TLxyzAbc/#/h/a_b_c";
+  const reported = renderComment(`[radica-apps](${href})`);
+  assert.ok(reported.startsWith(`<a class="post-link" href="${href}"`), reported);
+  assert.ok(reported.endsWith(">radica-apps</a>"), reported);
+
+  // "_" and "#" inside an address are neither italic nor a tag, and the full stop stays outside
+  const bare = renderComment("see https://a.org/x_y_z#part_one_two.");
+  assert.ok(bare.startsWith(`see <a class="post-link" href="https://a.org/x_y_z#part_one_two"`), bare);
+  assert.ok(bare.endsWith("</a>."), bare);
+  assert.doesNotMatch(bare, /hashtag|<em>|link-card/);
+
+  const png = "https://a.org/b.png";
+  assert.match(renderComment(`[x](${png})`), /^<a class="post-link" href="https:\/\/a\.org\/b\.png"[^>]*>x<\/a>$/);
+  for (const image of [`![alt](${png})`, png]) {
+    const html = renderComment(image);
+    assert.match(html, /<img src="https:\/\/a\.org\/b\.png"/);
+    assert.doesNotMatch(html, /<a /);
+  }
+
+  assert.equal(renderComment("[bad](javascript:alert(1))"), "[bad](javascript:alert(1))");
+  assert.match(renderComment("[what the fuck](https://a.org/x)"), />what the \*\*\*\*<\/a>$/);
+});

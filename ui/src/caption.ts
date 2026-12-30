@@ -254,7 +254,7 @@ function render(caption: string, text: (t: string) => string, nameOf: NameOf = k
         ? ` class="post-link channel-invite-pill"`
         : ` class="post-link"`;
       const titleAttr = res.title ? ` title="${escape(res.title)}"` : ` title="${escape(res.href)}"`;
-      out += `<a${fnAttr} href="${escape(res.href)}" target="_blank" rel="noopener noreferrer nofollow"${titleAttr}>${md(escape(res.label))}</a>`;
+      out += `<a${fnAttr} href="${escape(res.href)}" target="_blank" rel="noopener noreferrer nofollow"${titleAttr}>${escMd(res.label)}</a>`;
       last = start + full.length;
     } else if (m[4] !== undefined) {
       const raw = m[4];
@@ -276,7 +276,6 @@ function render(caption: string, text: (t: string) => string, nameOf: NameOf = k
 }
 
 export const renderCaption = (caption: string, nameOf: NameOf = keyName): string => render(caption, withTags(nameOf), nameOf);
-/** A comment: escaped, with mentions and Markdown (no links or tags, as before). */
 const MD_IMG_RE = /!\[([^\]]*)\]\(((?:radica-media:[0-9a-f]{64}|https?:\/\/[^\s)]+|data:image\/[^\s)]+|blob:[^\s)]+|\.?\/?gifs\/[^\s)]+))\)/gi;
 const STANDALONE_MEDIA_RE = /(?:^|\s)(radica-media:[0-9a-f]{64}|https?:\/\/[^\s<>"']+\.(?:gif|png|jpe?g|webp)(?:\?[^\s<>"']*)?|\.?\/?gifs\/[^\s<>"']+)(?=\s|$)/gi;
 const safeUrl = (u: string) => (/^(data:image\/|https?:\/\/|blob:|\.?\/?gifs\/)/i.test(u) ? escape(heavyUrl(u)) : "");
@@ -300,10 +299,10 @@ export function extractCommentMedia(text: string): { cleanText: string; media: {
   return { cleanText: clean.replace(/[ \t]+/g, " ").trim(), media };
 }
 
-/** A comment: escaped, with mentions, Markdown, and embedded image/GIF support. */
+/** A comment: escaped, with links, #tags, mentions, Markdown, and embedded image/GIF support. */
 export function renderComment(text: string, nameOf: NameOf = keyName): string {
   const { cleanText, media } = extractCommentMedia(parseCommentReply(text).text);
-  const textHtml = cleanText ? withTags(nameOf)(cleanText) : "";
+  const textHtml = cleanText ? renderCaption(cleanText, nameOf) : "";
 
   const mediaHtml = media
     .map((item) => {
