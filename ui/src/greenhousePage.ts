@@ -443,7 +443,7 @@ export function initGreenhouse(deps: {
   const paintForm = (chosen: string) => {
     if (days) days.innerHTML = SEED_DAYS.map((d) => `<option value="${d}"${String(d) === chosen ? " selected" : ""}>${t("{n} days", { n: d })}</option>`).join("");
     const weights = document.getElementById("greenhouse-weights");
-    if (weights) weights.textContent = t("Votes weigh by supporter tier or Linfa age (whichever is higher): 🌱 Sprout / Sapling / Young tree {sprout}, 🌿 Root / Tree {root}, 🌳 Oak / 👻 GhostKey / 🌲 Elder tree {oak}.", { ...TIER_WEIGHT });
+    if (weights) weights.textContent = t("Votes weigh by supporter tier or Linfa age (whichever is higher): 🌱 Sprout / Sapling / Young tree {sprout}, 🌿 Root / Tree {root}, 🌳 Oak / 👻 GhostKey / 🌲 Elder tree+ {oak}.", { ...TIER_WEIGHT });
   };
   paintForm("14");
   onUiLang(() => {
