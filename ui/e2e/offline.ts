@@ -1,6 +1,6 @@
 import { test as base } from "@playwright/test";
 
-export { expect, type Page } from "@playwright/test";
+export { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * `test` for a page on its own. Every WebSocket but the dev server's is refused: "Create New Keypair" must never reach a

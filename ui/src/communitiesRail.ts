@@ -1,5 +1,6 @@
 // Dedicated Communities (Reddit-style r/slug) rail page: pills, hero, composer, toolbar, threads, sidebar.
 // Moved out of main.ts; initCommunitiesRail runs where the block was.
+import { keepCommentBoxes } from "./domPatch.ts";
 import { freenet } from "./freenet";
 import { findCommunities, slugOf } from "./communityFinder";
 import {
@@ -574,7 +575,9 @@ function renderCommunitiesPage() {
         `;
       })
       .join("");
+    const restoreCommentBoxes = keepCommentBoxes(redditThreadsContainer);
     setHtmlIfChanged(redditThreadsContainer, cardsHtml);
+    restoreCommentBoxes();
   }
 
   showMedia(redditThreadsContainer);
