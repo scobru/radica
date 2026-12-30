@@ -398,6 +398,7 @@ const chat: Record<string, string> = {
   "You do not have moderation rights in this community.": "Você não tem permissões de moderação nesta comunidade.",
   "Post removed from community by moderator.": "Post removido da comunidade por um moderador.",
   "r/{slug} already exists.": "r/{slug} já existe.",
+  "Radica could not load its copy of the old communities, so it cannot tell whether this name is free. Reload and try again.": "O Radica não conseguiu carregar sua cópia das comunidades antigas, então não dá para saber se este nome está livre. Recarregue a página e tente novamente.",
   "Handle @{handle} is reserved.": "O handle @{handle} é reservado.",
   "@{handle} is already claimed by another user.": "@{handle} já foi reivindicado por outro usuário.",
 };

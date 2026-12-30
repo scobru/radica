@@ -393,6 +393,7 @@ export default defineConfig({
     __RADICA_ASSET_KEYS__: JSON.stringify(ASSET_KEYS),
     __RADICA_LANG_KEYS__: JSON.stringify(LANG_KEYS),
     __RADICA_HEAVY_PINS__: JSON.stringify(HEAVY_PINS),
+    __RADICA_LEGACY_KEY__: JSON.stringify(FREENET_ASSETS.legacyKey ?? ""),
     // the testnet runner's settings (mock Viso key, test PoH issuer); "null" in every other build
     __RADICA_TESTNET__: testnetDefine(process.env, fs.readFileSync),
   },

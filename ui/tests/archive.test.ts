@@ -10,9 +10,9 @@ import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
 import { createStore } from "../../archive/src/store.js";
 import { AUTHOR_LOGS, SHARED_LOGS, pass } from "../../archive/src/main.js";
-import { bytesToHex, commentMsg3, deleteMsg3, grindNonce, postMsg3 } from "../src/crypto.ts";
+import { bytesToHex, commentMsg3, deleteMsg3, grindNonce, logMsg2Of, postMsg3 } from "../src/crypto.ts";
 import { appPath } from "../src/whoiam.ts";
-import { AI_REPORTERS, RADICA_MAINTAINER, logEntryMessage } from "../../shared/protocol.js";
+import { AI_REPORTERS, RADICA_MAINTAINER } from "../../shared/protocol.js";
 
 ed.etc.sha512Sync = (...m) => sha512(ed.etc.concatBytes(...m));
 const enc = new TextEncoder();
@@ -45,7 +45,10 @@ function setup(maxBytes = 1 << 20) {
 let ts = 1000;
 async function entry(name: string, s: Signer, id: string, body: unknown, at = ++ts) {
   const b = typeof body === "string" ? body : JSON.stringify(body);
-  return { author: s.pk, id, ts: at, body: b, sig: await s.sign(logEntryMessage(name, app, s.pk, id, at, b)) };
+  const isOwner = name.includes("/") && name.split("/").pop() === s.pk;
+  const msgOf = logMsg2Of(name, s.pk, id, at, b);
+  const nonce = isOwner ? 0 : grindNonce(msgOf);
+  return { author: s.pk, id, ts: at, body: b, sig: await s.sign(msgOf(nonce)), v: 2, nonce };
 }
 const net = (...es: { author: string; id: string }[]) => Object.fromEntries(es.map((e) => [`${e.author}:${e.id}`, e]));
 
@@ -122,6 +125,13 @@ describe("archive: signed records only", () => {
 });
 
 describe("archive: author deletions", () => {
+  it("keeps a `legacy_remove` (TASK-154): it is not an edit, and says nothing about a post", async () => {
+    const t = setup();
+    await t.store.addLog("post-edits", net(await entry("post-edits", ALICE, "rm", { type: "legacy_remove" }), await entry("post-edits", ALICE, "ed", { type: "edit", post: "p1", caption: "x" })));
+    t.store.purge();
+    assert.deepEqual(Object.keys(t.entries("post-edits")).sort(), [`${ALICE.pk}:ed`, `${ALICE.pk}:rm`]);
+  });
+
   it("a tombstone drops the post for good", async () => {
     const t = setup();
     const p1 = await post(ALICE, "p1");

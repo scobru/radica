@@ -20,6 +20,7 @@ import {
   verifyAuthorSignature,
 } from "./crypto.ts";
 import { isCanonicalPost } from "./feedlight.ts";
+import { survivesStrictVerify } from "../../shared/legacyFilter.js";
 import type { Comment, FeedState, Like, Post, ProfileInfo } from "./types.ts";
 import type { Cert } from "./whoiam.ts";
 
@@ -79,7 +80,7 @@ async function verifySigned(
   if (typeof sig !== "string" || !sig) return false;
   if (v !== undefined && v !== null && v !== 3) return false;
   const certRes = parseOptCert(certRaw);
-  if (!certRes.ok) return false;
+  if (!certRes.ok || !survivesStrictVerify({ sig, cert: certRaw })) return false;
   if (v === 3) {
     if (!LOWER_HEX64.test(who)) return false;
     const msg = v3Msg();
@@ -260,6 +261,7 @@ export async function verifyFeedComment(
   }
   const nonce = comment.nonce === undefined ? 0 : comment.nonce;
   if (!isU64(nonce)) return false;
+  if (comment.v !== 3) return false;
   if (comment.post_id !== postId || key !== `${comment.author}:${comment.id}`) return false;
   if (utf8Bytes(comment.id) > MAX_ID || utf8Bytes(comment.text) > MAX_TEXT) return false;
 
@@ -296,6 +298,7 @@ export async function verifyFeedLike(
   }
   if (!isPlainObject(like)) return false;
   if (typeof like.liked !== "boolean" || !isU64(like.ts)) return false;
+  if (like.v !== 3) return false;
   const nonce = like.nonce === undefined ? 0 : like.nonce;
   if (!isU64(nonce)) return false;
 

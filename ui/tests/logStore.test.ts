@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import * as ed from "@noble/ed25519";
+import { bytesToHex, hexToBytes, logMsg2, verifyAuthorSignature } from "../src/crypto.ts";
+import { appPath, connectMessage } from "../src/whoiam.ts";
 import {
   foldDelegationProofs,
   foldGhostkeyBundles,
@@ -480,5 +483,148 @@ describe("LogStore: a replaced state slot is a change", () => {
     await new Promise((r) => setTimeout(r, 0));
     assert.equal(pushedFired, 1, "onPushed does not fire when net.push rejects");
     store.dispose();
+  });
+
+  it("take drops DM non-participants and non-owner legacy v1 entries instead of pushing them", async () => {
+    const a = "a".repeat(64);
+    const b = "b".repeat(64);
+    const c = "c".repeat(64);
+    const dmLog = `dm/${a}:${b}`;
+    const pushed: Record<string, LogEntry>[] = [];
+    const store = new LogStore({
+      storage: makeMemoryStorage(),
+      net: { get: async () => null, push: async (_id, v) => void pushed.push((v as { entries: Record<string, LogEntry> }).entries), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => null,
+      onApplied: () => {},
+      onChanged: () => {},
+      verify: async () => true,
+    });
+
+    const goodA = entry(a, "ok", 10, "{}", "sig-a", 2);
+    const localV1 = { author: a, id: "v1", ts: 5, body: "{}", sig: "sig-v1" } as LogEntry;
+    const localIntruder = entry(c, "int", 20, "{}", "sig-c", 2);
+    const remoteIntruder = entry(c, "rint", 30, "{}", "sig-rc", 2);
+    const remoteV1 = { author: b, id: "rv1", ts: 40, body: "{}", sig: "sig-rv1" } as LogEntry;
+    const goodB = entry(b, "okb", 50, "{}", "sig-b", 2);
+
+    store.save(dmLog, [goodA, localV1, localIntruder]);
+    await store.take(dmLog, {
+      [`${b}:okb`]: goodB,
+      [`${c}:rint`]: remoteIntruder,
+      [`${b}:rv1`]: remoteV1,
+    });
+    assert.deepEqual(store.entries(dmLog).map((e) => `${e.author}:${e.id}`).sort(), [`${a}:ok`, `${b}:okb`].sort());
+    assert.deepEqual(pushed.map((p) => Object.keys(p)), [[`${a}:ok`]]);
+
+    // Owned log still preserves owner legacy v1, drops stranger legacy v1
+    const inbox = `inbox/${a}`;
+    const ownV1 = { author: a, id: "own", ts: 1, body: "{}", sig: "sig-own" } as LogEntry;
+    const strangerV1 = { author: b, id: "str", ts: 2, body: "{}", sig: "sig-str" } as LogEntry;
+    await store.take(inbox, { [`${a}:own`]: ownV1, [`${b}:str`]: strangerV1 });
+    assert.deepEqual(store.entries(inbox).map((e) => `${e.author}:${e.id}`), [`${a}:own`]);
+    store.dispose();
+  });
+
+  it("take drops a weak delegated entry, cached or remote, and still pushes the good one", async () => {
+    const [persona, writer] = [61, 62].map((n) => new Uint8Array(32).fill(n));
+    const [pk, good] = [persona, writer].map((sk) => bytesToHex(ed.getPublicKey(sk)));
+    const identity = "01" + "00".repeat(31);
+    const cert = { base: `http://127.0.0.1:7509${appPath()}`, challenge: `wd1.${identity}.00`, ts: 7, sig: "" };
+    cert.sig = bytesToHex(ed.sign(connectMessage(hexToBytes(pk), cert.base, cert.challenge, cert.ts), persona));
+    const weak = (id: string): LogEntry => ({ ...entry(pk, id, 10, "{}", identity + "00".repeat(32), 2), cert });
+    assert.equal(await verifyAuthorSignature("any message", weak("x").sig, pk, cert), true);
+    const mine = entry(good, "ok", 10, "{}", "", 2);
+    mine.sig = bytesToHex(ed.sign(new TextEncoder().encode(logMsg2("handles", good, "ok", 10, "{}", 0)), writer));
+
+    const pushed: Record<string, LogEntry>[] = [];
+    const store = new LogStore({
+      storage: makeMemoryStorage(),
+      net: { get: async () => null, push: async (_id, v) => void pushed.push((v as { entries: Record<string, LogEntry> }).entries), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => null,
+      onApplied: () => {},
+      onChanged: () => {},
+    });
+    store.save("handles", [weak("cached"), mine]);
+    await store.take("handles", { [`${pk}:remote`]: weak("remote") });
+    assert.deepEqual(pushed.map((p) => Object.keys(p)), [[`${good}:ok`]]);
+    assert.deepEqual(store.entries("handles").map((e) => e.id), ["ok"]);
+    store.dispose();
+  });
+});
+
+// TASK-154: the shipped copy of old records is for readers only.
+describe("LogStore: frozen old entries", () => {
+  const BODY = '{"receipt":"r"}';
+  const old = (author: string, id: string, ts = 10) => ({ author, id, ts, body: BODY, sig: `old-${author}-${id}` }) as LogEntry;
+
+  function rig(frozen: LogEntry[]) {
+    const storage = makeMemoryStorage();
+    const pushed: string[][] = [];
+    const changed: string[] = [];
+    const deps = {
+      storage,
+      net: { get: async () => null, push: async (_id: string, v: unknown) => void pushed.push(Object.keys((v as { entries: object }).entries)), liveAge: () => null },
+      isConnected: () => true,
+      identity: () => ({ pubkey: "me", sign: async () => "sig" }),
+      onApplied: () => {},
+      onChanged: (n: string) => changed.push(n),
+      verify: async () => true,
+      grind: () => 1,
+      frozen: (name: string) => (name === "supporters" ? state.frozen : []),
+    };
+    const state = { frozen };
+    return { store: new LogStore(deps), storage, pushed, changed, state };
+  }
+  const keys = (es: LogEntry[]) => es.map((e) => `${e.author}:${e.id}`);
+  const inStorage = (r: ReturnType<typeof rig>) => Object.keys(JSON.parse(r.storage.getItem("freenet_log_supporters") ?? "{}"));
+
+  it("readers get stored and frozen entries; a stored one under the same key wins, older or not", () => {
+    const r = rig([old("alice", "1", 999), old("bob", "1")]);
+    r.store.save("supporters", [entry("alice", "1", 5, '{"receipt":"new"}')]);
+    const got = r.store.entries("supporters");
+    assert.deepEqual(keys(got), ["alice:1", "bob:1"]);
+    assert.equal(got[0].v, 2);
+    assert.deepEqual(Object.keys(r.store.record("supporters")), ["alice:1"], "record() is storage only");
+    assert.deepEqual(keys(r.store.entries("ghostkeys")), []);
+  });
+
+  it("appendMany stores and sends the new entry only", async () => {
+    const r = rig([old("bob", "1")]);
+    r.store.entries("supporters");
+    await r.store.append("supporters", { receipt: "x" }, { flush: true });
+    assert.equal(r.store.entries("supporters").length, 2);
+    assert.equal(inStorage(r).length, 1);
+    assert.equal(r.pushed.flat().length, 1);
+    assert.equal([...inStorage(r), ...r.pushed.flat()].includes("bob:1"), false);
+  });
+
+  it("take neither stores nor sends them, and still sees that nothing changed", async () => {
+    const r = rig([old("bob", "1")]);
+    const mine = entry("alice", "1", 5, BODY);
+    await r.store.take("supporters", { "alice:1": mine });
+    await r.store.take("supporters", { "alice:1": mine });
+    await r.store.take("supporters", {});
+    assert.deepEqual(inStorage(r), ["alice:1"]);
+    assert.deepEqual(r.changed, ["supporters"]);
+    assert.deepEqual(r.pushed, [["alice:1"]]); // what the network lacks: mine, never the old one
+  });
+
+  it("list and folds are stable while nothing changes, and new when the copy arrives or loses an author", () => {
+    const r = rig([]);
+    r.store.save("supporters", [entry("alice", "1", 5, BODY)]);
+    let folds = 0;
+    const fold = () => r.store.memo("supporters", "n", (es) => (folds++, es.length));
+    assert.equal(fold(), 1);
+    r.state.frozen = [old("bob", "1"), old("carl", "1")]; // loaded
+    assert.equal(fold(), 3);
+    assert.equal(fold(), 3);
+    assert.equal(r.store.entries("supporters"), r.store.entries("supporters"));
+    assert.equal(folds, 2);
+    r.state.frozen = [old("carl", "1")]; // bob asked for removal
+    assert.equal(fold(), 2);
+    r.state.frozen = [old("alice", "1")]; // all of it is on the network already
+    assert.equal(r.store.entries("supporters").length, 1);
   });
 });

@@ -16,4 +16,4 @@ No attack has been seen. **Deferred:** any change to `log-contract` changes its 
 - Out of scope: a dedicated room contract with roster or epoch (the River approach). Reconsider only if the per-author cap is not enough against a real flood.
 
 ## Status
-⚪ TODO (deferred: bundle with the next `log-contract` re-key)
+🟡 IN_PROGRESS — bundled into [`TASK-148`](148-contract-rekey-security-migration.md) (awaiting external `clover-extract`/`fedlink` bump and rollout).

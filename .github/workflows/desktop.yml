@@ -32,6 +32,10 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: node -e "const v='v'+require('./package.json').version; if(process.env.TAG_NAME!==v){console.error('Tag '+process.env.TAG_NAME+' does not match '+v); process.exit(1);}"
+      # as split-freenet-dist.mjs does for the web: without that copy anyone could take an old community's name (TASK-154)
+      - name: The copy of the old records is published
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node -e "if(!require('./ui/freenet-assets.json').legacyKey){console.error('No legacyKey in ui/freenet-assets.json (docs/MIGRATION_RUNBOOK.md, section 5.1)'); process.exit(1);}"
       # Radica web goes inside the app (offline mode: build.rs / build.gradle.kts embed ui/dist)
       - uses: actions/setup-node@v4
         with:
@@ -104,6 +108,10 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: node -e "const v='v'+require('./package.json').version; if(process.env.TAG_NAME!==v){console.error('Tag '+process.env.TAG_NAME+' does not match '+v); process.exit(1);}"
+      # as split-freenet-dist.mjs does for the web: without that copy anyone could take an old community's name (TASK-154)
+      - name: The copy of the old records is published
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node -e "if(!require('./ui/freenet-assets.json').legacyKey){console.error('No legacyKey in ui/freenet-assets.json (docs/MIGRATION_RUNBOOK.md, section 5.1)'); process.exit(1);}"
       # Radica web goes inside the app (offline mode: build.rs / build.gradle.kts embed ui/dist)
       - uses: actions/setup-node@v4
         with:

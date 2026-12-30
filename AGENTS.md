@@ -5,7 +5,7 @@ Any new feature, integration, protocol, or significant improvement:
 1. `ui/src/updates.ts`: new entry at top of `UPDATES`, current ISO date (`YYYY-MM-DD`). User-facing: what it does, how to reach it, why it matters.
 2. `ui/index.html` (`#guide-modal`): new user-facing capability → add/update concise `<details>` section.
 3. `CHANGELOG.md`: entry under current release heading (or bump to new version block).
-4. `README.md`: new capability, companion app integration (e.g. Freenet Mail, FreeTunes, River), or crypto protocol → Key Features or Ecosystem section.
+4. `docs/FEATURES.md`: new capability or crypto protocol. `docs/ECOSYSTEM.md`: companion app integration (e.g. Freenet Mail, FreeTunes, River). `docs/DEVELOPMENT.md` / `docs/TESTING.md`: build, publish, test. `README.md` stays short: at most one line for a major capability, never implementation detail.
 5. `CONTEXT.md`: new domain terms, invariants, architectural decisions.
 
 ## MUST: content moderation, all 3 layers
@@ -26,7 +26,7 @@ No spec yet: the orchestrator first writes a short `tasks/NNN-*.md` (Context & G
 The 4 roles, in this order:
 1. `radica-architect`: checks the spec against the code (`## Reality check`), appends `## Plan` and `## Tasks` tagged `[core]` / `[ui]` / `[test]`. No code.
 2. `radica-builder` (`[core]`: logic, data, contracts) and `radica-ui` (`[ui]`: markup, CSS, page wiring, `updates.ts`, `#guide-modal`) in parallel: they own different files.
-3. `radica-tester` (`[test]`): `ui/tests/`, `npm test`, `npm run build`, checks rules above, `CHANGELOG.md`/`README.md`, closes the spec.
+3. `radica-tester` (`[test]`): `ui/tests/`, `npm test`, `npm run build`, checks rules above, `CHANGELOG.md`/`docs/`, closes the spec.
 
 Rules:
 - The spec is the shared state: `[ ]` open, `[~] <role>` taken, `[x]` done. Never take a `[~]` task.

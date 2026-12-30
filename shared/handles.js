@@ -207,8 +207,9 @@ function foldFromAnalyzed(sorted, latestSelf, latestAttest) {
  * Tier 1 uses live `handle_attest` entries from `issuers` bound to each owner's latest `handle_claim` signature.
  * Tier 2 replays unattested `handle_claim` / `handle_release` entries chronologically without displacing Tier 1.
  */
-export function foldHandles(entries, issuers = HANDLE_ISSUERS) {
-  const sorted = prepareEntries(entries);
+export function foldHandles(entries, issuers = HANDLE_ISSUERS, now = undefined) {
+  const maxTs = typeof now === "number" && Number.isFinite(now) ? now + MAX_LOG_SKEW_MS : undefined;
+  const sorted = prepareEntries(entries, maxTs);
   const { latestSelf, latestAttest } = analyzeEntries(sorted, normalizeIssuers(issuers));
   return foldFromAnalyzed(sorted, latestSelf, latestAttest);
 }

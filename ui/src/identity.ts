@@ -135,6 +135,28 @@ export function renderMigrationBanners() {
   });
 }
 
+/** Old public records (TASK-154): shown only when the copy holds some of mine. */
+async function renderLegacyRecords(): Promise<void> {
+  const section = document.getElementById("identity-legacy-section")!;
+  section.hidden = true;
+  const me = S.currentIdentity?.pubkey;
+  const count = me ? await freenet.legacyRecordCount().catch(() => 0) : 0;
+  if (S.currentIdentity?.pubkey !== me) return; // signed out or switched while the copy loaded
+  section.hidden = count === 0;
+}
+
+async function removeLegacyRecords(btn: HTMLElement): Promise<void> {
+  if (!(await confirmDialog(t("Remove your old public records?\n\nWhat goes: your comments, likes, reactions, Greenhouse entries, directory entry and badges in the old format. You also leave the communities you joined back then; you can join them again. Newer records are not touched.\n\nWhat stays: your edits to posts, and what you did as a community's creator or moderator. To remove those too, ask Radica's maintainer.\n\nThis cannot be undone. Radica stops showing these records, but copies that others already downloaded may remain."), { danger: true }))) return;
+  try {
+    await withBusy(btn, t("Removing…"), () => freenet.removeLegacyRecords());
+    if (freenet.hasUnsentLog("post-edits")) showToast(t("Saved locally — syncing to Freenet node when connected."), "warning");
+    else showToast(t("Your old public records are removed from view"), "info");
+  } catch (e) {
+    showToast(t((e as Error).message) || t("Could not remove your old public records"), "error");
+  }
+  void renderLegacyRecords();
+}
+
 function downloadStateBackup() {
   try {
     const backup = freenet.exportBackup();
@@ -296,6 +318,7 @@ export function renderIdentityModal() {
   localImportMsg.textContent = "";
 
   void renderDevices();
+  void renderLegacyRecords();
   document.getElementById("identity-key-section")!.hidden = !S.currentIdentity;
   document.getElementById("identity-state-backup-section")!.hidden = !S.currentIdentity;
   document.getElementById("id-maintainer-notice-box")!.hidden = S.currentIdentity?.pubkey !== RADICA_MAINTAINER;
@@ -457,6 +480,8 @@ export function initIdentity(deps: IdentityDeps) {
   fmailStatusMsg = document.getElementById("fmail-status-msg") as HTMLElement | null;
 
   initStateBackup(deps.onBackupImported);
+  const legacyRemoveBtn = document.getElementById("id-legacy-remove-btn");
+  legacyRemoveBtn?.addEventListener("click", () => void removeLegacyRecords(legacyRemoveBtn));
   onUiLang(renderMigrationBanners); // on Feed and Messenger, drawn once
   initIdentityTabs();
 

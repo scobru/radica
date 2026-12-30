@@ -9,7 +9,7 @@ its source as a file or symbol. A change that makes a claim here false updates i
 ## 1. Legend
 
 - **[code]**: checked in this repository's code; the file or symbol follows.
-- **[docs]**: taken from README, `CONTEXT.md`, `docs/SELF-HOSTING.md` or a task spec; not re-checked in code.
+- **[docs]**: taken from README, `docs/FEATURES.md`, `docs/DEVELOPMENT.md`, `docs/TESTING.md`, `docs/ECOSYSTEM.md`, `CONTEXT.md`, `docs/SELF-HOSTING.md` or a task spec; not re-checked in code.
 - **[open]**: not verified; all of them are gathered in section 13.
 
 In tables, `—` means this doc has no checked fact for that cell. The diagrams and the "In words" line under each
@@ -25,7 +25,7 @@ flowchart LR
   Chat["Terminal chat"]
   AndroidNode["Freenet Android Node"]
   subgraph FN["Freenet node (client WebSocket 7509)"]
-    WC["Web containers:<br/>radica, radica-assets, radica-filter,<br/>radica-litert, radica-lang-*"]
+    WC["Web containers:<br/>radica, radica-assets, radica-filter,<br/>radica-litert, radica-legacy, radica-lang-*"]
     CT["Contracts: feed, log, media"]
     DG["Identity delegate"]
     Viso["Viso (web container on the node)"]
@@ -92,30 +92,39 @@ node's `authToken` from its own URL query and sends it on every socket, `""` rat
   (`ui/scripts/heavy.mjs`).
 - `radica-lang-<code>`: one container per language's translation models; published: it, es, fr, de, pt **[code]**
   (`ui/freenet-assets.json`).
+- `radica-legacy`: the read-only copy of the old public records that feed v5 / log v4 refuse (`legacy.json` for Radica,
+  `liliput.json` for Liliput); shown beside live data, never pushed to the network; its key is pinned, it has no
+  fingerprint **[code]** (`ui/src/legacySnapshot.ts`, `ui/freenet-assets.json` `legacyKey`).
 - Container keys and fingerprints are pinned in `ui/freenet-assets.json`. A fingerprint is sha256 over the files sorted
   by name, each as `name + "\0" + bytes`, root `index.html` left out **[code]** (`ui/scripts/heavy.mjs`
   `fingerprintOf`).
 - Sizes: assets ~11 MiB, filter ~28 MiB, litert ~18 MiB, each language ~44 MB, app ~8 MB **[docs]**
-  ([README §5](../README.md#5-publish-to-freenet)).
+  ([Publish to Freenet](DEVELOPMENT.md#publish-to-freenet)).
 - A node refuses a container that unpacks to over 48 MiB, holds a file over 32 MiB or has over 4096 entries; the split
   keeps room under that **[code]** (`ui/scripts/heavy.mjs` `LIMITS`).
 
 **Contracts.** The app ships the contract wasm (`ui/src/wasm/contract.wasm`, `log.wasm`, `media.wasm`); the first
 write is a PUT with the code, then UPDATE **[code]** (`ui/src/network.ts`). Rebuilding a contract moves every key:
-earlier code hashes are listed in `LEGACY` and carried forward **[code]** (`ui/src/legacy.ts`, `ui/src/network.ts`).
+earlier code hashes are listed in `LEGACY` and what the new contract accepts is carried forward **[code]**
+(`ui/src/legacy.ts`, `ui/src/network.ts`, `shared/legacyFilter.js`).
 
 - Feed (`contract/`): one per persona; parameters = owner pubkey (32 bytes) || app path **[code]**
   (`contract/src/lib.rs`, `ui/src/network.ts`). State, as JSON: posts, profile, following list and deletions (the
   owner's); comments and likes (their authors') **[code]**. An update is checked for: a signature by the owner or a Viso
-  Cert for the app path; v3 keys in lowercase hex; category `thought|moment|event`; byte limits; 12-bit BLAKE3 PoW on
-  others' comments and likes; count caps; others' records dated over 10 min ahead wait **[code]**
-  (`contract/src/lib.rs` `POW_BITS`). `validate_state` reads no clock; only `update_state` sets `now` **[code]**.
-- Log (`log-contract/`): parameters `radica/<name>|<app path>`; entries keyed `<author>:<id>`; anyone may append; what
-  an entry means is up to the clients **[code]** (`log-contract/src/lib.rs`, `ui/src/network.ts`). The v2 signature is
-  over `lp("radica/log/v2", params hex, author, id, ts, BLAKE3 hex of body, nonce)`, with 12-bit PoW except for the
-  log's owner (a log named `<name>/<64-hex key>`) **[code]**. Caps: 10,000 entries, 64 KB per body, 38 MiB; owned logs
-  and chats (`room/`, `dm/`, `community-chat/`) evict others' oldest entries, other shared logs refuse ("log is full")
+  Cert for the app path; v3 signatures on comments and likes (records without `v`, the old format, are taken only for
+  the owner's posts, profile, following list and deletions); v3 keys in lowercase hex; category `thought|moment|event`;
+  byte limits; 12-bit BLAKE3 PoW on others' comments and likes; count caps; others' records dated over 10 min ahead wait
+  **[code]** (`contract/src/lib.rs` `POW_BITS`). `validate_state` reads no clock; only `update_state` sets `now`
   **[code]**.
+- Log (`log-contract/`): parameters `radica/<name>|<app path>`; entries keyed `<author>:<id>`; anyone may append, except
+  to `dm/` logs, which only the two participants may write; what an entry means is up to the clients **[code]**
+  (`log-contract/src/lib.rs`, `ui/src/network.ts`). The v2 signature is over `lp("radica/log/v2", params hex, author,
+  id, ts, BLAKE3 hex of body, nonce)`, with 12-bit PoW except for the log's owner (a log named `<name>/<64-hex key>`);
+  the older v1 signature is accepted from the owner only **[code]**. Caps: 10,000 entries, 64 KB per body, 38 MiB, and
+  per author other than the owner 2,000 (owned logs, `room/`, `community-chat/`), 5,000 (`handles`,
+  `supporter-receipts`, `reports`) or 500 (other shared logs), newest kept; `dm/` has no per-author cap. When full,
+  owned logs and chats (`room/`, `dm/`, `community-chat/`) evict others' entries, oldest of the authors with the most
+  first; other shared logs refuse ("log is full") **[code]**.
 - Media (`media-contract/`): parameters = BLAKE3 of the bytes, state = the bytes (≤ 768 KB), immutable **[code]**
   (`media-contract/src/lib.rs`).
 - Donation (`donation-contract/contracts/RadicaSupport.sol`, on Base): USDC to the treasury; the donor's Semaphore
@@ -132,7 +141,8 @@ store `sk/<id>/kv/<key>`, values ≤ 256 KB **[code]** (`delegate/src/lib.rs`, `
 
 - Attester (`attester/`): a Node bot on `FREENET_WS` (default `ws://127.0.0.1:7509/...`); reads supporter claims,
   checks them on-chain (viem) and publishes receipts; runs the AI helper through OpenRouter when `OPENROUTER_API_KEY`
-  is set **[code]** (`attester/src/main.js`).
+  is set; after a contract rebuild it carries forward the feeds and logs nobody opens (`attester/src/sweep.js`) **[code]**
+  (`attester/src/main.js`).
 - Archive (`archive/`): read only, no key, allow-listed logs only, never `inbox/`, `mailbox/`, `devices/`, `dm/` or
   `room/` **[code]** (`archive/src/main.js`).
 - Matrix bridge (`bridge-matrix/`) on `FREENET_WS` and a Matrix homeserver; Telegram bridge (`bridge-telegram/`) and
@@ -353,7 +363,7 @@ over a second WebSocket; the services use a separate node without hosted mode, a
 | fedlink | the fediverse, over ActivityPub; Radica reaches fedlink only through Freenet **[docs]** ([CONTEXT.md Fediverse](../CONTEXT.md#fediverse-task-105)) | — |
 | Fediverse pictures | nothing: the bridge's copy is read from Freenet **[code]** (`ui/src/fediGlue.ts`). Without a copy, a fetch to the remote server on tap, no cookies, no referrer, which the node's CSP blocks | — |
 | Spore shared station invite | Spore's web listener **[docs]** ([CONTEXT.md Spore Radio](../CONTEXT.md#spore-radio-task-085-task-116)) | the listener's IP **[docs]** |
-| SporeFM link | the SporeFM site, opened in the browser from the Radio page **[code]** (`ui/src/sporeRadio.ts` `SPOREFM_URL`) | the visitor's IP **[docs]** ([README](../README.md)) |
+| SporeFM link | the SporeFM site, opened in the browser from the Radio page **[code]** (`ui/src/sporeRadio.ts` `SPOREFM_URL`) | the visitor's IP **[docs]** ([ECOSYSTEM.md](ECOSYSTEM.md)) |
 | Attester | OpenRouter and a Base RPC **[code]** (`attester/src/main.js`) | — |
 | Desktop downloads | Freenet from GitHub releases, refused without `SHA256SUMS.txt.sig` **[code]** (`apps/desktop/src/release.rs`); rtc-node (above) | — |
 | Donate app | a static page outside Freenet; the donation contract on Base **[docs]** ([CONTEXT.md Supporters](../CONTEXT.md#supporters)) | — |
@@ -374,7 +384,8 @@ which reaches the fediverse, not websites **[docs]** (`tasks/129-stack-page.md`,
 - **A content-addressed media contract**: key = BLAKE3 of the bytes, state = the bytes, immutable **[code]**
   (`media-contract/src/lib.rs`).
 - **An append-only log keyed `<author>:<id>`**: owned by name (`<name>/<64-hex key>`), PoW for everyone but the owner,
-  caps that refuse (shared logs) or evict others' oldest (owned logs and chats) **[code]** (`log-contract/src/lib.rs`).
+  per-author caps, and a total cap that refuses (shared logs) or evicts others' entries (owned logs and chats)
+  **[code]** (`log-contract/src/lib.rs`).
 - **Merge in the update, validate without a clock**: `update_state` merges and refuses the whole update if anything is
   forged; `validate_state` reads no clock, since a validity that reads it differs per node **[code]**
   (`contract/src/lib.rs`) **[docs]** ([CONTEXT.md Decisions](../CONTEXT.md#decisions), TASK-062).
@@ -398,7 +409,8 @@ which reaches the fediverse, not websites **[docs]** (`tasks/129-stack-page.md`,
 - `:`-joined legacy signatures let a relayer move text across fields: v3 length-prefixed messages, TASK-010 **[code]**
   (`contract/src/lib.rs`).
 - A contract rebuild moves every key: `LEGACY` plus carry-forward, TASK-063 **[docs]**
-  ([CONTEXT.md Decisions](../CONTEXT.md#decisions)).
+  ([CONTEXT.md Decisions](../CONTEXT.md#decisions)). A contract refuses a pushed state whole, so records the new rules
+  refuse are filtered out first, TASK-148 **[code]** (`shared/legacyFilter.js`).
 - A validity that reads the clock differs per node: clock-free `validate_state`, TASK-062 **[docs]**
   ([CONTEXT.md Decisions](../CONTEXT.md#decisions)).
 - Full validation must fit the node's 5 s per call: 10,000 entries per log, TASK-118 **[code]**
@@ -432,19 +444,19 @@ which reaches the fediverse, not websites **[docs]** (`tasks/129-stack-page.md`,
 
 | Part | Directory | Design doc |
 |---|---|---|
-| Web app | [`ui/src/`](../ui/src/) | [README](../README.md), [CONTEXT.md](../CONTEXT.md) |
+| Web app | [`ui/src/`](../ui/src/) | [FEATURES.md](FEATURES.md), [CONTEXT.md](../CONTEXT.md) |
 | Contract wasm in the app | [`ui/src/wasm/`](../ui/src/wasm/) | [`ui/src/legacy.ts`](../ui/src/legacy.ts) |
 | Feed contract | [`contract/`](../contract/) | [`tasks/010-contract-v2-migration.md`](../tasks/010-contract-v2-migration.md) |
 | Log contract | [`log-contract/`](../log-contract/) | [CONTEXT.md Decisions](../CONTEXT.md#decisions) |
-| Media contract | [`media-contract/`](../media-contract/) | [README §3](../README.md#3-contract-compilation--testing) |
+| Media contract | [`media-contract/`](../media-contract/) | [Contract Compilation](DEVELOPMENT.md#contract-compilation--testing) |
 | Identity delegate | [`delegate/`](../delegate/) | [CONTEXT.md Device storage](../CONTEXT.md#device-storage) |
 | GhostKey | [`ghostkey-wasm/`](../ghostkey-wasm/) | — |
 | Shared protocol | [`shared/`](../shared/) | [CONTEXT.md Decisions](../CONTEXT.md#decisions) |
-| Container split | [`ui/scripts/heavy.mjs`](../ui/scripts/heavy.mjs), [`ui/scripts/split-freenet-dist.mjs`](../ui/scripts/split-freenet-dist.mjs), [`ui/freenet-assets.json`](../ui/freenet-assets.json) | [README §5](../README.md#5-publish-to-freenet) |
-| Desktop app | [`apps/desktop/`](../apps/desktop/) | [README §6](../README.md#6-launch-the-desktop-app-rust--freenet-node) |
-| Android app | [`apps/android/`](../apps/android/) | [README §6](../README.md#6-launch-the-desktop-app-rust--freenet-node) |
-| Terminal chat | [`ui/cli/`](../ui/cli/) | [README §7](../README.md#7-terminal-chat) |
-| Testnet and harness | [`ui/testnet/`](../ui/testnet/), [`ui/scripts/testnet.mjs`](../ui/scripts/testnet.mjs), [`ui/scripts/harness.mjs`](../ui/scripts/harness.mjs) | [README §8](../README.md#8-local-testnet-developers) |
+| Container split | [`ui/scripts/heavy.mjs`](../ui/scripts/heavy.mjs), [`ui/scripts/split-freenet-dist.mjs`](../ui/scripts/split-freenet-dist.mjs), [`ui/freenet-assets.json`](../ui/freenet-assets.json) | [Publish to Freenet](DEVELOPMENT.md#publish-to-freenet) |
+| Desktop app | [`apps/desktop/`](../apps/desktop/) | [Desktop App](DEVELOPMENT.md#launch-the-desktop-app-rust--freenet-node) |
+| Android app | [`apps/android/`](../apps/android/) | [Desktop App](DEVELOPMENT.md#launch-the-desktop-app-rust--freenet-node) |
+| Terminal chat | [`ui/cli/`](../ui/cli/) | [Terminal Chat](DEVELOPMENT.md#terminal-chat) |
+| Testnet and harness | [`ui/testnet/`](../ui/testnet/), [`ui/scripts/testnet.mjs`](../ui/scripts/testnet.mjs), [`ui/scripts/harness.mjs`](../ui/scripts/harness.mjs) | [Local testnet](TESTING.md#local-testnet-developers) |
 | Attester | [`attester/`](../attester/) | [`attester/README.md`](../attester/README.md) |
 | Archive | [`archive/`](../archive/) | [`archive/README.md`](../archive/README.md) |
 | Matrix bridge | [`bridge-matrix/`](../bridge-matrix/) | [`bridge-matrix/README.md`](../bridge-matrix/README.md) |

@@ -32,6 +32,7 @@ import { VISO_IDENTITY_CODE_HASH, visoIdentityInstance } from "./viso.ts";
 import { limiter } from "./limit.ts";
 import { CURRENT, legacyFor } from "./legacy.ts";
 import { compactLog, type LogEntry } from "./logfold.ts";
+import { sanitizeLegacyFeedState, sanitizeLegacyLogEntries } from "../../shared/legacyFilter.js";
 import { safeStorage } from "./storage.ts"; // the sandboxed web container has no localStorage
 import { nextDelay, resubscribeDelayMs, watchdog, STABLE_MS, WATCHDOG_TICK_MS } from "./reconnect.ts";
 export { resubscribeDelayMs };
@@ -585,9 +586,18 @@ export class FreenetNetwork {
       let carried = false;
       // each generation on its own, oldest first: one merged state could exceed the contract's limits and be refused whole
       for (let state of old.states.reverse()) {
-        // a log moves without what no longer counts (superseded state, an inbox's conversations): it stays small
-        const log = state as { entries?: Record<string, LogEntry> };
-        if (kind === "log" && log.entries) state = { ...log, entries: compactLog(id.slice("log:".length), log.entries) } as T;
+        // a log moves without what no longer counts (superseded state, an inbox's conversations) or what v4 rejects
+        if (kind === "log") {
+          const log = state as { entries?: Record<string, LogEntry> };
+          if (log.entries) {
+            const logName = id.slice("log:".length);
+            const cleaned = sanitizeLegacyLogEntries(logName, compactLog(logName, log.entries));
+            if (!Object.keys(cleaned).length) continue;
+            state = { ...log, entries: cleaned } as T;
+          }
+        } else {
+          state = sanitizeLegacyFeedState(state, id.slice("feed:".length)) as T;
+        }
         newest = state; // shown even if the push fails
         try {
           await this.push(id, state); // the current contract checks every record: a state it no longer accepts stays behind

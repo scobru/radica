@@ -5,7 +5,7 @@
 //   RADICA_CALL_FAKE_AUDIO=1 npm run app:testnet-headless -- --fresh --b --script ui/testnet/e2e/call-matrix.mjs
 // Each step reads the page through the harness's page client (`h.page`) and acts with real pointer/keyboard input
 // (`clickElement`, `h.type`, `h.key`). Not part of `npm test`: they need Linux, Xvfb and a testnet (the harness starts
-// both). See README "Local testnet (developers)".
+// both). See docs/TESTING.md "Local testnet (developers)".
 // `ci:e2e` (TASK-097) runs them as steps; a script that cannot run its check for a reason outside the app (e.g. a
 // download refused) calls `skip(h, reason)`: the step then reads "skipped: <reason>" instead of failing.
 

@@ -19,6 +19,7 @@ import {
   postMsg3,
   powBits,
   profileMsg4,
+  verifyAuthorSignature,
 } from "../src/crypto.ts";
 import { overlayFeed } from "../src/feedmerge.ts";
 import {
@@ -56,12 +57,12 @@ function makeSigner(seedByte: number): TestSigner {
   };
 }
 
-async function makeVisoSigner(personaSeed: number, appSeed: number, customBase?: string): Promise<TestSigner> {
+async function makeVisoSigner(personaSeed: number, appSeed: number, customBase?: string, appKey?: string): Promise<TestSigner> {
   const personaSk = new Uint8Array(32).fill(personaSeed);
   const personaPkBytes = ed.getPublicKey(personaSk);
   const pubkey = bytesToHex(personaPkBytes);
   const appSk = new Uint8Array(32).fill(appSeed);
-  const appPk = bytesToHex(ed.getPublicKey(appSk));
+  const appPk = appKey ?? bytesToHex(ed.getPublicKey(appSk));
   const base = customBase ?? `http://127.0.0.1:7509${appPath()}`;
   const challenge = `wd1.${appPk}.deadbeef01`;
   const ts = 1_700_000_000_000;
@@ -312,7 +313,7 @@ describe("feedVerify record verifiers", () => {
     assert.equal(await verifyFeedPost(alice.pubkey, "p2", postLeg), true);
     assert.equal(await verifyFeedPost(aliceViso.pubkey, "p3", postViso), true);
 
-    // 5. Comment (non-owner v3 with PoW, owner v3 without PoW, legacy, Viso)
+    // 5. Comment (non-owner v3 with PoW, owner v3 without PoW, legacy rejected, Viso)
     const cNonOwner = await signCommentV3(alice.pubkey, bob, "p1", "c1", "nice!");
     assert.ok(powBits(commentMsg3(alice.pubkey, cNonOwner)) >= FEED_POW_BITS);
     const cOwnerNoPow = await signCommentV3(alice.pubkey, alice, "p1", "c2", "owner reply", 1_101, false);
@@ -320,10 +321,11 @@ describe("feedVerify record verifiers", () => {
     const cViso = await signCommentV3(alice.pubkey, bobViso, "p1", "c4", "viso reply");
     assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bob.pubkey}:c1`, cNonOwner), true);
     assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${alice.pubkey}:c2`, cOwnerNoPow), true);
-    assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bob.pubkey}:c3`, cLeg), true);
+    assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bob.pubkey}:c3`, cLeg), false);
+    assert.equal(await verifyFeedComment(bob.pubkey, "p1", `${bob.pubkey}:c3`, cLeg), false); // cross-feed replay also rejected
     assert.equal(await verifyFeedComment(alice.pubkey, "p1", `${bobViso.pubkey}:c4`, cViso), true);
 
-    // 6. Like (non-owner v3 with PoW, owner v3 without PoW, legacy, Viso)
+    // 6. Like (non-owner v3 with PoW, owner v3 without PoW, legacy rejected, Viso)
     const lNonOwner = await signLikeV3(alice.pubkey, bob, "p1");
     assert.ok(powBits(likeMsg3(alice.pubkey, "p1", bob.pubkey, lNonOwner)) >= FEED_POW_BITS);
     const lOwnerNoPow = await signLikeV3(alice.pubkey, alice, "p1", true, 1_201, false);
@@ -331,7 +333,7 @@ describe("feedVerify record verifiers", () => {
     const lViso = await signLikeV3(alice.pubkey, bobViso, "p1");
     assert.equal(await verifyFeedLike(alice.pubkey, "p1", bob.pubkey, lNonOwner), true);
     assert.equal(await verifyFeedLike(alice.pubkey, "p1", alice.pubkey, lOwnerNoPow), true);
-    assert.equal(await verifyFeedLike(alice.pubkey, "p1", bob.pubkey, lLeg), true);
+    assert.equal(await verifyFeedLike(alice.pubkey, "p1", bob.pubkey, lLeg), false);
     assert.equal(await verifyFeedLike(alice.pubkey, "p1", bobViso.pubkey, lViso), true);
   });
 
@@ -369,6 +371,28 @@ describe("feedVerify record verifiers", () => {
     assert.equal(await verifyFeedComment(otherPersona.pubkey, "p1", `${wrongAppViso.pubkey}:c1`, badCom), false);
     const badLike = await signLikeV3(otherPersona.pubkey, wrongAppViso, "p1");
     assert.equal(await verifyFeedLike(otherPersona.pubkey, "p1", wrongAppViso.pubkey, badLike), false);
+  });
+
+  it("rejects a weak delegated app key across all 6 verifiers, though the signature itself verifies", async () => {
+    const identity = "01" + "00".repeat(31);
+    const weak: TestSigner = {
+      ...(await makeVisoSigner(60, 61, undefined, identity)),
+      sign: async () => identity + "00".repeat(32),
+    };
+    const pk = weak.pubkey;
+    assert.equal(await verifyAuthorSignature("any message", await weak.sign(""), pk, weak.cert), true);
+
+    const owner = makeSigner(62).pubkey;
+    const post = await signPostV3(weak, "p1");
+    const verdicts = {
+      profile: await verifyFeedProfile(pk, await signProfileV3(weak)),
+      following: await verifyFeedFollowing(pk, await signFollowingV3(weak, [owner])),
+      deletion: await verifyFeedDeletion(pk, "p0", await signDeletionV3(weak, "p0")),
+      post: await verifyFeedPost(pk, "p1", post),
+      comment: await verifyFeedComment(owner, "p1", `${pk}:c1`, await signCommentV3(owner, weak, "p1", "c1", "hi")),
+      like: await verifyFeedLike(owner, "p1", pk, await signLikeV3(owner, weak, "p1")),
+    };
+    assert.deepEqual(verdicts, { profile: false, following: false, deletion: false, post: false, comment: false, like: false });
   });
 
   it("rejects tampered fields, v3 delimiter re-splits, bad/missing sigs, wrong authors, and mismatched map keys", async () => {

@@ -14,7 +14,7 @@ import { RADICA_APP_PATH } from "../src/whoiam.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..", "..");
 const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
-const DIRECTORY = "96nKb99ypu3A9qRF8r2DKhUzpMSpDsFaULZc2SUbMwCe"; // what the default bridge mirrors (TASK-105)
+const DIRECTORY = "C1YAvpMCrMzAwKYdzFyaVF5nZTuGF1Y2nt1kgXPGgUP2"; // what the default bridge mirrors (TASK-148, log.wasm v4)
 
 test("the directory log id is the one the default bridge mirrors, and the guide names it", () => {
   assert.equal(productionDirectoryId(), DIRECTORY, "log.wasm changed: update this id, docs/SELF-HOSTING.md and every bridge's source");

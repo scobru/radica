@@ -32,7 +32,7 @@ const TABS: Record<string, string> = {
     identity-handle-claim-btn identity-handle-status`,
   access: `identity-key-section identity-backup-actions id-show-key-btn id-download-key-btn id-signout-btn id-secret-key-display
     identity-viso-actions id-viso-signout-btn identity-state-backup-section id-backup-download-btn id-backup-restore-btn
-    id-backup-file id-maintainer-notice-box id-notice-announce-btn id-notice-clear-btn identity-viso-signin-section
+    identity-legacy-section id-legacy-remove-btn id-backup-file id-maintainer-notice-box id-notice-announce-btn id-notice-clear-btn identity-viso-signin-section
     viso-url-input viso-signin-btn viso-use-official-btn viso-status-msg identity-create-section create-new-key-btn
     local-create-msg import-key-input import-key-btn local-import-msg identity-settings-link id-open-settings-btn`,
   devices: `identity-devices-section identity-devices-list`,
