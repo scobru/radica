@@ -91,6 +91,10 @@
             <svg viewBox="0 0 24 24" class="svg-icon icon-md"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span>Communities</span>
           </button>
+          <button class="rail-btn" id="open-rooms-btn" title="Rooms: groups and channels open to everyone">
+            <svg viewBox="0 0 24 24" class="svg-icon icon-md" aria-hidden="true"><path d="M3 21h18"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><circle cx="14.5" cy="12.5" r="1"/></svg>
+            <span>Rooms</span>
+          </button>
           <button class="rail-btn" id="open-articles-btn" title="Articles &amp; Newsletters (g a)">
             <svg viewBox="0 0 24 24" class="svg-icon icon-md"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
             <span>Articles</span>
@@ -1931,6 +1935,11 @@
           <p>Every card, and the video itself, has <b>Report</b> and <b>Hide author</b>. To post a video, use <b>＋ Post a video</b> (it opens the composer) or Moments, as before.</p>
         </details>
 
+        <details><summary>🚪 Rooms</summary>
+          <p><b>Rooms</b> in the left rail (behind <b>More</b> on small screens) lists the private groups and broadcast channels whose invite link was shared publicly by the person who created them, in a post, a profile bio or a community description. Search by name, filter <b>Groups</b> or <b>Channels</b>, then press <b>Join</b>. Every card has <b>Report</b> and <b>Hide author</b>.</p>
+          <p><b>To list your room</b>, put its invite link in one of those places; remove the link to take it off the page. A listed room is open to anyone who finds it, and people who already have the link can still join. Only what your node has read since you opened Radica is searched, so some rooms may be missing.</p>
+        </details>
+
         <details><summary>📻 Spore radio</summary>
           <p><b>Spore</b> is a desktop app for live peer-to-peer radio: get it from <b>Apps → Radio</b>. Paste a station link (<code>spore:radio:&lt;id&gt;</code>) in a post, chat or community message to show its radio card, or put it in your profile bio to show the card in your profile's <b>Connections</b> tab. <b>Tune In on Spore</b> opens the station in the Spore app.</p>
           <p>The card says <b>LIVE NOW</b>, <b>OFFLINE</b> or, when your node cannot read the station, <b>STATUS UNKNOWN</b>. It refreshes by itself, within about half a minute. With a Spore release that does not yet refresh its station while on air, a live station reads offline after 90 seconds; so does one whose computer clock is far off.</p>
@@ -2807,6 +2816,36 @@
         </div>
         <div id="tube-grid" class="tube-grid"></div>
         <p class="empty-state" id="tube-empty" hidden>No videos yet. Post one from the composer or Moments.</p>
+      </div>
+    </div>
+
+    <!-- Rooms: groups and channels whose creator shared the invite publicly (TASK-156) -->
+    <div id="rooms-modal" class="rail-page" style="display: none;" role="region" aria-label="Rooms">
+      <div class="modal-card music-page-card">
+        <div class="communities-page-header">
+          <div class="communities-header-title-wrap">
+            <h3 style="margin: 0; display: flex; align-items: center; gap: 8px;">
+              <svg viewBox="0 0 24 24" class="svg-icon icon-md" aria-hidden="true"><path d="M3 21h18"/><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17"/><circle cx="14.5" cy="12.5" r="1"/></svg>
+              <span>Rooms</span>
+            </h3>
+            <span class="communities-subtitle">Their creators shared the invite publicly: anyone who finds these rooms can join and read them.</span>
+          </div>
+          <div class="communities-header-actions">
+            <span class="moments-count-pill" id="rooms-count-pill"></span>
+            <button type="button" class="btn-secondary btn-sm" id="rooms-close-btn" title="Close Rooms" aria-label="Close Rooms">✕</button>
+          </div>
+        </div>
+        <div class="articles-toolbar">
+          <input type="search" id="rooms-search-input" class="comm-page-search" placeholder="Search rooms by name…" aria-label="Search rooms by name" autocomplete="off" />
+          <div class="articles-filter-tabs" id="rooms-filter-tabs" role="group" aria-label="Filter rooms">
+            <button type="button" class="articles-filter-btn active" data-rooms-tab="all" aria-pressed="true">All rooms</button>
+            <button type="button" class="articles-filter-btn" data-rooms-tab="groups" aria-pressed="false">Groups</button>
+            <button type="button" class="articles-filter-btn" data-rooms-tab="channels" aria-pressed="false">Channels</button>
+          </div>
+        </div>
+        <p class="rooms-status" id="rooms-status" role="status"></p>
+        <div id="rooms-grid" class="tube-grid"></div>
+        <p class="empty-state" id="rooms-empty" hidden></p>
       </div>
     </div>
 

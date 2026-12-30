@@ -111,6 +111,7 @@ export function foldCommunities(entries: LogEntry[], base: Community[]): Communi
           slug: m.id.slice(2),
           name: String(m.name ?? "").slice(0, 100),
           description: String(m.description ?? "").slice(0, COMMUNITY_DESC_MAX),
+          creator_description: String(m.description ?? "").slice(0, COMMUNITY_DESC_MAX),
           avatar_url: typeof m.avatar_url === "string" ? m.avatar_url : undefined,
           created_at: e.ts,
           creator: a,
@@ -124,6 +125,7 @@ export function foldCommunities(entries: LogEntry[], base: Community[]): Communi
       } else if (canEditCommunity(cur, a)) {
         cur.name = String(m.name ?? cur.name).slice(0, 100);
         cur.description = String(m.description ?? cur.description).slice(0, COMMUNITY_DESC_MAX);
+        if (a === norm(cur.creator) && m.description != null) cur.creator_description = cur.description;
         if (typeof m.avatar_url === "string") cur.avatar_url = m.avatar_url;
         if (typeof m.require_trusted_to_post === "boolean") cur.require_trusted_to_post = m.require_trusted_to_post;
       }

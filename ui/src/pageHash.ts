@@ -22,6 +22,7 @@ export const PAGE_NAMES = [
   "articles",
   "music",
   "tube",
+  "rooms",
   "blocklists",
   "debug",
   "welcome",

@@ -63,6 +63,7 @@ import { OldChats } from "./oldChats.ts";
 import { foldLegacyRemoved, keepOwnOldRecords, LegacySnapshot } from "./legacySnapshot.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
 import { PrivateRoomManager } from "./privateRooms.ts";
+import { isRoomControlEntry } from "./publicRooms.ts";
 import { shouldRefreshKeys } from "./chatSend.ts";
 import { shouldFetch, ownInboxPollDue, LIVE_RECHECK_MS, REFRESH_EVERY_MS, type Change } from "./refresh.ts";
 import { lightFeedAsync } from "./feedlight.ts";
@@ -204,6 +205,11 @@ const GENESIS: Community[] = [
   },
 ];
 
+// `peekRoomLog`: how long one read may take, and what is too big to check for a list of rooms.
+const PEEK_TIMEOUT_MS = 10_000;
+const PEEK_MAX_BYTES = 8 * 1024 * 1024;
+const PEEK_MAX_CONTROL = 2_000;
+
 /** Thrown by `updateProfile`: some fields were left out and the published ones could not be read. */
 export class ProfileUnreadError extends Error {}
 
@@ -319,6 +325,8 @@ export class FreenetClient {
     isConnected: () => this.isConnected,
     me: () => this.me,
     onPeerProfile: (owner, profile) => {
+      if (profile.bio) this.peerBios.set(owner, { bio: profile.bio, ts: profile.updated_at });
+      else this.peerBios.delete(owner);
       const prev = this.knownPeers[owner];
       const next = {
         display_name: profile.display_name || prev?.display_name || "",
@@ -364,6 +372,8 @@ export class FreenetClient {
     this.peerCache[id] = post;
   }
   public knownPeers: Record<string, { display_name: string; avatar_url?: string }> = {};
+  /** Bios of the verified profiles read this session (`ts`: when the profile was updated). */
+  public readonly peerBios = new Map<string, { bio: string; ts: number }>();
 
   constructor() {
     if (typeof BroadcastChannel !== "undefined") {
@@ -1900,6 +1910,18 @@ export class FreenetClient {
   /** Fetch a log (and subscribe to it), send it what only we have, then rebuild the state it feeds. */
   public refreshLog(name: string, force = false, urgent = false): Promise<void> {
     return this.logs.refresh(name, force, urgent);
+  }
+
+  /** The verified control entries (descriptors, joins, kicks...) of a room's log, read once: no subscription, nothing stored or
+   *  pushed, the room is not added to mine. Empty when nobody published it or it is too big to check; throws when the read fails. */
+  public async peekRoomLog(roomId: string): Promise<LogEntry[]> {
+    const name = `room/${roomId}`;
+    if (!this.isConnected) throw new Error("Not connected");
+    const res = await this.net.getRawWithKey(await contractKey(`log:${name}`), undefined, false, false, PEEK_TIMEOUT_MS);
+    if (!res || res.state.length > PEEK_MAX_BYTES) return [];
+    const entries = (JSON.parse(new TextDecoder().decode(res.state)).entries ?? {}) as Record<string, LogEntry>;
+    const control = Object.entries(entries).filter(([, e]) => isRoomControlEntry(e));
+    return control.length > PEEK_MAX_CONTROL ? [] : this.logs.verified(name, Object.fromEntries(control));
   }
 
   /** A followed log changed on the network: take the state or the new entries the node sent instead of fetching it again. */
