@@ -73,6 +73,22 @@ publishes `master` as it is. It needs one repository secret (Settings → Secret
 - Published means the **publish** job is green and its log says `Website published successfully!` or
   `Website updated successfully!`. A failed run can be repeated with **Re-run jobs**.
 
+### Mirror to Hive from GitHub Actions
+
+`.github/workflows/hive.yml` sends `master` to Radica's repository on Hive (git on Freenet) after each merge, and every hour
+opens a GitHub issue for each new pull request there. Reading needs no key; the push needs one repository secret:
+
+| Secret | Value |
+|---|---|
+| `HIVE_DEVICE_KEY` | the base64 of a Hive `device.key` made only for this (`git hive whoami` makes one in `%APPDATA%\hive` on Windows, `$XDG_CONFIG_HOME/hive` on Linux: point the variable at an empty folder first) |
+
+- Add the public key that `git hive whoami` prints as a maintainer in the repository's Settings on Hive. Removing it there
+  revokes the secret.
+- The push is never forced: commits that exist only on Hive stop it. Merge pull requests on GitHub, not on Hive.
+- What reaches Hive cannot be recalled.
+- A Hive repository holds 512 pushes. When Settings on Hive shows it filling up, run `git hive compact` in a full clone.
+- A fork sets its own `GATEWAY` and `HIVE_REPO`, and its name in the two `if:` lines.
+
 ## 3. Attester
 
 Follow [attester/README.md](../attester/README.md): Docker compose or CapRover.

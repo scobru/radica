@@ -1,13 +1,58 @@
-name: Hive probe
+name: Hive
+
+# TASK-170: sends master to Radica's repository on Hive (git on Freenet) after each merge, and opens a GitHub issue for
+# each new pull request there. A pull request here only runs the read half, which has no secrets and writes nothing.
+# Setup: docs/SELF-HOSTING.md, section 2.
 on:
+  push:
+    branches: [master]
+  schedule:
+    - cron: "23 * * * *"
   pull_request:
-    paths: [".github/workflows/hive.yml"]
+    paths:
+      - ".github/workflows/hive.yml"
+      - "ui/scripts/hive.sh"
+      - "ui/scripts/hive-pulls.mjs"
+      - "ui/scripts/wss-bridge.mjs"
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+env:
+  GATEWAY: wss://freenet-gateway.scobrudot.dev
+  HIVE_REPO: icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica
+
 jobs:
-  probe:
+  push:
+    if: github.repository == 'scobru/radica' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    concurrency:
+      group: hive-push
+    steps:
+      # master as it is now, so repeating an old run never goes back
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bash ui/scripts/hive.sh push
+        env:
+          HIVE_DEVICE_KEY: ${{ secrets.HIVE_DEVICE_KEY }}
+
+  pulls:
+    if: github.repository == 'scobru/radica' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: hive-pulls-${{ github.event_name }}
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -15,20 +60,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: |
-          set -x
-          export HOME=$(mktemp -d); mkdir -p $HOME/bin; export PATH=$HOME/bin:$PATH
-          f=$HOME/bin/git-remote-hive
-          curl -sSL --retry 2 -m 120 -o $f https://freenet-gateway.scobrudot.dev/v1/contract/web/Dj6zU2SM7SBGk6SsrHEP4o5NtQqi6tN4yiBUuY68thJn/git-remote-hive-linux-x86_64
-          ls -l $f; head -c 300 $f | strings | head
-          echo "ce8d09470021e55ac2a27fd62abf24dc1ab36d9cd67d2ca31a3ec80e4f6220e3  $f" | sha256sum -c
-          chmod +x $f; ln -s git-remote-hive $HOME/bin/git-hive
-          WSS_BRIDGE_USER_TOKEN=$(openssl rand -hex 32) node ui/scripts/wss-bridge.mjs wss://freenet-gateway.scobrudot.dev > addr &
-          sleep 3; cat addr
-          git config --global hive.node "$(cat addr)"
-          R=icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica
-          git hive whoami; find $HOME -name device.key -exec ls -l {} \; -exec sh -c 'wc -lc < {}; file {}; tr -c "\n" x < {} | head -c 200' \;
-          for a in '{"state":"all","kind":"pull","limit":100' '{"state":"closed","kind":"pull"'; do
-          { echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'; echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'; echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"issues","arguments":'"$a"',"repo":"'$R'"}}}'; sleep 15; } | timeout 60 git hive mcp | tail -1 || true
-          done
-          git hive compact --dry-run hive://$R || true
+      - run: bash ui/scripts/hive.sh pulls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' && '1' || '' }}
