@@ -7,7 +7,7 @@ on:
   push:
     branches: [master]
   schedule:
-    - cron: "23 * * * *"
+    - cron: "23 * * * *" # GitHub starts these hours late in this repository, so each merge checks too
   pull_request:
     paths:
       - ".github/workflows/hive.yml"
@@ -45,7 +45,7 @@ jobs:
           HIVE_DEVICE_KEY: ${{ secrets.HIVE_DEVICE_KEY }}
 
   pulls:
-    if: github.repository == 'scobru/radica' && github.event_name != 'push'
+    if: github.repository == 'scobru/radica'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
