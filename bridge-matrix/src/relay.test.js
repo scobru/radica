@@ -374,6 +374,12 @@ describe("account links: a code seen in public is used up", () => {
     w.take([say("@al:hs", line), say("@al:hs", "radica-unlink")]);
     assert.equal(settle(w.s, { [U]: req(h) }).length, 0);
   });
+  it("signs a badge only when the request asks for one", () => {
+    const w = start();
+    w.take([say("@al:hs", line)]);
+    settle(w.s, { [U]: req(h, { badge: false }) });
+    assert.deepEqual(w.rs.links[U], { ext: "@al:hs", h });
+  });
   it("a request that was evicted keeps the link", () => {
     const w = start();
     w.take([say("@al:hs", line)]);

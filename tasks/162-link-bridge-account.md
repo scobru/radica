@@ -48,7 +48,7 @@ Today a bridged line shows only the name typed on the other network, which anyon
 Out of scope: Telegram moderation (next task), several groups sharing one link, posting on the other network under the person's own account.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2026-12-30)
 
 ## Plan
 
@@ -120,7 +120,12 @@ Radica shows only the original line, linked. Each network has its own request, c
   > builder: `messengerInbox.ts` filters previews with `isRoomContentHidden(room, sender, id)` (built in `chatGlue.ts`), which drops `linked`: pass it on, or a hidden member's linked line still shows in the chat list. `freenet.visibleChat` already strips untrusted `linked`.
 - [x] [ui] ui-3 (after: core-4): Telegram / Matrix badges beside GitHub and Google (`badges.ts`, `main.ts`, icons); username with "checked on <date>" on the profile only; Remove in Identity
 - [x] [ui] ui-4 (after: ui-1, ui-2, ui-3): all 5 locales, The Guide (bridge section), `updates.ts`
-- [ ] [test] test-1 (after: core-1, core-4): `ui/tests/bridgeLink.test.ts`: live-link rule (pending, unlinked, other bridge, kicked member, kicked bridge, member posing as bridge, forged `linked` on a normal message, old lines), slots, hide/report on both, renewal keeps `exp`, badges (wrong network key, copied entry, newer owner wins, revocation, removed badge not republished, bad username), GitHub/Google badges unaffected
-- [ ] [test] test-2 (after: core-3): bridge tests in `bridge-matrix` and `bridge-telegram`: replayed code, copy by a second account, second member with a hash of the same secret, expired/far-future `exp`, line before request, gap then copy, full code list, relink across rooms, `radica-unlink`, evicted slot rewritten, restart keeps used codes, `sender_chat` refused, malformed code not relayed, no external id in any appended entry, both bridges in one room (code not cross-relayed, linked line forwarded plain)
+- [x] [test] test-1 (after: core-1, core-4): `ui/tests/bridgeLink.test.ts`: live-link rule (pending, unlinked, other bridge, kicked member, kicked bridge, member posing as bridge, forged `linked` on a normal message, old lines), slots, hide/report on both, renewal keeps `exp`, badges (wrong network key, copied entry, newer owner wins, revocation, removed badge not republished, bad username), GitHub/Google badges unaffected
+- [x] [test] test-2 (after: core-3): bridge tests in `bridge-matrix` and `bridge-telegram`: replayed code, copy by a second account, second member with a hash of the same secret, expired/far-future `exp`, line before request, gap then copy, full code list, relink across rooms, `radica-unlink`, evicted slot rewritten, restart keeps used codes, `sender_chat` refused, malformed code not relayed, no external id in any appended entry, both bridges in one room (code not cross-relayed, linked line forwarded plain)
   > builder: smoke checks already in `bridge-matrix/src/{relay,main}.test.js` ("account link"): used-up codes (refused sender, edit, far-future `exp`, full list), restart, one full link and unlink run.
-- [ ] [test] test-3 (after: all): `npm test`, `npm run build`, both bridge test suites, attester tests; `CHANGELOG.md`, `docs/FEATURES.md`; close the spec
+- [x] [test] test-3 (after: all): `npm test`, `npm run build`, both bridge test suites, attester tests; `CHANGELOG.md`, `docs/FEATURES.md`; close the spec
+  > tester (2026-12-30): each security rule was removed once in a copy (61 changes): every one makes a test fail. Added `ui/e2e/bridge-link.spec.ts` (linked line, Report and Hide author, Info).
+  > tester: one attester test, `imageScan.native.test.js`, fails here only because huggingface is blocked. Not run: a real Telegram group or Matrix homeserver, and the headless testnet.
+  > note, known limits: a code pasted by mistake in the *other* network's group can be copied from there to the right one while it is valid; a code first shown in a Telegram photo caption or in a Telegram edit is not seen by the bridge, so it is not used up. In both, `radica-unlink` or Unlink ends the wrong link.
+  > note, not from this task: `LogStore.take` (`ui/src/logStore.ts`) can drop an entry appended while it is checking signatures, for good if sending that entry also fails. It needs its own task.
+  > note, not from this task: an open group is redrawn from the room it was opened with (`ui/src/main.ts`, `syncBody`: `selectPrivateRoom(activeChatPrivateRoom, true)`), so a bridge or member added meanwhile, and its "Linked accounts" row, show only after opening the group again. Removals do show at once. This is what made "two bridges added, one kept" look like lost data: both are stored.
