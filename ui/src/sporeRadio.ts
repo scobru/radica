@@ -240,27 +240,68 @@ export function sporeRadioCard(caption: string): string {
   );
 }
 
+type GetState = (instance: string) => Promise<Uint8Array | null>;
+
+/** The room's station, read at most once per 30 s whoever asks; null when it cannot be read. */
+async function readRoom(id: string, get: GetState, clock: () => number): Promise<RadioStation | null> {
+  let room = rooms.get(id);
+  if (!room || clock() - room.at >= 30_000) {
+    const next = { at: clock(), station: room?.station ?? null, read: Promise.resolve() };
+    next.read = Promise.resolve()
+      .then(() => get(radioInstance(id)))
+      .then(parseRadioState, () => null)
+      .then((station) => void (next.station = station));
+    rooms.set(id, (room = next));
+  }
+  await room.read;
+  return room.station;
+}
+
+/** Watches rooms for a new broadcast. `check` returns those that went on air since the last pass (already on air at
+ *  the first read counts); off air for under 5 minutes is the same broadcast. Station text is untrusted. */
+export function createLiveRadioWatch() {
+  const onAir = new Map<string, number>(); // room id -> last time read online
+  let running = false;
+  return {
+    async check(
+      ids: string[],
+      get: GetState,
+      active: () => boolean,
+      clock: () => number = Date.now,
+    ): Promise<{ room: string; station: RadioStation }[]> {
+      if (running) return [];
+      running = true;
+      const started: { room: string; station: RadioStation }[] = [];
+      try {
+        // one after another: missing stations then hold one background slot, not all of them
+        for (const room of [...new Set(ids)].slice(0, 20)) {
+          if (!active()) break;
+          const station = await readRoom(room, get, clock);
+          if (!active()) break;
+          const status = radioStatus(station, clock());
+          if (station && status === "online") {
+            if (!onAir.has(room)) started.push({ room, station });
+            onAir.set(room, clock());
+          } else if (status === "offline" && clock() - (onAir.get(room) ?? 0) >= 300_000) onAir.delete(room);
+        }
+      } finally {
+        running = false;
+      }
+      return started;
+    },
+  };
+}
+
 /** Reads the rooms of the radio cards under `root` (each at most once per 30 s) and updates those cards in place. */
 export async function fillSporeRadio(
   root: ParentNode,
-  get: (instance: string) => Promise<Uint8Array | null>,
+  get: GetState,
   clock: () => number = Date.now,
 ): Promise<void> {
   await Promise.all(
     Array.from(root.querySelectorAll(".spore-radio-card[data-dj-key]"), async (card) => {
       const id = card.getAttribute("data-dj-key")!;
-      let room = rooms.get(id);
-      if (!room || clock() - room.at >= 30_000) {
-        const next = { at: clock(), station: room?.station ?? null, read: Promise.resolve() };
-        next.read = Promise.resolve()
-          .then(() => get(radioInstance(id)))
-          .then(parseRadioState, () => null)
-          .then((station) => void (next.station = station));
-        rooms.set(id, (room = next));
-      }
-      await room.read;
-
-      const { station } = room;
+      const station = await readRoom(id, get, clock);
       const status = radioStatus(station, clock());
       const badge = card.querySelector("[data-status]");
       // rewritten only on a change, so the live pulse does not restart on every pass

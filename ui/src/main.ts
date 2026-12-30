@@ -48,7 +48,7 @@ import { asocialCard, fillAsocial, asocialPersonOf, asocialProfileCard } from ".
 import { fhCard, fillFh, fhProfileCard } from "./fh.ts";
 import { wormholeCard, fillWormhole } from "./wormhole.ts";
 import { freetreeCard, freetreeProfileCard, parseFreetreeInput, setFreetreeNames } from "./freetree.ts";
-import { fillSporeRadio, getRadioInApp, hiddenStations, hideStation, listenInApp, lobbyInstance, parseLobbyStations, setInAppListen, setRadioInApp, sporeRadioCard, stationTarget, visibleStations } from "./sporeRadio.ts";
+import { createLiveRadioWatch, fillSporeRadio, getRadioInApp, hiddenStations, hideStation, listenInApp, lobbyInstance, parseLobbyStations, setInAppListen, setRadioInApp, sporeRadioCard, sporeRadioLink, stationTarget, visibleStations } from "./sporeRadio.ts";
 import { FREETUNES_RADIO_CHANNELS, type FreeTunesChannelId } from "./freetunesRadio.ts";
 import { hasRadioHost } from "./calls.ts";
 import { opusSupported } from "./opusPlayback.ts";
@@ -6624,6 +6624,31 @@ setInterval(() => {
   if (!document.hidden) void fillSporeRadio(document, (id) => freenet.appContract(id));
 }, 5000);
 
+// a box when someone I follow, with a station link in their bio, goes on air (TASK-157)
+const liveRadioWatch = createLiveRadioWatch();
+setInterval(async () => {
+  const active = () => !document.hidden && freenet.isNodeOnline && !!currentIdentity && !isMessengerMode();
+  if (!active()) return;
+  const roomOf = (pk: string) => sporeRadioLink(freenet.peerBios.get(pk)?.bio ?? "")?.djKey;
+  const mine = roomOf(currentIdentity!.pubkey);
+  const djs = new Map<string, string>(); // room id -> the first followed person who links it
+  for (const pk of followingKeys) {
+    const room = roomOf(pk);
+    if (room && room !== mine && !djs.has(room) && !isHiddenAuthor(pk)) djs.set(room, pk);
+  }
+  const started = await liveRadioWatch.check([...djs.keys()], (id) => freenet.appContract(id, false, false), active);
+  // never reported again, so a box found while the page was being hidden waits for the reader to come back
+  if (started.length && document.hidden) await new Promise((r) => document.addEventListener("visibilitychange", r, { once: true }));
+  for (const { room, station } of started) {
+    const pk = djs.get(room)!;
+    if (!followingKeys.includes(pk) || isHiddenAuthor(pk)) continue;
+    const name = getAuthorDisplayName(pk).slice(0, 80);
+    const stationName = maskText(station.station_name.trim().slice(0, 80));
+    const text = stationName ? t("{name} is live on Spore radio: {station}", { name, station: stationName }) : t("{name} is live on Spore radio", { name });
+    showToast(`📻 ${text}`, "info", 10_000, { label: t("Open profile"), run: () => void openUserProfile(pk, "connections") });
+  }
+}, 60_000);
+
 function renderProfileChannelCard(bio: string, authorPubkey: string, authorName: string): string {
   const INVITE_URL_RE = /(?:https?:\/\/[^\s<>"']*(?:[?#&]invitation=|[#&]river_invite=|[#&]join_room=)[^\s<>"']*|freenet:[^\s<>"']*(?:[?#&]invitation=|[#&]river_invite=|[#&]join_room=)[^\s<>"']*|#[^\s<>"']*(?:river_invite=|join_room=)[^\s<>"']*)/i;
   const match = INVITE_URL_RE.exec(bio);
@@ -6714,7 +6739,7 @@ async function openAuthorWallInFeed(pubkey: string) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" | "moments" | "videos" | "boards" | "comments" | "likes" = "posts") {
+async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" | "moments" | "videos" | "boards" | "comments" | "likes" | "connections" = "posts") {
   markSeen((n) => n.type === "follow" && n.from === pubkey);
   const isSelf = pubkey === currentIdentity?.pubkey;
   const uviewNameHtml = (displayName: string) => {

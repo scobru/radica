@@ -38,6 +38,20 @@
   transition: opacity 0.2s, transform 0.2s;
 }
 
+.toast-with-action {
+  flex-wrap: wrap;
+}
+
+.toast-with-action > span {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-with-action > button {
+  flex-shrink: 0;
+}
+
 .toast.toast-out {
   opacity: 0;
   transform: translateY(8px);
@@ -53,6 +67,18 @@
 
 .toast.toast-error {
   border-left: 4px solid var(--danger);
+}
+
+/* phones: above the tab bar; after the base rules, or they win */
+@media (max-width: 768px) {
+  #toast-container {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    left: 12px;
+    right: 12px;
+  }
+  .toast {
+    max-width: 100%;
+  }
 }
 
 @keyframes toast-in {

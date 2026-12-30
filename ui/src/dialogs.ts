@@ -163,14 +163,39 @@ function renderDialog(req: DialogRequest): Promise<DialogResult> {
 
 /** The two live regions are static in index.html: screen readers only announce text added to a region already on the
  *  page. Error toasts default to 6 s; explicit durations win. */
-export function showToast(message: string, type: ToastType = "info", duration = type === "error" ? 6000 : 3500) {
+export function showToast(
+  message: string,
+  type: ToastType = "info",
+  duration = type === "error" ? 6000 : 3500,
+  action?: { label: string; run: () => void },
+) {
   const toast = document.createElement("div");
   toast.className = `toast toast-${type}`;
-  toast.textContent = message;
+  if (action) {
+    toast.classList.add("toast-with-action");
+    const text = document.createElement("span");
+    text.textContent = message;
+    const button = (label: string, run?: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn-secondary btn-sm";
+      b.textContent = label;
+      b.onclick = () => {
+        toast.remove();
+        run?.();
+      };
+      return b;
+    };
+    const close = button("✕");
+    close.setAttribute("aria-label", t("Close"));
+    toast.append(text, button(action.label, action.run), close);
+  } else toast.textContent = message;
   document.getElementById(type === "error" ? "toast-alert" : "toast-status")!.appendChild(toast);
 
-  setTimeout(() => {
+  const leave = () => {
+    if (action && toast.matches(":hover, :focus-within")) return void setTimeout(leave, 2000);
     toast.classList.add("toast-out");
     setTimeout(() => toast.remove(), 200);
-  }, duration);
+  };
+  setTimeout(leave, duration);
 }

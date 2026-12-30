@@ -7,6 +7,7 @@ import {
   sporeRadioLink,
   sporeRadioCard,
   fillSporeRadio,
+  createLiveRadioWatch,
   parseRadioState,
   radioInstance,
   radioStatus,
@@ -385,4 +386,121 @@ test("sporeRadio: the Listen in Radica switch (IP warning accepted) is off by de
   assert.equal(getRadioInApp(), true);
   setRadioInApp(false);
   assert.equal(getRadioInApp(), false);
+});
+
+// ---- TASK-157: the watch behind the live radio box. The room cache is module-wide: every test has its own room ids ----
+
+const MIN = 60_000;
+const roomNames = (started: { room: string }[]) => started.map((s) => s.room);
+
+/** A watch over a fake network: `net` maps a room to its station at the time of the read, or null when unreadable. */
+function radioWatch(net: Record<string, object | null>) {
+  const asked: string[] = [];
+  const watch = createLiveRadioWatch();
+  const at = { now: NOW };
+  const byInstance = new Map(Object.keys(net).map((r) => [radioInstance(r), r]));
+  const get = async (i: string) => {
+    const room = byInstance.get(i)!;
+    asked.push(room);
+    return net[room] && state({ ts: at.now, ...net[room] });
+  };
+  const pass = async (minutes: number, rooms = Object.keys(net)) => {
+    at.now = NOW + minutes * MIN;
+    return roomNames(await watch.check(rooms, get, () => true, () => at.now));
+  };
+  return { net, asked, pass, watch, get };
+}
+const LIVE = { station_name: "Dub", live: true };
+const OFF = { station_name: "Dub", live: false };
+
+test("live radio watch: on air at the first read is reported once, with its station", async () => {
+  const w = radioWatch({ lw_first: LIVE });
+  const [got, ...rest] = await w.watch.check(["lw_first"], w.get, () => true, () => NOW);
+  assert.equal(rest.length, 0);
+  assert.equal(got.room, "lw_first");
+  assert.equal(got.station.station_name, "Dub");
+  for (let m = 1; m <= 10; m++) assert.deepEqual(await w.pass(m), [], `minute ${m}`);
+  assert.equal(w.asked.length, 11, "it kept reading");
+});
+
+test("live radio watch: off air first, then on air", async () => {
+  const w = radioWatch({ lw_later: OFF });
+  assert.deepEqual(await w.pass(0), []);
+  w.net.lw_later = LIVE;
+  assert.deepEqual(await w.pass(1), ["lw_later"]);
+});
+
+test("live radio watch: off air for under 5 minutes is the same broadcast, 5 minutes is a new one", async () => {
+  for (const [room, offAt, again] of [["lw_drop_short", 4.99, []], ["lw_drop_long", 5, ["lw_drop_long"]]] as const) {
+    const w = radioWatch({ [room]: LIVE });
+    assert.deepEqual(await w.pass(0), [room]);
+    w.net[room] = OFF;
+    assert.deepEqual(await w.pass(1), []);
+    assert.deepEqual(await w.pass(offAt), []);
+    w.net[room] = LIVE;
+    assert.deepEqual(await w.pass(6), again, room);
+  }
+});
+
+test("live radio watch: an unreadable state changes nothing, however long", async () => {
+  const w = radioWatch({ lw_unknown: null });
+  assert.deepEqual(await w.pass(0), [], "never read: not on air");
+  w.net.lw_unknown = LIVE;
+  assert.deepEqual(await w.pass(1), ["lw_unknown"]);
+  w.net.lw_unknown = null;
+  for (const m of [2, 5, 9]) assert.deepEqual(await w.pass(m), []);
+  w.net.lw_unknown = LIVE;
+  assert.deepEqual(await w.pass(10), [], "still the same broadcast");
+});
+
+test("live radio watch: a room listed twice is read and reported once, and only 20 rooms are read", async () => {
+  const w = radioWatch(Object.fromEntries(Array.from({ length: 22 }, (_, i) => [`lw_cap_${i}`, LIVE])));
+  const all = Object.keys(w.net);
+  assert.deepEqual(await w.pass(0, [all[0], all[0], ...all]), all.slice(0, 20));
+  assert.deepEqual(w.asked, all.slice(0, 20));
+});
+
+test("live radio watch: rooms are read one at a time, a failed one does not stop the rest, an overlapping call is refused", async () => {
+  const w = radioWatch({ lw_seq_a: LIVE, lw_seq_b: LIVE, lw_seq_c: LIVE });
+  const rooms = Object.keys(w.net);
+  let open = 0;
+  let most = 0;
+  const slow = async (i: string) => {
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 5));
+    open--;
+    if (i === radioInstance("lw_seq_b")) throw new Error("timeout");
+    return w.get(i);
+  };
+  const check = () => w.watch.check(rooms, slow, () => true, () => NOW);
+  const first = check();
+  assert.deepEqual(await check(), [], "one is running");
+  assert.deepEqual(roomNames(await first), ["lw_seq_a", "lw_seq_c"]);
+  assert.equal(most, 1);
+  assert.deepEqual(await w.pass(1), ["lw_seq_b"], "free again once the pass is over");
+});
+
+test("live radio watch: gone inactive, it reads nothing, and a station read meanwhile is still reported later", async () => {
+  const w = radioWatch({ lw_act_a: LIVE, lw_act_b: LIVE, lw_act_c: LIVE });
+  const rooms = Object.keys(w.net);
+  let active = false;
+  const check = (get = w.get) => w.watch.check(rooms, get, () => active, () => NOW);
+  assert.deepEqual(await check(), []);
+  assert.deepEqual(w.asked, []);
+
+  active = true;
+  const got = await check(async (i) => {
+    if (i === radioInstance("lw_act_b")) active = false; // the page is hidden while b is being read
+    return w.get(i);
+  });
+  assert.deepEqual(roomNames(got), ["lw_act_a"], "what was found before is not lost");
+  assert.deepEqual(w.asked, ["lw_act_a", "lw_act_b"], "c is not read");
+  assert.deepEqual(await w.pass(1), ["lw_act_b", "lw_act_c"]);
+});
+
+test("live radio watch: a card on screen and the watch share one read", async () => {
+  const w = radioWatch({ lw_shared: LIVE });
+  await fillSporeRadio(fakeCard("lw_shared").root, w.get, () => NOW);
+  assert.deepEqual(await w.pass(0), ["lw_shared"]);
+  assert.equal(w.asked.length, 1);
 });
