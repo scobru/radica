@@ -125,7 +125,7 @@ const { connect, getEntries, append, getFeed, getMedia, withTimeout, code, codeH
 
 // What the sweep moves (see sweep.js): "feed:<key>" and "log:<name>". Shared logs, and each directory member's own logs
 // (the names Radica writes as `<name>/<key>`). Chats and rooms are carried by their members when they open them.
-const SHARED_LOGS = ["people", "directory", "communities", "handles", "reports", "supporters", "supporter-claims", "supporter-receipts", "poh", "ghostkeys", "delegations", "post-edits", "greenhouse"];
+const SHARED_LOGS = ["people", "directory", "communities", "handles", "reports", "supporters", "supporter-claims", "supporter-receipts", "poh", "ghostkeys", "delegations", "bridge-badges", "post-edits", "greenhouse"];
 const OWNED_LOGS = ["inbox", "blocklist", "reactions", "devices", "wallets", "orto", "freetunes", "freetree", "fh", "delta", "asocial", "mailbox", "notices"];
 const parts = (id) => {
   const [kind, rest] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];

@@ -83,6 +83,33 @@ Without Docker (Node 22+, a local Freenet node): `cd attester && npm ci && cd ..
 
 [Matrix bridge](../bridge-matrix/README.md).
 
+## Link your account
+
+A member can tie their Telegram account to their Radica account: their lines then show in Radica with their Radica name and
+picture, always marked "via Telegram".
+
+1. In Radica: group -> **Info** -> **Linked accounts** -> **Link**. Radica shows a line, `radica-link <code>`, valid 10 minutes.
+2. Paste it, as a new message, in this group's Telegram group, from the account to link. The bridge does not relay it, works out the
+   link and answers in the Telegram group. A code works once: copying it afterwards does nothing.
+3. To undo: **Unlink** in Radica, or send `radica-unlink` from the linked account in the Telegram group (this ends that account's links in
+   every group of this bridge).
+
+- The code is refused, and a new one is needed, when it is late, when it comes from a bot, a channel or an anonymous admin, or when
+  the bridge may have missed messages after it was made.
+- Any line containing `radica-link` or `radica-unlink` is never relayed, in either direction.
+- That a member is linked is visible to whoever can read the group's log. The Telegram id is never in it; the username
+  only when the member chose to show it on their badge.
+- One link per account: linking it to another Radica account ends the first link.
+- Badges count only for the bridge keys pinned in Radica (`BRIDGE_ISSUERS` in `shared/protocol.js`); with your own bridge, linking
+  works and the badge choice is hidden.
+
+**What the operator holds.** `bridge.json`, next to `bridge.key`, stores the Telegram ids and usernames of linked people, codes waiting to be matched and
+the codes already used. It is private data: never share it. Back it up together with `bridge.key`: without it people must link
+again, and the bridge can no longer revoke the badges it signed.
+
+**Updating.** An older bridge relays the code in clear, so Radica shows the Link button only once the bridge announces support.
+Redeploy the bridge to turn it on; nothing to configure. If you go back to an older version, it drops the links from `bridge.json`.
+
 ## Settings
 
 | Variable | Default | |

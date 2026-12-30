@@ -5,7 +5,10 @@ import { mkdtemp, stat, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBridge, loadKey, publicKeyOf } from "./main.js";
+import { createHash } from "node:crypto";
 import * as R from "./relay.js";
+import { linkLine } from "../../shared/bridge.js";
+import { bridgeBadgeMessage, bridgeLinkMessage } from "../../shared/protocol.js";
 import { encryptRoomKeyForPeer, encryptWithSymmetricKey, decryptWithSymmetricKey } from "../../attester/src/roomCrypto.js";
 // Bare imports only resolve under attester/ (see core-8 note), so noble is imported by path.
 import * as ed from "../../attester/node_modules/@noble/ed25519/index.js";
@@ -238,6 +241,49 @@ describe("cross relay", () => {
     assert.equal(w.sent[0].body, "alice (Telegram): hi");
     assert.ok(w.sent[0].extra["org.radica.bridge"]);
     assert.match(w.sent[1].body, /^[0-9a-f]{8}: \[Telegram\] mallory: fake$/);
+  });
+});
+
+describe("account link (TASK-161)", () => {
+  it("announces support, links from a pasted code without relaying it, tags lines, then unlinks and revokes the badge", async () => {
+    const w = await world();
+    await w.addBridge();
+    await w.bridge.startup({});
+    await w.bridge.tick({});
+    const slot = () => w.bodies().filter((b) => b.type === "bridge_links").at(-1);
+    assert.deepEqual(slot(), { type: "bridge_links", roomId: RID, net: "matrix", links: {} });
+
+    const secret = "7".repeat(32);
+    const h = createHash("sha256").update(bridgeLinkMessage(RID, w.me, w.creator, secret)).digest("hex");
+    await new Promise((r) => setTimeout(r, 5));
+    const ask = (hash) => w.log.push({ author: w.creator, id: `rq${hash}`, ts: Date.now(), body: JSON.stringify({ type: "bridge_link", roomId: RID, bridge: w.me, h: hash, exp: Date.now() + 600_000, badge: true }) });
+    ask(h);
+    w.syncQ.push(inbound([mtext("$code", "@alice:hs", linkLine(secret, h)), mtext("$hi", "@alice:hs", "hi"), mtext("$bob", "@bob:hs", "yo")]));
+    await w.chat(w.creator, linkLine(secret, h));
+    await w.bridge.tick({});
+
+    const link = slot().links[w.creator];
+    assert.equal(link.h, h);
+    assert.equal(link.badge.user, "", "username only when asked for");
+    const signed = Buffer.from(bridgeBadgeMessage(w.creator, "matrix", link.badge));
+    assert.ok(await ed.verifyAsync(link.badge.sig, signed, w.me));
+    assert.deepEqual(w.mine().slice(1).map((m) => m.linked), [w.creator, undefined], "the code line is not relayed");
+    assert.equal(w.sent.length, 1, "nor the one typed in Radica");
+    assert.match(w.sent[0].body, /^alice is now linked to .* in Radica\. Not you\? Send radica-unlink here\.$/);
+    assert.ok(!JSON.stringify(w.log.filter((e) => e.author === w.me)).includes("@alice:hs"), "the external id is in no entry");
+
+    const n = w.log.length;
+    await w.bridge.tick({});
+    assert.equal(w.log.length, n, "nothing written again while nothing changed");
+
+    await new Promise((r) => setTimeout(r, 2));
+    ask("");
+    await w.bridge.tick({});
+    assert.deepEqual(slot().links, {});
+    const rev = w.bodies().find((b) => b.type === "bridge_badge");
+    assert.ok(rev.acct === link.badge.acct && rev.badge.ts > link.badge.ts);
+    assert.ok(await ed.verifyAsync(rev.badge.sig, Buffer.from(bridgeBadgeMessage(w.me, "matrix", rev.badge)), w.me));
+    assert.deepEqual(w.state.revoke, []);
   });
 });
 

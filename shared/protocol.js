@@ -19,6 +19,12 @@ export const RECEIPT_ISSUERS = Object.freeze([
 /** Keys trusted as handle observation-order oracles (`handle_attest` entries in `"handles"`). */
 export const HANDLE_ISSUERS = RECEIPT_ISSUERS;
 
+/** Bridge keys whose Telegram / Matrix badge counts, each for its own network only (TASK-161). */
+export const BRIDGE_ISSUERS = Object.freeze({
+  matrix: "9ce92944af4b0aec84c6f5b6262d6bd03b43639f6c9a1f66ccd1f5e1ea268be0",
+  telegram: "5efefe9c0764923f9ebddb74ef09d435dc65ce37592494272a666630b40a1ba5",
+});
+
 /** Shared PoW difficulty (leading zero bits of BLAKE3) for log v2 and feed v3 contracts. */
 export const LOG_POW_BITS = 12;
 
@@ -85,6 +91,16 @@ export function receiptMessageText(r) {
 /** Canonical HMAC input proving room-key possession when joining via invite link. */
 export function roomJoinProofMessage(roomId, pubkeyHex) {
   return `radica/room-join/v1|${roomId}|${String(pubkeyHex ?? "").toLowerCase()}`;
+}
+
+/** What a link request's `h` is the SHA-256 (hex) of; `secret` = the 32 hex chars only the member knows until they paste them. */
+export function bridgeLinkMessage(roomId, bridge, member, secret) {
+  return lp("radica/bridge-link/v1", [roomId, bridge, member, secret]);
+}
+
+/** What the bridge signs for a badge of `member` (for a revocation, its own key). */
+export function bridgeBadgeMessage(member, net, badge) {
+  return lp("radica/bridge-badge/v1", [member, net, badge.acct, badge.user, badge.ts]);
 }
 
 /** Binary message signed by Viso/whoiam: `"whoiam-connect-v1" || pk || u32le len || base || u32le len || challenge || u64le ts`. */

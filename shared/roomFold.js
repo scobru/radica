@@ -277,3 +277,56 @@ export function foldBlocklist(entries, curator, type = "block", initial = [], op
   }
   return out;
 }
+
+const HASH_RE = /^[0-9a-f]{64}$/;
+
+function confirmedLinks(links) {
+  const out = {};
+  for (const [member, v] of Object.entries(links && typeof links === "object" ? links : {})) {
+    if (!HASH_RE.test(member) || typeof v?.h !== "string" || !HASH_RE.test(v.h)) continue;
+    const b = v.badge;
+    const ok = b && typeof b.acct === "string" && /^[0-9a-f]{32}$/.test(b.acct) && typeof b.user === "string" && Number.isSafeInteger(b.ts) && typeof b.sig === "string";
+    out[member] = { h: v.h, ...(ok && { badge: { acct: b.acct, user: b.user, ts: b.ts, sig: b.sig } }) };
+  }
+  return out;
+}
+
+/**
+ * Account links (TASK-161) per bridge of the folded `room`: each author's newest `bridge_link` request, the bridge's newest
+ * `bridge_links` slot (`net` is "" until it announces support) and `live`, the only links anything may trust: a current,
+ * non-bridge member whose newest request has the hash the bridge confirmed. Look members up with `liveBridgeLink`.
+ */
+export function foldBridgeLinks(entries, room) {
+  const out = {};
+  for (const k of Object.keys(room?.bridges ?? {})) out[norm(k)] = { net: "", body: "", ts: 0, requests: {}, links: {}, live: {} };
+  if (!Object.keys(out).length) return out;
+  for (const { e, b } of parsedOrdered(entries)) {
+    const a = norm(e.author);
+    if (b.roomId !== room.id || !HASH_RE.test(a)) continue;
+    const own = Object.hasOwn(out, a);
+    if (b.type === "bridge_link" && !own && Object.hasOwn(out, norm(b.bridge))) {
+      out[norm(b.bridge)].requests[a] = {
+        h: typeof b.h === "string" && HASH_RE.test(b.h) ? b.h : "",
+        exp: Number.isFinite(b.exp) ? b.exp : 0,
+        badge: b.badge === true,
+        user: b.badge === true && b.user === true,
+        ts: e.ts,
+      };
+    } else if (b.type === "bridge_links" && own && (b.net === "matrix" || b.net === "telegram")) {
+      Object.assign(out[a], { net: b.net, body: e.body, ts: e.ts, links: confirmedLinks(b.links) });
+    }
+  }
+  const members = new Set((room.members ?? []).map(norm));
+  for (const info of Object.values(out)) {
+    for (const [m, l] of Object.entries(info.links)) {
+      if (members.has(m) && Object.hasOwn(info.requests, m) && info.requests[m].h === l.h) info.live[m] = l;
+    }
+  }
+  return out;
+}
+
+/** The live link of `member` with `bridge` in a `foldBridgeLinks` result, or null. */
+export function liveBridgeLink(links, bridge, member) {
+  if (typeof bridge !== "string" || typeof member !== "string" || !Object.hasOwn(links, bridge)) return null;
+  return Object.hasOwn(links[bridge].live, member) ? links[bridge].live[member] : null;
+}

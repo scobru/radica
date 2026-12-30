@@ -72,6 +72,8 @@ export function updatesToRooms(updates, log = () => {}) {
     room.timeline.events.push({
       type: "m.room.message",
       sender,
+      username: m.from?.username,
+      refused: !!(m.sender_chat || m.from?.is_bot), // may not link: anonymous admins and channels share one id
       event_id: `${chat}:${m.message_id}`,
       origin_server_ts: m.date * 1000,
       content: { msgtype: "m.text", body: m.text },
@@ -88,6 +90,7 @@ export const TELEGRAM_NET = {
     const body = String(event.content?.body ?? "").trim();
     return body ? relayText(name, body, "[Telegram]") : null;
   },
+  userOf: (event) => event.username,
   announcement:
     "🌉 This group is bridged to Telegram. The bridge reads messages in clear and posts them to a Telegram group, where Telegram can read them; remove the bridge member to stop it.",
   hint: telegramHint,

@@ -40,3 +40,9 @@ export declare function radicaToMatrix(
   roomId: string,
 ): MatrixSend | null;
 export declare function skipOutbound(sender: unknown, bridges: Record<string, unknown> | null | undefined): boolean;
+export declare const LINK_TTL_MS: number;
+export declare function isLinkLine(text: unknown): boolean;
+export declare function isUnlinkLine(text: unknown): boolean;
+export declare function linkLine(secret: string, h: string): string;
+export declare function linkCodes(text: unknown): { secret: string; prefix: string }[];
+export declare function cleanBridgeUser(net: string, user: unknown): string;

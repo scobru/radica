@@ -4,7 +4,10 @@
 import { msg, t } from "./i18n.ts";
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { roomJoinProofMessage } from "../../shared/protocol.js";
+import { linkCodes } from "../../shared/bridge.js";
+import { BRIDGE_ISSUERS, roomJoinProofMessage } from "../../shared/protocol.js";
+import { foldBridgeLinks, liveBridgeLink, type BridgeLinks } from "../../shared/roomFold.js";
+import { badgeSlot, BRIDGE_BADGES_LOG, createLinkCode, trustedLinks, verifyBridgeBadge, type BridgeNet } from "./bridge.ts";
 import { seedReadMark } from "./conversationState.ts";
 import {
   bytesToHex,
@@ -33,6 +36,15 @@ const ROOMS_STORAGE_KEY = "freenet_private_rooms";
 const RIVER_RETIRED = msg("River rooms are retired: this one is a read-only archive. Its owner can migrate it to a native room.");
 /** Group description cap (plaintext chars), checked on write and on read. */
 export const ROOM_DESCRIPTION_MAX = 500;
+
+/** A link request is written again when this old, so the log's per-author cap does not evict it. */
+// shortcut: a member writing more than 2,000 entries in a room within a week loses the link, shorten this if that happens.
+const LINK_RENEW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A link code pasted in Radica instead of the outside group would let any reader use it. */
+export function assertNoLinkCode(text: string): void {
+  if (linkCodes(text).length) throw new Error("This is a link code: send it from your Telegram or Matrix account in the bridged group, not here");
+}
 
 /** The River owner key of room `roomId` made by the holder of `identitySk` (how River rooms were keyed). */
 const riverOwnerVk = (identitySk: Uint8Array, roomId: string): string =>
@@ -64,6 +76,8 @@ export interface PrivateRoomDeps {
   logEntries: (name: string) => LogEntry[];
   logAppend: (name: string, body: object, opts?: { flush?: boolean }) => Promise<void>;
   refreshLog: (name: string, force?: boolean, urgent?: boolean) => Promise<void>;
+  /** Whether log `name` was read from the network this session. */
+  hasLoadedLog: (name: string) => boolean;
   logOfRoom: (roomId: string) => string;
   nodeGet: (key: string) => Promise<string | null>;
   nodePut: (key: string, value: string) => Promise<void>;
@@ -78,6 +92,8 @@ export interface PrivateRoomDeps {
   addNotification: (to: string, notif: Omit<NotificationItem, "id" | "timestamp" | "read">) => void;
   notifyListeners: () => void;
   now?: () => number;
+  /** Keys whose badges count, per network (tests). */
+  bridgeIssuers?: Readonly<Record<BridgeNet, string>>;
 }
 
 export class PrivateRoomManager {
@@ -88,6 +104,10 @@ export class PrivateRoomManager {
   private privateRoomKeyCache = new Map<string, Uint8Array>();
   /** Past room keys per `<me>|<roomId>`, valid while `logEntries` returns the same array (the raw log is unchanged). */
   private pastKeyCache = new Map<string, { entries: LogEntry[]; keys: Promise<Uint8Array[]> }>();
+  private linksCache = new Map<string, { entries: LogEntry[]; who: string; links: Record<string, BridgeLinks> }>();
+  private syncingLinks = new Set<string>();
+  /** Hashes of the links asked for in this session. */
+  private askedLinks = new Set<string>();
   private rememberedRooms = new Set<string>();
   private roomsReady: Promise<void> = Promise.resolve();
   private syncingAccess = false;
@@ -982,6 +1002,7 @@ export class PrivateRoomManager {
     replyTo?: string,
   ): Promise<ChatMessage> {
     if (room.river) throw new Error(t(RIVER_RETIRED));
+    assertNoLinkCode(text);
     if (room.is_channel) {
       const isOwner = identity.pubkey === room.creator;
       const isModerator = (room.moderators ?? []).includes(identity.pubkey);
@@ -1027,7 +1048,8 @@ export class PrivateRoomManager {
     void this.deps.refreshLog(`room/${room.id}`);
     const entries = this.deps.logEntries(`room/${room.id}`);
     const joins = this.deps.computeLogJoins(room.id, entries);
-    const messages = this.deps.visibleChat(room.id);
+    const messages = trustedLinks(this.deps.visibleChat(room.id), this.bridgeLinks(room));
+    void this.syncBridgeLinks(identity, room).catch((e) => console.warn("[PrivateRoom] bridge links:", e));
 
     const roomKey = await this.getPrivateRoomKey(identity, room);
     const rawList = !roomKey
@@ -1047,5 +1069,120 @@ export class PrivateRoomManager {
         );
     const list = filterChannelMessages(room, rawList);
     return [...list, ...joins].sort((a, b) => a.timestamp - b.timestamp);
+  }
+
+  /** Account links of the room's bridges (TASK-161), memoised while its log and its members stay the same. */
+  public bridgeLinks(room: PrivateRoom): Record<string, BridgeLinks> {
+    if (!room.bridges) return {};
+    const entries = this.deps.logEntries(`room/${room.id}`);
+    const who = JSON.stringify([room.members, Object.keys(room.bridges)]);
+    const hit = this.linksCache.get(room.id);
+    if (hit?.entries === entries && hit.who === who) return hit.links;
+    const links = foldBridgeLinks(entries, room);
+    this.linksCache.set(room.id, { entries, who, links });
+    return links;
+  }
+
+  /** Ask `bridge` to link my outside account: returns the one-time line to paste there. `badge` and `user` (show the username
+   *  too) count only for a bridge pinned for its network. */
+  public async startBridgeLink(
+    identity: UserIdentity,
+    room: PrivateRoom,
+    bridge: string,
+    opts: { badge?: boolean; user?: boolean } = {},
+  ): Promise<{ line: string; exp: number }> {
+    const net = this.bridgeLinks(room)[bridge]?.net;
+    if (!net) throw new Error("This bridge does not support linking");
+    const badge = !!opts.badge && this.issuers[net] === bridge;
+    const { line, h, exp } = createLinkCode(room.id, bridge, identity.pubkey, this.now());
+    this.askedLinks.add(h);
+    // a new request ends the old link, and with it the badge it gave
+    await this.withdrawLinkBadge(identity, room, bridge);
+    await this.deps.logAppend(
+      `room/${room.id}`,
+      { type: "bridge_link", roomId: room.id, bridge, h, exp, ...(badge && { badge: true, ...(opts.user && { user: true }) }) },
+      { flush: true },
+    );
+    this.deps.notifyListeners();
+    return { line, exp };
+  }
+
+  /** End my link with `bridge` (or cancel a waiting request) and withdraw the badge it gave. */
+  public async unlinkBridge(identity: UserIdentity, room: PrivateRoom, bridge: string): Promise<void> {
+    await this.withdrawLinkBadge(identity, room, bridge);
+    await this.deps.logAppend(`room/${room.id}`, { type: "bridge_link", roomId: room.id, bridge, h: "", exp: 0 }, { flush: true });
+    this.deps.notifyListeners();
+  }
+
+  /** Take my `net` badge off my profile, without needing the group. Links stay. */
+  public async removeBridgeBadge(identity: UserIdentity, net: BridgeNet, after = 0): Promise<void> {
+    const slot = badgeSlot(this.deps.logEntries(BRIDGE_BADGES_LOG), identity.pubkey, net);
+    await this.deps.logAppend(BRIDGE_BADGES_LOG, { type: "bridge_badge", net, badge: null, after: Math.max(slot.ts, after) }, { flush: true });
+    this.deps.notifyListeners();
+  }
+
+  private get issuers(): Readonly<Record<BridgeNet, string>> {
+    return this.deps.bridgeIssuers ?? BRIDGE_ISSUERS;
+  }
+
+  private async withdrawLinkBadge(identity: UserIdentity, room: PrivateRoom, bridge: string): Promise<void> {
+    const links = this.bridgeLinks(room);
+    const net = links[bridge]?.net;
+    const badge = liveBridgeLink(links, bridge, identity.pubkey)?.badge;
+    if (!net || !badge) return;
+    const mine = badgeSlot(this.deps.logEntries(BRIDGE_BADGES_LOG), identity.pubkey, net).badge;
+    if (mine && mine.acct !== badge.acct) return; // the badge is about another account of mine, linked elsewhere
+    await this.removeBridgeBadge(identity, net, badge.ts);
+  }
+
+  /** For my live links in `room`: write an old request again, and publish the badge the bridge signed, if I asked for one. */
+  public async syncBridgeLinks(identity: UserIdentity, room: PrivateRoom): Promise<void> {
+    const me = identity.pubkey;
+    const log = `room/${room.id}`;
+    const old = (bridge: string) => {
+      const links = this.bridgeLinks(room);
+      const req = liveBridgeLink(links, bridge, me) && links[bridge].requests[me];
+      return req && this.now() - req.ts > LINK_RENEW_MS ? req : null;
+    };
+    if (!this.deps.isConnected() || this.syncingLinks.has(room.id)) return;
+    this.syncingLinks.add(room.id);
+    try {
+      for (const bridge of Object.keys(this.bridgeLinks(room))) {
+        if (old(bridge)) {
+          await this.deps.refreshLog(log, true); // I may have unlinked on another device
+          const req = old(bridge);
+          if (req && this.deps.hasLoadedLog(log)) {
+            const { h, exp, badge, user } = req;
+            await this.deps.logAppend(log, { type: "bridge_link", roomId: room.id, bridge, h, exp, ...(badge && { badge }), ...(user && { user }) });
+          }
+        }
+        await this.publishLinkBadge(identity, room, bridge);
+      }
+    } finally {
+      this.syncingLinks.delete(room.id);
+    }
+  }
+
+  private async publishLinkBadge(identity: UserIdentity, room: PrivateRoom, bridge: string): Promise<void> {
+    const me = identity.pubkey;
+    /** The signed badge still to publish: read again after each wait, an unlink or a removal may have come in. */
+    const pending = () => {
+      const links = this.bridgeLinks(room);
+      const link = liveBridgeLink(links, bridge, me);
+      const net = links[bridge]?.net;
+      if (!link?.badge || !net || this.issuers[net] !== bridge) return null;
+      const req = links[bridge].requests[me];
+      if (!req.badge || (link.badge.user && !req.user)) return null; // never more than I agreed to show
+      return link.badge.ts > badgeSlot(this.deps.logEntries(BRIDGE_BADGES_LOG), me, net).ts ? { net, badge: link.badge, h: link.h } : null;
+    };
+    const first = pending();
+    if (!first || !(await verifyBridgeBadge(me, first.net, first.badge, this.issuers))) return;
+    await this.deps.refreshLog(BRIDGE_BADGES_LOG);
+    const now = pending();
+    if (!now || now.badge.sig !== first.badge.sig) return;
+    // An unread log could hold my removal of this badge. The first badge ever finds no log to read, so a link asked for just now is enough.
+    if (!this.deps.hasLoadedLog(BRIDGE_BADGES_LOG) && !this.askedLinks.has(now.h)) return;
+    await this.deps.logAppend(BRIDGE_BADGES_LOG, { type: "bridge_badge", net: now.net, badge: now.badge });
+    this.deps.notifyListeners();
   }
 }

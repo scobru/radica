@@ -62,7 +62,8 @@ import { FeedStore } from "./feedStore.ts";
 import { OldChats } from "./oldChats.ts";
 import { foldLegacyRemoved, keepOwnOldRecords, LegacySnapshot } from "./legacySnapshot.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
-import { PrivateRoomManager } from "./privateRooms.ts";
+import { assertNoLinkCode, PrivateRoomManager } from "./privateRooms.ts";
+import { BRIDGE_BADGES_LOG, bridgeAccounts, trustedLinks, verifiedBridgeBadges, type BridgeAccount, type BridgeBadges, type BridgeNet } from "./bridge.ts";
 import { isRoomControlEntry } from "./publicRooms.ts";
 import { shouldRefreshKeys } from "./chatSend.ts";
 import { shouldFetch, ownInboxPollDue, LIVE_RECHECK_MS, REFRESH_EVERY_MS, type Change } from "./refresh.ts";
@@ -348,6 +349,7 @@ export class FreenetClient {
     logEntries: (name) => this.logEntries(name),
     logAppend: (name, body, opts) => this.logAppend(name, body, opts),
     refreshLog: (name, force, urgent) => this.refreshLog(name, force, urgent),
+    hasLoadedLog: (name) => this.logs.hasLoaded(name),
     logOfRoom: (roomId) => this.logOfRoom(roomId),
     nodeGet: (key) => import("./delegate.ts").then((m) => m.nodeGet(key)),
     nodePut: (key, val) => import("./delegate.ts").then((m) => m.nodePut(key, val)),
@@ -800,7 +802,7 @@ export class FreenetClient {
   /** The social logs the feed needs and chat does not (the terminal chat loads them when a feed is opened). */
   public connectSocial(): Promise<unknown> {
     return Promise.allSettled(
-      ["communities", PEOPLE_LOG, "directory", "supporters", "ghostkeys", "poh", "delegations", "supporter-receipts", "post-edits", "reports"].map((l) => this.refreshLog(l, true)) // directory: learn who else is on the network, and publish my own entry; reports: fetch AI holds & moderation reports even in guest mode
+      ["communities", PEOPLE_LOG, "directory", "supporters", "ghostkeys", "poh", "delegations", BRIDGE_BADGES_LOG, "supporter-receipts", "post-edits", "reports"].map((l) => this.refreshLog(l, true)) // directory: learn who else is on the network, and publish my own entry; reports: fetch AI holds & moderation reports even in guest mode
     );
   }
 
@@ -1236,6 +1238,28 @@ export class FreenetClient {
   /** Publish my dual-signed Viso persona handoff certificate, or null to unlink it. */
   public setDelegationProof(proof: DelegationProofV1 | null): Promise<void> {
     return this.logAppend("delegations", { type: "delegation", proof });
+  }
+
+  /** Verified Telegram / Matrix badges per author (TASK-161). */
+  public bridgeBadges(): Promise<Map<string, BridgeBadges>> {
+    return this.logs.memo(BRIDGE_BADGES_LOG, BRIDGE_BADGES_LOG, (entries) => verifiedBridgeBadges(entries));
+  }
+
+  public removeBridgeBadge(identity: UserIdentity, net: BridgeNet): Promise<void> {
+    return this.privateRooms.removeBridgeBadge(identity, net);
+  }
+
+  /** The room's bridges that support linking, each with the state of my link. */
+  public bridgeAccounts(identity: UserIdentity, room: PrivateRoom): BridgeAccount[] {
+    return bridgeAccounts(this.privateRooms.bridgeLinks(room), identity.pubkey);
+  }
+
+  public startBridgeLink(identity: UserIdentity, room: PrivateRoom, bridge: string, opts?: { badge?: boolean; user?: boolean }): Promise<{ line: string; exp: number }> {
+    return this.privateRooms.startBridgeLink(identity, room, bridge, opts);
+  }
+
+  public unlinkBridge(identity: UserIdentity, room: PrivateRoom, bridge: string): Promise<void> {
+    return this.privateRooms.unlinkBridge(identity, room, bridge);
   }
 
   /** Publish a donation proof (RADICA-ZK-V1 token) for the attester bot, which answers in "supporter-receipts". */
@@ -3347,13 +3371,20 @@ export class FreenetClient {
 
   /** Messages in a room from other people newer than `since`. */
   public unreadCount(roomId: string, me: string, since: number): number {
-    return this.visibleChat(roomId).filter((m) => m.sender !== me && m.timestamp > since).length;
+    return this.visibleChat(roomId).filter((m) => m.sender !== me && m.linked !== me && m.timestamp > since).length;
   }
 
   private visibleChatCache = new Map<string, { stored: ChatMessage[]; cleared: number; burnedRaw: string | null; visible: ChatMessage[] }>();
 
-  /** Do not change the returned list: it is shared until the room's stored messages or its clear mark change. */
+  /** Do not change the returned list: it may be shared. `linked` is there only for live links (TASK-161). */
   public visibleChat(roomId: string): ChatMessage[] {
+    const messages = this.storedVisibleChat(roomId);
+    if (!messages.some((m) => m.linked !== undefined)) return messages;
+    const room = this.storedPrivateRooms().find((r) => r.id === roomId);
+    return trustedLinks(messages, room ? this.privateRooms.bridgeLinks(room) : {});
+  }
+
+  private storedVisibleChat(roomId: string): ChatMessage[] {
     const cleared = Number(localStorage.getItem(`freenet_chat_cleared_${roomId}`) || 0);
     const stored = this.readJson<ChatMessage[]>(`freenet_chat_${roomId}`, "[]"); // the same array until the stored text changes
     const secret = isSecretRoomId(roomId) && this.me;
@@ -3399,6 +3430,7 @@ export class FreenetClient {
       return;
     }
     this.refuseRiverArchive(roomId);
+    if (roomId.startsWith("privroom_")) assertNoLinkCode(newText);
     let encryptedText = newText;
 
     if (roomId.startsWith("privroom_")) {

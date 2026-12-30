@@ -121,6 +121,7 @@ export function filterRoomMessagesForNotifs(
       !m.system_event &&
       Boolean(m.sender) &&
       m.sender !== opts.me &&
+      m.linked !== opts.me &&
       m.timestamp > opts.lastSeen &&
       !isRoomMessageHidden(m, opts.room, { policy: opts.policy, held: opts.held, me: opts.me }),
   );

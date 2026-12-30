@@ -49,7 +49,7 @@ export const dismissNotice = (store: Pick<BackupStorageLike, "setItem">, id: str
 const BLOCKED = /^(radica_ed25519_seed|radica_app_key|radica_session|radica_read_keys|radica_signin_pending|radica_viso_|spruce_|radica_secret_sessions|radica_secret_device_|radica_legacy_probed|radica_log_generation|radica_dm_history_v2_|radica_feed_v4_)/;
 const UI_SETTINGS = new Set(["radica_mask_bad_words", "radica_circle_only", "radica_sound_enabled", "radica_nearby_visible"]);
 /** Logs shared by everyone: only my own entries travel. */
-const SHARED_LOGS = new Set(["handles", "post-edits", "communities", "supporters", "ghostkeys", "poh", "delegations"]);
+const SHARED_LOGS = new Set(["handles", "post-edits", "communities", "supporters", "ghostkeys", "poh", "delegations", "bridge-badges"]);
 const OWN_KEYS = ["freenet_feed_", "radica_profile_extras_", "radica_profile_", "freenet_dm_history_", "freenet_chat_peers_", "radica_post_draft_"];
 const OWN_PAIR_KEYS = ["freenet_chat_removed_", "freenet_room_left_", "radica_secret_removed_"]; // <prefix><me>_<other>
 const ROOM_KEYS = ["freenet_chat_cleared_", "freenet_chat_", "freenet_pin_", "radica_river_archive_", "radica_secret_active_ttl_"];
