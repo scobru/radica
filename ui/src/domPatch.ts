@@ -64,6 +64,23 @@ export function reconcileItems(container: HTMLElement, items: { key: string; htm
   for (const n of old.values()) if (!keep.has(n)) n.remove();
 }
 
+/** Before a redraw of `container`: returns what puts back the comment boxes in use (text, @mentions picked, caret, focus) if the redraw replaced them. */
+export function keepCommentBoxes(container: HTMLElement): () => void {
+  const focused = document.activeElement;
+  const kept = Array.from(container.querySelectorAll<HTMLTextAreaElement>(".comment-input"))
+    .filter((box) => box.value || box === focused)
+    .map((box) => ({ box, postId: box.form?.dataset.postId ?? "", sel: [box.selectionStart, box.selectionEnd] as const }));
+  return () => {
+    for (const { box, postId, sel } of kept) {
+      // the box itself moves: the picked mentions are tied to it
+      if (!box.isConnected) container.querySelector(`.comment-form[data-post-id="${CSS.escape(postId)}"] .comment-input`)?.replaceWith(box);
+      if (box !== focused || !box.isConnected || document.activeElement === box) continue;
+      box.focus();
+      box.setSelectionRange(sel[0], sel[1]);
+    }
+  };
+}
+
 // For small lists whose rows get listeners after each draw: an identical draw is skipped (the DOM and its listeners stay).
 const lastHtml = new WeakMap<Element, string>();
 export function setHtmlIfChanged(el: Element, html: string): boolean {

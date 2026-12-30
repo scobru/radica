@@ -642,17 +642,14 @@ export function initPostActions(deps: PostActionsDeps): void {
       const replyTo = replyBtn.dataset.replyTo;
       const replyAuthor = replyBtn.dataset.replyAuthor;
       if (!postId || !replyTo || !replyAuthor) return;
-      const scope = replyBtn.closest(".gram-card, .reddit-post-card");
+      const page = replyBtn.closest("#single-post-modal, #communities-modal") ?? document; // the same post can also be in the feed behind
       const postObj = S.timelinePosts.find((p) => p.id === postId && (!author || p.author === author));
       const raw = postObj?.comments[replyTo]?.text ?? "";
       const parsed = maskText(plainMentions(parseCommentReply(raw).text, getAuthorDisplayName)).replace(/\s+/g, " ").trim();
       const snippet = parsed.length > 72 ? `${parsed.slice(0, 72)}…` : parsed;
       activeCommentReply.set(postId, { key: replyTo, author: replyAuthor, snippet });
       redrawAfterCommentEdit(postId);
-      const updatedScope = (scope && document.contains(scope) ? scope : null)
-        ?? document.querySelector(`.gram-card[data-post-id="${CSS.escape(postId)}"]`)
-        ?? document.querySelector(`.comment-form[data-post-id="${CSS.escape(postId)}"]`);
-      updatedScope?.querySelector<HTMLTextAreaElement>(".comment-input")?.focus();
+      page.querySelector<HTMLTextAreaElement>(`.comment-form[data-post-id="${CSS.escape(postId)}"] .comment-input`)?.focus();
       return;
     }
     const cancelReply = (e.target as Element).closest<HTMLElement>(".comment-reply-cancel");

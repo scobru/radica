@@ -242,7 +242,7 @@ import { playPopSound, isSoundEnabled, toggleSoundEnabled } from "./sound.ts";
 import { isSeasonalEnabled, refreshSeasonal, setSeasonalEnabled } from "./seasonal.ts";
 import { startVersionCheck } from "./versionCheck.ts";
 import { guestPreferKeys, resolveFeedScope, type FeedScope, shouldHideUnjoinedCommunityPost, shouldStartInGuestMode } from "./guestMode.ts";
-import { reconcileItems, setHtmlIfChanged } from "./domPatch.ts";
+import { keepCommentBoxes, reconcileItems, setHtmlIfChanged } from "./domPatch.ts";
 import { initMobileNav, scheduleSyncMobileViewport, syncBackBridge } from "./mobileNav.ts";
 import { initMailGlue, openMailModal, selectMail, updateMailBadges } from "./mailGlue.ts";
 import { initIdentity, openIdentityModal, renderIdentityModal, openSettingsModal, renderMigrationBanners } from "./identity.ts";
@@ -3571,6 +3571,7 @@ function renderSinglePostContent(post: Post): void {
   const mediaId = `single-media-${post.id}`;
   const liveMedia = document.getElementById(mediaId);
   const keepMedia = liveMedia && singlePostBody.contains(liveMedia) && liveMedia.querySelector("video, .video-load:disabled") ? liveMedia : null;
+  const restoreCommentBoxes = keepCommentBoxes(singlePostBody);
   singlePostBody.innerHTML = buildPostCardHtml(post, {
     allKnownPosts,
     repostCounts,
@@ -3580,6 +3581,7 @@ function renderSinglePostContent(post: Post): void {
     singleView: true,
   });
   if (keepMedia) document.getElementById(mediaId)?.replaceWith(keepMedia);
+  restoreCommentBoxes();
 
   if (!singlePostListenersBound) {
     bindPostCardListeners(singlePostBody);
@@ -3969,9 +3971,7 @@ function renderTimeline() {
     );
   if (moreHtml) items.push({ key: "load-more", html: moreHtml });
   // a changed card is rebuilt (a new comment, "12m ago" turning "13m ago"): what is being typed in its comment box stays
-  const typing = Array.from(postsContainer.querySelectorAll<HTMLTextAreaElement>(".comment-input")).filter((i) => i.value);
-  const focused = document.activeElement instanceof HTMLTextAreaElement && document.activeElement.classList.contains("comment-input") ? document.activeElement : null;
-  const caret = focused?.selectionStart ?? null;
+  const restoreCommentBoxes = keepCommentBoxes(postsContainer);
   // a post being edited keeps its edit box (text, caret and focus) when its card is rebuilt under it
   const editing = Array.from(postsContainer.querySelectorAll<HTMLElement>(".edit-post-box")).map((box) => {
     const input = box.querySelector<HTMLTextAreaElement>("textarea")!;
@@ -4003,15 +4003,7 @@ function renderTimeline() {
       input.setSelectionRange(sel[0], sel[1]);
     }
   }
-  // the box itself moves into the new card: its text and the @mentions picked in it go along
-  for (const old of new Set([...typing, ...(focused ? [focused] : [])])) {
-    const now = old.isConnected ? null : document.getElementById(old.id);
-    if (now) now.replaceWith(old);
-  }
-  if (focused && document.activeElement !== focused && focused.isConnected) {
-    focused.focus();
-    if (caret !== null) focused.setSelectionRange(caret, caret);
-  }
+  restoreCommentBoxes();
   for (const pid of stagedCommentMedia.keys()) {
     renderCommentStaging(pid);
   }
@@ -4481,8 +4473,10 @@ document.addEventListener("click", (e) => {
 /** Draw one card again from scratch (the feed otherwise reuses an unchanged card's DOM, editor included). */
 function redrawCard(postId: string) {
   cardCache.delete(postId);
+  const restoreCommentBoxes = keepCommentBoxes(postsContainer); // here, before the card goes: renderTimeline would look too late
   document.getElementById(`card-${postId}`)?.remove(); // an identical html would keep the old node, editor and all
   renderTimeline();
+  restoreCommentBoxes();
   renderSinglePostIfOpen(postId);
 }
 
