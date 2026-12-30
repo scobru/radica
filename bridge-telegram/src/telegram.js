@@ -147,8 +147,8 @@ export function createTelegramClient({ token, moderation, fetch = globalThis.fet
     try {
       res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(params),
+        // fetch writes the multipart header itself, with its boundary
+        ...(params instanceof FormData ? { body: params } : { headers: { "content-type": "application/json" }, body: JSON.stringify(params) }),
         signal: AbortSignal.timeout(timeoutMs),
       });
       json = await res.json().catch(() => ({}));
@@ -219,5 +219,13 @@ export function createTelegramClient({ token, moderation, fetch = globalThis.fet
     },
     /** Plain text, no parse_mode. Telegram has no transaction id: `_txnId` and `_extra` are unused. */
     sendText: async (chatId, _txnId, body, _extra) => String((await call("sendMessage", { chat_id: chatId, text: body })).message_id),
+    /** One request for a JPEG and its caption (plain text, at most 1024 characters). */
+    async sendPhoto(chatId, bytes, caption) {
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("caption", caption);
+      form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "photo.jpg");
+      return String((await call("sendPhoto", form)).message_id);
+    },
   };
 }

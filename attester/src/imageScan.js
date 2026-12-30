@@ -10,6 +10,8 @@ const MAX_FETCH_FAILURES = 3;
 const URI_RE = /^(radica-media:[0-9a-f]{64}|data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+)$/;
 const failedFetches = new Map(); // hash -> count, this process only
 
+export const blake3Hex = (bytes) => bytesToHex(blake3(bytes));
+
 /** The owner's posts of the last 7 days that carry images: `{ key: "<author>:<id>", uris }`, newest first. */
 export function postImages(feedText, author, now = Date.now(), immune = new Set()) {
   if (immune.has(author)) return [];
@@ -39,13 +41,13 @@ export async function scanPosts(posts, { scores, getBytes, scan, limit = 10, log
     let worst = -1;
     for (const uri of uris) {
       const inline = uri.startsWith("data:") ? Buffer.from(uri.slice(uri.indexOf(",") + 1), "base64") : null;
-      const hash = inline ? bytesToHex(blake3(inline)) : uri.slice("radica-media:".length);
+      const hash = inline ? blake3Hex(inline) : uri.slice("radica-media:".length);
       if (scores[hash] === undefined) {
         if (left <= 0 || failedFetches.get(hash) >= MAX_FETCH_FAILURES) continue;
         left--;
         try {
           const bytes = inline ?? (await getBytes(hash));
-          if (!bytes || (!inline && bytesToHex(blake3(bytes)) !== hash)) {
+          if (!bytes || (!inline && blake3Hex(bytes) !== hash)) {
             failedFetches.set(hash, (failedFetches.get(hash) ?? 0) + 1);
             continue;
           }
@@ -61,6 +63,12 @@ export async function scanPosts(posts, { scores, getBytes, scan, limit = 10, log
     if (worst >= NSFW_BLOCK) flagged.push({ key, score: worst });
   }
   return flagged;
+}
+
+/** Any still image as a JPEG of the same size, transparency on white. Throws when it cannot be read. */
+export async function toJpeg(bytes) {
+  const { default: sharp } = await import("sharp");
+  return sharp(bytes, { limitInputPixels: 24e6 }).rotate().flatten({ background: "#fff" }).jpeg({ quality: 90 }).toBuffer();
 }
 
 async function load(cacheRoot, timeoutMs, log) {
