@@ -4,22 +4,29 @@
 // key, and each part has a moment of its life at which it appears. The Linfa only says how far along that life the
 // plant is, so a plant never reshuffles: it puts out the next leaf of the same tree. What appeared in the last week
 // is drawn as fresh growth.
-import { STAGES, stageOf, type Linfa, type SeasonInfo } from "./linfa.ts";
-import { msg, t, uiLang } from "./i18n.ts";
+import { RING, STAGES, stageOf, type Linfa, type SeasonInfo } from "./linfa.ts";
+import { msg, t, tn, uiLang } from "./i18n.ts";
 
-/** How far along its life a plant is (0 a seed, 1 full grown) for each age's threshold, and past the last age. */
-const LIFE = [0, 0.08, 0.3, 0.5, 0.7, 0.88];
-const FULL_GROWN = 700; // the Linfa at which the last leaf is out
+/** How far along its life a plant is (0 a seed, 1 full grown) at a Linfa: the first ages, then 700, when the last leaf is out. */
+const LIFE = [[0, 0], [1, 0.08], [12, 0.3], [40, 0.5], [120, 0.7], [300, 0.88], [700, 1]] as const;
+/** The later ages show as younger trees around it: from which Linfa, how far to the side, how big. */
+const COMPANIONS = [
+  { at: 1000, x: 72, scale: 0.42 },
+  { at: 2000, x: -74, scale: 0.5 },
+  { at: 2000, x: 104, scale: 0.56 },
+  { at: 4000, x: -108, scale: 0.6 },
+  { at: 4000, x: -44, scale: 0.36 },
+  { at: 4000, x: 46, scale: 0.34 },
+];
+const COMPANION_LINFA = 200; // how grown they are: a tree, not yet in flower
 
 /** The plant's life (0 to 1) at a Linfa: even steps inside each age, so the first points show the most. */
 export function lifeOf(total: number): number {
   const t = Math.max(0, total);
-  for (let i = STAGES.length - 1; i >= 0; i--) {
-    if (t < STAGES[i].at) continue;
-    const [to, life] = i + 1 < STAGES.length ? [STAGES[i + 1].at, LIFE[i + 1]] : [FULL_GROWN, 1];
-    return Math.min(1, LIFE[i] + ((t - STAGES[i].at) / (to - STAGES[i].at)) * (life - LIFE[i]));
-  }
-  return 0;
+  const i = LIFE.findIndex(([at]) => t < at);
+  if (i < 0) return 1;
+  const [[from, a], [to, b]] = [LIFE[i - 1], LIFE[i]];
+  return a + ((t - from) / (to - from)) * (b - a);
 }
 
 /** A repeatable random sequence from a persona's key (mulberry32 over a hash of the key). */
@@ -134,6 +141,35 @@ const leafPath = (s: number): string =>
  * Colours and motion are the page's (style.css, `.linfa-plant`).
  */
 export function plantSvg(seed: string, total: number, week = 0, season?: SeasonInfo): string {
+  const own = drawPlant(seed, total, week, season);
+  let { left, right, top } = own;
+  const around = COMPANIONS.filter((c) => total >= c.at).map(({ x, scale }, i) => {
+    const c = drawPlant(`${seed}:${i}`, COMPANION_LINFA, 0, season);
+    left = Math.min(left, CX + x + (c.left - CX) * scale);
+    right = Math.max(right, CX + x + (c.right - CX) * scale);
+    top = Math.min(top, GROUND + (c.top - GROUND) * scale);
+    return `<g class="linfa-companion" transform="translate(${f(CX + x - CX * scale)} ${f(GROUND - GROUND * scale)}) scale(${scale})">${c.roots}${c.crown}</g>`;
+  });
+
+  // the picture closes in on a young plant and steps back for a tree, standing on the bottom edge
+  const { life, bottom, season: s } = own;
+  const side = Math.max(44, 2 * Math.max(CX - left, right - CX), bottom - top) + 10;
+  const mound = around.length ? Math.max(CX - left, right - CX) * 0.95 : Math.min(side * 0.42, 14 + 60 * life);
+  const dip = Math.min(side, 230); // a wide wood stands on a flat soil
+  return (
+    `<svg class="linfa-plant season-${s}" viewBox="${f(CX - side / 2)} ${f(bottom + 5 - side)} ${f(side)} ${f(side)}" role="img" aria-label="${t("A plant")}">` +
+    around.join("") +
+    own.roots +
+    `<path class="linfa-soil" d="M${f(CX - mound)} ${GROUND + 1}Q${CX} ${f(GROUND - dip * 0.035)} ${f(CX + mound)} ${GROUND + 1}Q${CX} ${f(GROUND + dip * 0.05)} ${f(CX - mound)} ${GROUND + 1}Z"/>` +
+    own.fallen +
+    own.seed +
+    own.crown +
+    `</svg>`
+  );
+}
+
+/** One plant, in the drawing's own units: its pieces and how far they reach. */
+function drawPlant(seed: string, total: number, week: number, season?: SeasonInfo) {
   const currentSeason = season ?? { season: "spring", daysInactive: 0, vitality: 1, label: "Active" };
   const life = lifeOf(total);
   const before = week > 0 ? lifeOf(total - week) : Infinity; // what was there a week ago: the rest is fresh
@@ -229,24 +265,21 @@ export function plantSvg(seed: string, total: number, week = 0, season?: SeasonI
   // a seed lies in the soil until the first Linfa wakes it
   const seedHtml = total < STAGES[1].at ? `<g class="linfa-seed" transform="translate(${CX} ${GROUND + 4}) rotate(-24)"><ellipse rx="7.5" ry="4.6"/><path d="M-5 0.6Q0 -2.4 5 0.2"/></g>` : "";
 
-  // the picture closes in on a young plant and steps back for a tree, standing on the bottom edge
-  const side = Math.max(44, 2 * Math.max(CX - left, right - CX), bottom - top) + 10;
-  const mound = Math.min(side * 0.42, 14 + 60 * life);
-  return (
-    `<svg class="linfa-plant season-${currentSeason.season}" viewBox="${f(CX - side / 2)} ${f(bottom + 5 - side)} ${f(side)} ${f(side)}" role="img" aria-label="${t("A plant")}">` +
-    `<g class="linfa-roots">${roots.join("")}</g>` +
-    `<path class="linfa-soil" d="M${f(CX - mound)} ${GROUND + 1}Q${CX} ${f(GROUND - side * 0.035)} ${f(CX + mound)} ${GROUND + 1}Q${CX} ${f(GROUND + side * 0.05)} ${f(CX - mound)} ${GROUND + 1}Z"/>` +
-    (fallenLeaves.length ? `<g class="linfa-fallen-leaves">${fallenLeaves.join("")}</g>` : "") +
-    seedHtml +
-    `<g class="linfa-crown">${wood.join("")}${leaves.join("")}${blooms.join("")}</g>` +
-    `</svg>`
-  );
+  return {
+    left, right, top, bottom, life,
+    season: currentSeason.season,
+    roots: `<g class="linfa-roots">${roots.join("")}</g>`,
+    fallen: fallenLeaves.length ? `<g class="linfa-fallen-leaves">${fallenLeaves.join("")}</g>` : "",
+    seed: seedHtml,
+    crown: `<g class="linfa-crown">${wood.join("")}${leaves.join("")}${blooms.join("")}</g>`,
+  };
 }
 
 const HOW = [
   msg("Linfa is the sap of a plant. Your node counts it from the posts, comments and likes it holds: nothing is stored, so nobody can write themselves a number."),
   msg("Answering someone's post counts most (3), then being reposted (3), being answered (2), a like received (1), a like given (½)."),
   msg("Posting only grows the first leaves: one for each day posted, thirty at most."),
+  msg("There is no last level: past the Forest, a new ring every 1,000 Linfa."),
   msg("And it flows through roots: the people you follow count whole, their friends half, strangers a quarter and only a little in all. So two readers can see two different plants."),
 ];
 
@@ -264,7 +297,7 @@ export function linfaPanel(who: string, l: Linfa, mine: boolean): string {
       ? mine ? t("Tree is resting in winter dormancy ({n}d). Post, reply or like to awaken spring sap!", { n: season.daysInactive }) : t("Resting in winter dormancy ({n}d inactive).", { n: season.daysInactive })
       : isAutumn
         ? mine ? t("Autumn sap slowing ({n}d inactive). Post or reply to revive full spring bloom!", { n: season.daysInactive }) : t("Autumn rest ({n}d inactive).", { n: season.daysInactive })
-        : s.next ? t("{n} more to {stage}", { n: n(Math.max(0.1, s.next.at - l.total)), stage: t(s.next.name).toLowerCase() }) : t("Full grown, and still growing.");
+        : s.next ? t("{n} more to {stage}", { n: n(Math.max(0.1, s.next.at - l.total)), stage: t(s.next.name).toLowerCase() }) : t("{n} more to the next ring", { n: n(Math.max(0.1, (1 - s.progress) * RING)) });
 
   const badgeHtml = isDormant
     ? `<span class="linfa-season-badge dormant" title="${t("{n} days inactive — winter dormancy", { n: season.daysInactive })}">${t("❄️ Dormant ({n}d)", { n: season.daysInactive })}</span>`
@@ -272,12 +305,14 @@ export function linfaPanel(who: string, l: Linfa, mine: boolean): string {
       ? `<span class="linfa-season-badge autumn" title="${t("{n} days inactive — autumn slowdown", { n: season.daysInactive })}">${t("🍂 Autumn")}</span>`
       : "";
 
+  const ringsHtml = s.rings ? `<span class="linfa-season-badge rings">🪵 ${tn(s.rings, "{n} ring", "{n} rings")}</span>` : "";
+
   const part = (label: string, v: number) => `<li><span>${label}</span><b>${n(v)}</b></li>`;
   return (
     `<div class="linfa-panel">` +
     `<div class="linfa-pot">${plantSvg(who, l.total, l.week, season)}</div>` +
     `<div class="linfa-info">` +
-    `<div class="linfa-stage"><span>${t(s.name)}</span>${badgeHtml}</div>` +
+    `<div class="linfa-stage"><span>${t(s.name)}</span>${ringsHtml}${badgeHtml}</div>` +
     `<div class="linfa-count"><b>${n(l.total)}</b> Linfa${l.week > 0 ? ` <span class="linfa-week">${t("+{n} this week", { n: n(l.week) })}</span>` : ""}</div>` +
     `<div class="linfa-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(s.progress * 100)}" aria-label="${t("Way to the next age")}"><span style="width: ${Math.round(s.progress * 100)}%"></span></div>` +
     `<div class="linfa-next">${next}</div>` +

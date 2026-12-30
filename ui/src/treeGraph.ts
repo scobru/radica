@@ -9,7 +9,7 @@ import { repostCountsOf } from "./repost.ts";
 import { parseArticleCaption } from "./articles.ts";
 import { freetunesArtistLink, freetunesLink, FT_TREE_PREFIX } from "./freetunes.ts";
 import { likers, type Community, type Post, type PostCategory } from "./types.ts";
-import { msg, t } from "./i18n.ts";
+import { msg, t, tn } from "./i18n.ts";
 
 export type TreeViewMode = "full" | "canopy" | "roots";
 export type TreeScope = "all" | "following";
@@ -172,7 +172,9 @@ const TREE_STAGES = [
   { at: 60, name: msg("Sapling"), height: 78, girth: 12.5 },
   { at: 180, name: msg("Young Tree"), height: 98, girth: 16 },
   { at: 500, name: msg("Canopy Tree"), height: 118, girth: 20 },
-  { at: 1500, name: msg("Ancient Yggdrasil"), height: 136, girth: 24 },
+  { at: 1500, name: msg("Majestic Tree"), height: 136, girth: 24 },
+  { at: 5000, name: msg("Sacred Tree"), height: 148, girth: 27 },
+  { at: 15000, name: msg("Ancient Yggdrasil"), height: 154, girth: 28 }, // the tallest that fits the view
 ] as const;
 
 const CATEGORY_BOUGHS: Record<PostCategory, { id: string; slug: string; label: string }> = {
@@ -230,20 +232,18 @@ export function computeNetworkTreeStage(
   }
   const cur = TREE_STAGES[index];
   const next = TREE_STAGES[index + 1] ?? null;
+  // past the last stage there is no ceiling: one ring each time the score doubles
+  const rings = next ? 0 : Math.floor(Math.log2(vitalityScore / cur.at));
   const progress = next
     ? clamp((vitalityScore - cur.at) / Math.max(1, next.at - cur.at))
-    : 1;
+    : vitalityScore / (cur.at * 2 ** rings) - 1;
 
-  const trunkHeight = next
-    ? cur.height + (next.height - cur.height) * progress
-    : cur.height + Math.min(18, (vitalityScore - cur.at) / 180);
-  const trunkGirth = next
-    ? cur.girth + (next.girth - cur.girth) * progress
-    : cur.girth + Math.min(4, (vitalityScore - cur.at) / 400);
+  const trunkHeight = next ? cur.height + (next.height - cur.height) * progress : cur.height;
+  const trunkGirth = next ? cur.girth + (next.girth - cur.girth) * progress : cur.girth;
 
   return {
     index,
-    name: t(cur.name),
+    name: rings ? `${t(cur.name)} · ${tn(rings, "{n} ring", "{n} rings")}` : t(cur.name),
     nextName: next ? t(next.name) : null,
     progress,
     vitalityScore,
@@ -1161,7 +1161,7 @@ export function renderTreeSvg(
 
   const canopyGlow =
     mode !== "roots"
-      ? `<circle class="tree-canopy-glow" cx="0" cy="${round1(-stage.trunkHeight - 60)}" r="${round1(125 + stage.index * 26)}" fill="url(#tree-canopy-grad)"/>`
+      ? `<circle class="tree-canopy-glow" cx="0" cy="${round1(-stage.trunkHeight - 60)}" r="${round1(125 + Math.min(stage.index, 5) * 26)}" fill="url(#tree-canopy-grad)"/>`
       : "";
 
   return (
@@ -1198,7 +1198,7 @@ export function renderTreeInspectorHtml(
     const pct = Math.round(stage.progress * 100);
     const nextHint = stage.nextName
       ? t("{pct}% toward <b>{stage}</b>", { pct, stage: escapeHtml(stage.nextName) })
-      : t("Maximum botanical canopy reached — keep growing leaves!");
+      : t("{pct}% toward the next ring", { pct });
 
     return (
       `<div class="tree-insp-card">` +

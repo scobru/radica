@@ -130,7 +130,7 @@ export const MIN_TRUSTED_RECEIVED = 2;
 /**
  * Sybil-resistant Greenhouse vote weight derived from `who`'s Linfa.
  * Ignores Tier-0 strangers and caps unilateral activity (`given`, `posting`) relative to trusted feedback received,
- * returning 0 below Sapling (12), 1 for Sapling/Young tree (12+), 2 for Tree (120+), and 3 for Elder tree (300+).
+ * returning 0 below Sapling (12), 1 for Sapling/Young tree (12+), 2 for Tree (120+), and 3 for Elder tree and every later age (300+).
  */
 export function linfaGreenhouseWeight(posts: Post[], who: string, trust: Trust, now = Date.now()): number {
   const { acts, postDays } = gains(posts, who);
@@ -161,12 +161,19 @@ export const STAGES = [
   { at: 40, name: msg("Young tree") },
   { at: 120, name: msg("Tree") },
   { at: 300, name: msg("Elder tree") },
+  { at: 1000, name: msg("Millennial tree") },
+  { at: 2000, name: msg("Grove") },
+  { at: 4000, name: msg("Forest") },
 ] as const;
+/** Past the last age there is no ceiling: one growth ring for each of these. */
+export const RING = 1000;
 
-/** The age a Linfa has reached, the next one, and how far along it is (0 to 1; 1 at the last age). */
-export function stageOf(total: number): { index: number; name: string; next: { at: number; name: string } | null; progress: number } {
+/** The age a Linfa has reached, the next one, and how far along it is (0 to 1). At the last age `next` is null, and the way is to the next ring. */
+export function stageOf(total: number): { index: number; name: string; next: { at: number; name: string } | null; progress: number; rings: number } {
   let index = 0;
   while (index + 1 < STAGES.length && total >= STAGES[index + 1].at) index++;
   const next = STAGES[index + 1] ?? null;
-  return { index, name: STAGES[index].name, next, progress: next ? (total - STAGES[index].at) / (next.at - STAGES[index].at) : 1 };
+  const past = total - STAGES[index].at;
+  const rings = next ? 0 : Math.floor(past / RING);
+  return { index, name: STAGES[index].name, next, progress: next ? past / (next.at - STAGES[index].at) : past / RING - rings, rings };
 }
