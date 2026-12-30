@@ -100,12 +100,12 @@ Icon button `#global-search-btn` right after `#feed-search-input` (`index.html:1
 Every new text goes in `de`, `es`, `fr`, `it`, `pt`: `static.ts` (markup), `main.ts` (script), `guide.ts` (Guide). Enforced by `i18nBuild.test.ts:24-31` (same keys everywhere and **exact counts**, 3396 app and 288 guide: update them) and `e2e/i18n.spec.ts`. `i18n.test.ts` tests the engine only. `guide.test.ts` refuses `<input>`, `**` and backticks in the Guide; `noNativeDialogs.test.ts` needs no change. Counts to raise by one: `popupFocus.test.ts:42` (14) and `e2e/popup-focus.spec.ts` (13).
 
 ## Tasks
-- [ ] [core] core-1: `globalSearch.ts` as in the Plan, `hashtagsIn` and `plainCaption` in `caption.ts` (`trendingTags` uses the first).
-- [ ] [core] core-2: `roomsPage.ts`: `listed(communities)` and `open(query?)`.
-- [ ] [core] core-3: `shortcuts.ts`: Ctrl/Cmd+K, `getActiveView`, and the `Ctrl + K` entry in `SHORTCUTS_LIST` ("Search everything", Navigation).
-- [ ] [ui] ui-1: `index.html` and CSS: button, dialog, row in the shortcuts window (`Ctrl` + `K`, `messenger-hide`), both themes, all widths of the Plan.
-- [ ] [ui] ui-2: `globalSearchDialog.ts` (after: core-1, ui-1).
-- [ ] [ui] ui-3: `main.ts`: `initGlobalSearch` wiring, openers, shared Clover URL, WoT cover condition of `:3165-3170` made a function for the card and `isCovered`, feed box by author name and handle (after: core-1, core-2, ui-2).
-- [ ] [ui] ui-4: texts: a line in the dialog that messages and mail are never searched, Guide ("Search beyond Radica" no longer only posts, "Keyboard shortcuts"), `updates.ts`, 5 locales (after: ui-1, ui-2, ui-3).
+- [x] [core] core-1: `globalSearch.ts` as in the Plan, `hashtagsIn` and `plainCaption` in `caption.ts` (`trendingTags` uses the first).
+- [x] [core] core-2: `roomsPage.ts`: `listed(communities)` and `open(query?)`.
+- [x] [core] core-3: `shortcuts.ts`: Ctrl/Cmd+K, `getActiveView`, and the `Ctrl + K` entry in `SHORTCUTS_LIST` ("Search everything", Navigation).
+- [x] [ui] ui-1: `index.html` and CSS: button, dialog, row in the shortcuts window (`Ctrl` + `K`, `messenger-hide`), both themes, all widths of the Plan.
+- [x] [ui] ui-2: `globalSearchDialog.ts` (after: core-1, ui-1).
+- [x] [ui] ui-3: `main.ts`: `initGlobalSearch` wiring, openers, shared Clover URL, WoT cover condition of `:3165-3170` made a function for the card and `isCovered`, feed box by author name and handle (after: core-1, core-2, ui-2).
+- [x] [ui] ui-4: texts: a line in the dialog that messages and mail are never searched, Guide ("Search beyond Radica" no longer only posts, "Keyboard shortcuts"), `updates.ts`, 5 locales (after: ui-1, ui-2, ui-3).
 - [ ] [test] test-1: `tests/globalSearch.test.ts` (accents, ranking, limits, key prefix, page names in Italian and English, every page of `index.html` but Welcome and Profile in `SEARCH_PAGES`, each rule of `visibleSearchPosts` with my own posts kept, masking, no invite link or key in any row, room dedupe), `shortcuts.test.ts` (Ctrl+K in a textarea, with a page open, repeat, IME, Messenger, toggle), `roomsPage.test.ts` (`listed` makes no read and follows a new hide; `open(query)`), `caption.test.ts`; raise the counts (after: core-1..3, ui-4).
 - [ ] [test] test-2: `e2e/global-search.spec.ts`: Ctrl+K from a half-written post, find a person and a post, Enter, draft kept; Escape returns the focus, also over the shortcuts window and with a More menu open; a hidden author is not found; a room not joined opens Rooms without joining; 320px without overflow, both themes. Then `npm test`, `npm run build`, `npm run e2e`, `CHANGELOG.md`, `docs/FEATURES.md`, close the spec (after: test-1).

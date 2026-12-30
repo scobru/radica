@@ -372,17 +372,30 @@ export function linkCard(caption: string): string {
   return "";
 }
 
+/** The hashtags of a text, as written, repeats included. A `#` inside a link is no hashtag. */
+export const hashtagsIn = (text: string): string[] => Array.from(text.replace(LINK_RE, " ").matchAll(TAG_RE), (m) => m[1]);
+
+// invite parameters, 64-hex keys and hashes, and Radica's own `radica-…:` references
+const DATA_TOKEN_RE = /(?:join_room|river_invite|invitation|auth_state)=|[0-9a-f]{64}|radica-[a-z-]+:/i;
+/** A caption as one line of plain text, without links or data tokens: an invite link carries the room key, so no part of one may stay. */
+export const plainCaption = (text: string, nameOf: NameOf = keyName): string =>
+  plainMentions(text.replace(MD_IMG_RE, " "), nameOf)
+    .replace(LINK_RE, " ")
+    .split(/\s+/)
+    .filter((word) => word && !DATA_TOKEN_RE.test(word))
+    .join(" ");
+
 /**
  * The hashtags most used in `posts` over the last `days`, counted by distinct authors (one account repeating a tag
- * cannot push it), with at least two authors each. Case-insensitive; shown as first written. A `#` inside a link is no hashtag.
+ * cannot push it), with at least two authors each. Case-insensitive; shown as first written.
  */
 export function trendingTags(posts: { author: string; caption: string; timestamp: number }[], now = Date.now(), max = 8, days = 7): string[] {
   const authors = new Map<string, { tag: string; who: Set<string> }>();
   for (const p of posts) {
     if (now - p.timestamp > days * 86_400_000) continue;
-    for (const m of (p.caption || "").replace(LINK_RE, " ").matchAll(TAG_RE)) {
-      const k = m[1].toLowerCase();
-      const e = authors.get(k) ?? { tag: m[1], who: new Set<string>() };
+    for (const tag of hashtagsIn(p.caption || "")) {
+      const k = tag.toLowerCase();
+      const e = authors.get(k) ?? { tag, who: new Set<string>() };
       e.who.add(p.author);
       authors.set(k, e);
     }

@@ -516,6 +516,10 @@ const main: Record<string, string> = {
   "Successfully joined broadcast channel \"{name}\"!": "Du bist dem Broadcast-Kanal „{name}“ beigetreten!",
   "Successfully joined private room \"{name}\"!": "Du bist dem Privaten Raum „{name}“ beigetreten!",
   "Failed to join room: {error}": "Beitritt zum Raum fehlgeschlagen: {error}",
+  // Global search
+  "Pages": "Seiten",
+  "Hashtags": "Hashtags",
+  "Could not search. Close and try again.": "Suche fehlgeschlagen. Schließe sie und versuche es erneut.",
 };
 
 export default main;

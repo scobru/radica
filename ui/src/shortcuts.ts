@@ -30,6 +30,7 @@ export const SHORTCUTS_LIST: ShortcutItem[] = [
   { keyLabel: "g a", category: "Navigation", description: "Go to Articles & Newsletters" },
   { keyLabel: "g y", category: "Navigation", description: "Go to Music (FreeTunes Stream)" },
   { keyLabel: "g e", category: "Navigation", description: "Go to Apps Launcher (Freenet Ecosystem)" },
+  { keyLabel: "Ctrl + K", category: "Navigation", description: "Search everything" },
   { keyLabel: "?", category: "Navigation", description: "Open Keyboard Shortcuts Help" },
 
   // Feed & Posts
@@ -102,14 +103,15 @@ export type ActiveView =
   | "shortcuts"
   | "other-modal";
 
+const isVisible = (id: string): boolean => {
+  const el = document.getElementById(id);
+  return !!el && el.style.display !== "none" && el.style.display !== "";
+};
+
 /** Identifies which view or tab is currently open on screen. */
 export function getActiveView(): ActiveView {
   if (isShortcutsModalOpen()) return "shortcuts";
-
-  const isVisible = (id: string) => {
-    const el = document.getElementById(id);
-    return !!el && el.style.display !== "none" && el.style.display !== "";
-  };
+  if (isVisible("global-search-modal")) return "other-modal"; // before the page under it
 
   if (isVisible("notifs-modal")) return "notifs";
   if (isVisible("chat-modal")) return "chat";
@@ -626,6 +628,15 @@ export function stepChatConversation(direction: "next" | "prev"): boolean {
 // ---- Master Keyboard Event Dispatcher ----
 
 export function handleKeyboardShortcut(e: KeyboardEvent): boolean {
+  // Global search (Ctrl+K / Cmd+K), also while typing in a field
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k" && !imeComposing(e) && !isMessengerAppMode()) {
+    e.preventDefault(); // the browser's own Ctrl+K
+    if (e.repeat) return true;
+    showGotoHud(false);
+    document.getElementById(isVisible("global-search-modal") ? "global-search-close-btn" : "global-search-btn")?.click();
+    return true;
+  }
+
   // 1. Handle Escape
   if (e.key === "Escape") {
     if (isGotoActive()) {

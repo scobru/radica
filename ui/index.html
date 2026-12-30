@@ -179,6 +179,9 @@
             </div>
           </div>
           <input type="text" id="feed-search-input" class="nav-search-input" placeholder="Search posts or #tags..." />
+          <button type="button" class="btn-secondary btn-sm head-search-btn" id="global-search-btn" title="Search everything (Ctrl+K)" aria-label="Search everything" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
           <!-- phones only: the right panel (communities) has no room beside the feed, this opens it instead -->
           <button type="button" class="btn-secondary btn-sm head-panel-btn" id="head-panel-btn" title="Communities" aria-label="Communities">
             <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -1865,7 +1868,9 @@
         </details>
 
         <details><summary>🔎 Search beyond Radica</summary>
-          <p>The search box above the Feed looks through Radica posts only. While it has text, <b>Search all of Freenet</b> appears under it and opens the same query on <b>Clover Search</b>, a community search engine, in a new tab. Nothing is sent to it until you click.</p>
+          <p>Press <kbd>Ctrl</kbd> + <kbd>K</kbd> (<kbd>Cmd</kbd> + <kbd>K</kbd> on a Mac) on any page, or the magnifying glass beside the Feed's search box, to look for people, posts, hashtags, communities, rooms and Radica's pages in one place. The arrow keys move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes. A room you are not in opens on the <b>Rooms</b> page, where you choose whether to join.</p>
+          <p>It finds only what Radica has already loaded on this device, and leaves out what the Feed hides from you. Rooms you are not in can be found once you have opened <b>Rooms</b>. Direct messages, room messages and mail are never searched.</p>
+          <p>The search box above the Feed filters its posts by text, hashtag, place or author. While either search has text, <b>Search all of Freenet</b> opens the same query on <b>Clover Search</b>, a community search engine, in a new tab. Nothing is sent to it until you open it.</p>
         </details>
 
         <details><summary>🌱 Linfa and reposts</summary>
@@ -2209,7 +2214,7 @@
         </details>
 
         <details><summary>⌨️ Keyboard shortcuts</summary>
-          <p>Control Radica with your keyboard: press <kbd>?</kbd> anywhere to open the shortcuts cheat sheet. Navigate posts with <kbd>j</kbd> and <kbd>k</kbd>, like with <kbd>l</kbd>, reply with <kbd>c</kbd>, search with <kbd>/</kbd>, compose with <kbd>n</kbd>, jump across sections with <kbd>g</kbd> followed by a key, and control music with <kbd>Space</kbd>.</p>
+          <p>Control Radica with your keyboard: press <kbd>?</kbd> anywhere to open the shortcuts cheat sheet. Navigate posts with <kbd>j</kbd> and <kbd>k</kbd>, like with <kbd>l</kbd>, reply with <kbd>c</kbd>, search everything with <kbd>Ctrl</kbd> + <kbd>K</kbd> or this page with <kbd>/</kbd>, compose with <kbd>n</kbd>, jump across sections with <kbd>g</kbd> followed by a key, and control music with <kbd>Space</kbd>.</p>
           <div style="margin-top: 10px;">
             <button type="button" class="btn-secondary btn-sm" id="guide-shortcuts-btn">View all keyboard shortcuts (?)</button>
           </div>
@@ -3506,6 +3511,7 @@
           <div class="shortcuts-section">
             <div class="shortcuts-section-title">Navigation (from any view)</div>
             <div class="shortcuts-grid">
+              <div class="shortcut-row messenger-hide"><span class="shortcut-label">Search everything</span><span class="shortcut-keys"><kbd>Ctrl</kbd> + <kbd>K</kbd></span></div>
               <div class="shortcut-row messenger-hide"><span class="shortcut-label">Home / Timeline</span><span class="shortcut-keys"><kbd>g</kbd> <kbd>h</kbd></span></div>
               <div class="shortcut-row"><span class="shortcut-label">Chat &amp; Direct Messages</span><span class="shortcut-keys"><kbd>g</kbd> <kbd>c</kbd></span></div>
               <div class="shortcut-row messenger-hide"><span class="shortcut-label">Mail &amp; Inbox</span><span class="shortcut-keys"><kbd>g</kbd> <kbd>m</kbd></span></div>
@@ -3566,6 +3572,20 @@
 
     <!-- HUD indicator for two-key sequence -->
     <div id="keyboard-goto-hud" class="keyboard-hud" style="display: none;" role="status" aria-live="polite"></div>
+
+    <!-- Global search (TASK-167): globalSearchDialog.ts fills the list -->
+    <div id="global-search-modal" class="modal-overlay" style="display: none; z-index: 2750;" role="dialog" aria-modal="true" aria-labelledby="global-search-title">
+      <div class="modal-card gsearch-card focus-spot" tabindex="-1">
+        <div class="gsearch-head">
+          <h3 id="global-search-title">Search everything</h3>
+          <button type="button" class="btn-secondary btn-sm" id="global-search-close-btn" aria-label="Close search">✕</button>
+        </div>
+        <input type="text" id="global-search-input" class="gsearch-input" role="combobox" aria-expanded="false" aria-controls="global-search-list" aria-autocomplete="list" aria-labelledby="global-search-title" aria-describedby="global-search-note" placeholder="People, posts, rooms, pages…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
+        <div id="global-search-list" class="gsearch-list" role="listbox" aria-labelledby="global-search-title"></div>
+        <p id="global-search-status" class="gsearch-status" role="status"></p>
+        <p id="global-search-note" class="gsearch-note">Finds only what Radica has already loaded. Your messages and mail are never searched.</p>
+      </div>
+    </div>
 
     <!-- Curated Board Picker Modal (TASK-007) -->
     <div id="board-picker-modal" class="modal-overlay" style="display: none; z-index: 2500;" role="dialog" aria-modal="true" aria-label="Save to Board">

@@ -197,18 +197,22 @@ export function createRoomsPage(deps: RoomsPageDeps) {
     else if ((r = at("hide"))) deps.hideAuthor(r.share.sharer);
   });
   grid.addEventListener("toggle", () => paint(), true); // toggle does not bubble
+  const selectTab = (next: typeof tab) => {
+    tab = next;
+    tabs.querySelectorAll<HTMLButtonElement>("[data-rooms-tab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.roomsTab === next);
+      b.setAttribute("aria-pressed", String(b.dataset.roomsTab === next));
+    });
+  };
   tabs.addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-rooms-tab]");
     if (!btn) return;
-    tab = btn.dataset.roomsTab as typeof tab;
-    tabs.querySelectorAll<HTMLButtonElement>("[data-rooms-tab]").forEach((b) => {
-      b.classList.toggle("active", b === btn);
-      b.setAttribute("aria-pressed", String(b === btn));
-    });
+    selectTab(btn.dataset.roomsTab as typeof tab);
     paint();
   });
+  const closeMenus = () => openMenus().forEach((d) => (d.open = false)); // left open by the keyboard, one would hold the results back
   search.addEventListener("input", () => {
-    openMenus().forEach((d) => (d.open = false)); // left open by the keyboard, it would hold the results back
+    closeMenus();
     paint();
   });
 
@@ -218,8 +222,13 @@ export function createRoomsPage(deps: RoomsPageDeps) {
   });
 
   return {
-    /** From the rail: a new opening, with its own read allowance. */
-    open(): void {
+    /** A new opening, with its own read allowance. `query` (global search) lists the rooms of that name, in every tab. */
+    open(query?: string): void {
+      if (query !== undefined) {
+        search.value = query;
+        selectTab("all");
+        closeMenus();
+      }
       for (const [id, at] of readAt) {
         if (Date.now() - at < VERDICT_MS) continue;
         readAt.delete(id);
@@ -231,6 +240,12 @@ export function createRoomsPage(deps: RoomsPageDeps) {
       ready = false;
       paint();
       render();
+    },
+    /** The rooms already verified this session, under the moderation of now, for the global search. Reads nothing; never the link or the key. */
+    async listed(communities: Community[]): Promise<{ id: string; name: string; is_channel: boolean }[]> {
+      if (!verdicts.size) return [];
+      const rooms = await listPublicRooms(collectRoomShares({ ...deps.getSources(), communities }), verdicts);
+      return rooms.map(({ share, name, is_channel }) => ({ id: share.roomId, name: maskText(name), is_channel }));
     },
     render,
   };
