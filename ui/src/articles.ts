@@ -2,6 +2,7 @@
 // Pure logic (zero DOM dependencies) so it can be unit-tested in Node.
 import { t } from "./i18n.ts";
 import { escapeHtml as esc } from "./html.ts";
+import { maskText } from "./caption.ts";
 import { maskProfanity } from "./moderation.ts";
 import { safeStorage } from "./storage.ts";
 import type { Post } from "./types.ts";
@@ -45,6 +46,8 @@ export interface ArticleRef {
   subtitle: string;
   readingMinutes: number;
   tags: string[];
+  bare?: true; // the caption has no article heading
+  pending?: true; // bare, and the payload's metadata is not known yet
 }
 
 const ARTICLE_HASH_RE = /(?:^|\s)radica-article:([0-9a-f]{64})(?=\s|$)/i;
@@ -152,6 +155,57 @@ export function formatArticlePostCaption(meta: {
   return lines.join("\n");
 }
 
+type CardMeta = Pick<ArticleRef, "title" | "subtitle" | "tags" | "readingMinutes">;
+const cardMeta = new Map<string, CardMeta>();
+const cardFills = new Map<string, Promise<boolean>>();
+const fillFailedAt = new Map<string, number>();
+const FILL_RETRY_MS = 60_000;
+
+/** Keep what a card shows of a payload, within the composer's limits: a payload is anyone's bytes. */
+function rememberCardMeta(hash: string, p: ArticlePayload): CardMeta {
+  const meta = {
+    title: p.title.slice(0, 160),
+    subtitle: p.subtitle.slice(0, 280),
+    tags: extractArticleTags(p.tags.join(" ").slice(0, 300)),
+    readingMinutes: Math.max(1, p.readingMinutes),
+  };
+  cardMeta.set(hash, meta);
+  return meta;
+}
+
+function knownCardMeta(hash: string): CardMeta | null {
+  const known = cardMeta.get(hash);
+  if (known) return known;
+  const payload = getCachedArticlePayload(hash);
+  return payload && rememberCardMeta(hash, payload);
+}
+
+/** Fetch the card metadata of a bare article; true once known. A failed fetch is tried again
+ *  after a minute at the earliest, so a redraw cannot loop. */
+export function fillBareArticle(hash: string, getBytes: (hash: string) => Promise<Uint8Array | null>): Promise<boolean> {
+  let fill = cardFills.get(hash);
+  if (!fill || Date.now() - (fillFailedAt.get(hash) ?? Infinity) >= FILL_RETRY_MS) {
+    fillFailedAt.delete(hash);
+    fill = (async () => {
+      try {
+        const bytes = await getBytes(hash);
+        const payload = bytes && parseArticlePayload(bytes);
+        // Memory only: other people's posts must not fill the stored cache unasked.
+        if (payload) {
+          rememberCardMeta(hash, payload);
+          return true;
+        }
+      } catch {
+        // counted as a failure below
+      }
+      fillFailedAt.set(hash, Date.now());
+      return false;
+    })();
+    cardFills.set(hash, fill);
+  }
+  return fill;
+}
+
 /** Extract ArticleRef metadata from a post caption, or null if not an article post. */
 export function parseArticleCaption(caption: string): ArticleRef | null {
   if (!caption) return null;
@@ -160,6 +214,7 @@ export function parseArticleCaption(caption: string): ArticleRef | null {
   const hash = hashMatch[1].toLowerCase();
 
   const lines = caption
+    .replace(new RegExp(ARTICLE_HASH_RE, "gi"), "\n")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith(ARTICLE_PREFIX));
@@ -189,7 +244,10 @@ export function parseArticleCaption(caption: string): ArticleRef | null {
     }
   }
 
-  return { hash, title, subtitle, readingMinutes, tags: tags.slice(0, 6) };
+  const ref: ArticleRef = { hash, title, subtitle, readingMinutes, tags: tags.slice(0, 6) };
+  if (/^📰\s*\S/.test(lines[0] ?? "")) return ref;
+  const meta = knownCardMeta(hash);
+  return meta ? { ...ref, ...meta, bare: true } : { ...ref, bare: true, pending: true };
 }
 
 export const isArticlePost = (post: { caption?: string }): boolean => Boolean(post.caption && parseArticleCaption(post.caption));
@@ -414,17 +472,19 @@ export function renderArticleFeedCardHtml(
   post: { id: string; author: string; caption: string; timestamp: number },
   ref: ArticleRef
 ): string {
+  // A bare ref's text was not written in the article composer.
+  const show = (s: string) => esc(ref.bare ? maskText(s) : s);
   const tagsHtml = ref.tags.length
-    ? `<div class="article-card-tags">${ref.tags.map((t) => `<span class="article-tag-pill">#${esc(t)}</span>`).join("")}</div>`
+    ? `<div class="article-card-tags">${ref.tags.map((t) => `<span class="article-tag-pill">#${show(t)}</span>`).join("")}</div>`
     : "";
   return (
-    `<div class="article-feed-card" data-article-post-id="${esc(post.id)}" data-article-author="${esc(post.author)}" data-article-hash="${esc(ref.hash)}">` +
+    `<div class="article-feed-card" data-article-post-id="${esc(post.id)}" data-article-author="${esc(post.author)}" data-article-hash="${esc(ref.hash)}"${ref.pending ? " data-article-bare" : ""}>` +
       `<div class="article-feed-card-top">` +
         `<span class="article-badge">${t("Article")}</span>` +
         `<span class="article-read-time">${t("{n} min read", { n: ref.readingMinutes })}</span>` +
       `</div>` +
-      `<h4 class="article-feed-card-title">${esc(ref.title)}</h4>` +
-      (ref.subtitle ? `<p class="article-feed-card-sub">${esc(ref.subtitle)}</p>` : "") +
+      `<h4 class="article-feed-card-title">${show(ref.title)}</h4>` +
+      (ref.subtitle ? `<p class="article-feed-card-sub">${show(ref.subtitle)}</p>` : "") +
       tagsHtml +
       `<div class="article-feed-card-footer">` +
         `<button type="button" class="btn-primary btn-sm open-article-reader-btn" data-article-post-id="${esc(post.id)}" data-article-author="${esc(post.author)}" data-article-hash="${esc(ref.hash)}">${t("Read Article")} →</button>` +

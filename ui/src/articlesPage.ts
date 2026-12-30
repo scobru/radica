@@ -24,6 +24,7 @@ import {
   type ArticlePayload,
   type ArticleRef,
 } from "./articles.ts";
+import { maskText } from "./caption.ts";
 import { loadMailContacts, sendMailMessage, isValidMailAddress } from "./mailClient.ts";
 import { analyzeTextContent, checkUploadImage, NSFW_SENSITIVE } from "./moderation.ts";
 import type { Post, UserIdentity } from "./types.ts";
@@ -40,6 +41,8 @@ export interface ArticlesPageDeps {
   getAuthorAvatar: (pubkey: string) => string;
   getMediaUrl: (mediaUri?: string) => Promise<string | undefined>;
   getArticleBytes: (hash: string) => Promise<Uint8Array | null>;
+  /** Fetch the title of an article whose caption holds only the link; true once known. */
+  fillArticle: (hash: string) => Promise<boolean>;
   putArticleBytes: (bytes: Uint8Array) => Promise<string>;
   publishArticlePost: (caption: string, coverUri?: string, isNsfw?: boolean, nsfwScore?: number) => Promise<Post>;
   getPostEdit?: (author: string, postId: string) => { caption: string; ts: number } | undefined;
@@ -166,8 +169,30 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     return items;
   }
 
+  /** Redraw the list for a title that arrived, under a reader who is scrolling or tabbing through it. */
+  function redrawListInPlace() {
+    if (!gridEl) return;
+    // the window scrolls this page; in messenger mode the modal does
+    const scrolled = [document.documentElement, modal!].map((el) => ({ el, top: el.scrollTop }));
+    const active = document.activeElement;
+    const focused = active instanceof HTMLButtonElement && gridEl.contains(active) ? active : null;
+    const coversOf = () => Array.from(gridEl.querySelectorAll<HTMLElement>(".article-list-cover"));
+    const covers = new Map(coversOf().map((el) => [el.dataset.coverUri, el.innerHTML]));
+    renderList();
+    // covers load late: without the ones already shown the page would shrink and jump
+    for (const el of coversOf()) el.innerHTML = covers.get(el.dataset.coverUri) ?? "";
+    if (focused) {
+      Array.from(gridEl.querySelectorAll("button"))
+        .find((b) => b.className === focused.className && b.dataset.postId === focused.dataset.postId && b.dataset.author === focused.dataset.author)
+        ?.focus({ preventScroll: true });
+    }
+    for (const { el, top } of scrolled) el.scrollTo({ top, behavior: "instant" });
+  }
+
+  let listDraw = 0;
   function renderList() {
     if (!gridEl) return;
+    const draw = ++listDraw;
     const me = deps.getIdentity()?.pubkey || "";
     const following = deps.getFollowing();
     const query = (searchInput?.value || "").trim().toLowerCase();
@@ -231,6 +256,14 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       return;
     }
 
+    // all of them, not only the filtered ones: search must find their real title
+    for (const { ref } of allArticles) {
+      if (!ref.pending) continue;
+      void deps.fillArticle(ref.hash).then((filled) => {
+        if (filled && draw === listDraw && modal && modal.style.display !== "none" && activeView === "list") redrawListInPlace();
+      });
+    }
+
     const filtered = allArticles.filter(({ post, ref }) => {
       if (activeFilter === "following" && !following.has(post.author) && post.author !== me) return false;
       if (activeFilter === "mine" && post.author !== me) return false;
@@ -258,8 +291,9 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
         const coverUri = resolveArticleCoverUri(cachedPayload, post.media_uri);
         const effectiveEditedAt = editedAt || cachedPayload?.editedAt;
         const isMine = Boolean(me && post.author === me);
+        const show = (s: string) => esc(ref.bare ? maskText(s) : s);
         const tagsHtml = ref.tags.length
-          ? `<div class="article-card-tags">${ref.tags.map((t) => `<span class="article-tag-pill">#${esc(t)}</span>`).join("")}</div>`
+          ? `<div class="article-card-tags">${ref.tags.map((t) => `<span class="article-tag-pill">#${show(t)}</span>`).join("")}</div>`
           : "";
         return (
           `<article class="article-list-card">` +
@@ -267,14 +301,14 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
             `<div class="article-list-card-body">` +
               `<div class="article-list-author-row">` +
                 `<img class="article-author-avatar" src="${esc(avatar)}" alt="" />` +
-                `<button type="button" class="article-author-link" data-author="${esc(post.author)}">${esc(authorName)}</button>` +
+                `<button type="button" class="article-author-link" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}">${esc(authorName)}</button>` +
                 `<span class="article-dot">·</span>` +
                 `<span class="article-date">${esc(dateStr)}</span>` +
                 (effectiveEditedAt ? `<span class="article-edited-pill" title="${t("Edited {date}", { date: esc(new Date(effectiveEditedAt).toLocaleString(uiLocale())) })}">${t("Edited")}</span>` : "") +
                 `<span class="article-read-time">${t("{n} min read", { n: ref.readingMinutes })}</span>` +
               `</div>` +
-              `<h4 class="article-list-card-title">${esc(ref.title)}</h4>` +
-              (ref.subtitle ? `<p class="article-list-card-sub">${esc(ref.subtitle)}</p>` : "") +
+              `<h4 class="article-list-card-title">${show(ref.title)}</h4>` +
+              (ref.subtitle ? `<p class="article-list-card-sub">${show(ref.subtitle)}</p>` : "") +
               tagsHtml +
               `<div class="article-list-card-actions">` +
                 `<button type="button" class="btn-primary btn-sm article-open-btn" data-post-id="${esc(post.id)}" data-author="${esc(post.author)}" data-hash="${esc(ref.hash)}">${t("Read Article")} →</button>` +
