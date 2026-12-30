@@ -20,4 +20,5 @@ Small change, done by one session in the role order (no separate agents).
 ## Verification (2026-12-30)
 - `npm run build`; `npm test`: 2015 pass; `e2e/live-radio.spec.ts`: 8 pass.
 - Real contract, throwaway script, not in the repo: Spore's `radio_contract.wasm` on a local `freenet` 0.2.177 node (`freenet local`), written the way Spore writes it and read by Radica's own `FreenetNetwork` and `createLiveRadioWatch`: same contract key; on air read as online and announced once; stop read as offline; on air again read as online.
-- Not run: two nodes on the public network, and the Spore app itself.
+- A real broadcast from the Spore app, read (GET only) from the broadcaster's own node: the pinned contract key answers in about 10 ms, the state parses, `live: true` with a timestamp under 30 s old, so Radica reads it as on air.
+- Not run: a listener on another computer.
