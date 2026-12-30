@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "./offline.ts";
+import { test, expect, type Locator, type Page } from "./offline.ts";
 
 // The r/slug page (TASK-041): a thread posted there is published, and a stranger's thread card has Hide and Report.
 // Offline: publishPost keeps the post in the local feed, putMedia keeps the image bytes locally.
@@ -171,4 +171,50 @@ test("the reply bar shows links and mentions by name, and masks bad words", asyn
   const bar = card.locator(".comment-reply-banner-text");
   await expect(bar).toContainText(`**** ${mention} the docs`);
   await expect(bar).not.toContainText(/fuck|example\.org|[0-9a-f]{64}/);
+});
+
+test("pressing Reply keeps the comment being written, in the feed, on a single post and in Communities", async ({ page }) => {
+  await signIn(page);
+  await openRadicaCommunity(page);
+  const tag = tagOf();
+  await page.fill("#reddit-post-title", `draft ${tag}`);
+  await page.click("#reddit-publish-btn");
+
+  /** Type, press Reply, cancel the reply: the text stays each time, and Reply puts the caret in this page's box. */
+  const keeps = async (card: Locator, text: string) => {
+    const box = card.locator(".comment-input");
+    await box.fill(text);
+    await card.locator(".comment-reply-btn").first().click();
+    await expect(card.locator(".comment-reply-banner")).toBeVisible();
+    await expect(box).toHaveValue(text);
+    await expect(box).toBeFocused();
+    await card.locator(".comment-reply-cancel").click();
+    await expect(card.locator(".comment-reply-banner")).toHaveCount(0);
+    await expect(box).toHaveValue(text);
+  };
+
+  const thread = page.locator(".reddit-post-card", { hasText: tag });
+  await expect(thread).toHaveCount(1, { timeout: 30_000 });
+  if (!(await thread.locator(".comment-input").count())) await thread.locator('[data-raction="comments"], [data-raction="toggle-comments"]').first().click();
+  await thread.locator(".comment-input").fill("parent comment");
+  await thread.locator(".comment-input").press("Enter");
+  await expect(thread.locator(".comment-edit-btn").first()).toBeVisible({ timeout: 20_000 }); // once the real comment is back
+  await expect(thread.locator(".comment-input")).toHaveValue("");
+  await keeps(thread, "rail draft");
+
+  await page.click("#rail-home-btn");
+  const card = page.locator("#feed-view .gram-card", { hasText: tag }).first();
+  await expect(card).toBeVisible();
+  await keeps(card, "feed draft");
+
+  await card.locator(".open-single-post-trigger, .open-single-post-btn").first().click();
+  const single = page.locator("#single-post-modal");
+  await keeps(single, "single draft");
+  await expect(card.locator(".comment-input")).toHaveValue("feed draft"); // each page keeps its own text
+
+  // the draft is still sent, as a reply
+  await single.locator(".comment-reply-btn").first().click();
+  await single.locator(".comment-input").press("Enter");
+  await expect(single.locator(".comment-item.is-reply", { hasText: "single draft" })).toBeVisible({ timeout: 15_000 });
+  await expect(single.locator(".comment-input")).toHaveValue("");
 });
