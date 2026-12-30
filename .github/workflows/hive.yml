@@ -1,0 +1,32 @@
+name: Hive probe
+on:
+  pull_request:
+    paths: [".github/workflows/hive.yml"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          set -x
+          export HOME=$(mktemp -d); mkdir -p $HOME/bin; export PATH=$HOME/bin:$PATH
+          f=$HOME/bin/git-remote-hive
+          curl -sSL --retry 2 -m 120 -o $f https://freenet-gateway.scobrudot.dev/v1/contract/web/Dj6zU2SM7SBGk6SsrHEP4o5NtQqi6tN4yiBUuY68thJn/git-remote-hive-linux-x86_64
+          ls -l $f; head -c 300 $f | strings | head
+          echo "ce8d09470021e55ac2a27fd62abf24dc1ab36d9cd67d2ca31a3ec80e4f6220e3  $f" | sha256sum -c
+          chmod +x $f; ln -s git-remote-hive $HOME/bin/git-hive
+          WSS_BRIDGE_USER_TOKEN=$(openssl rand -hex 32) node ui/scripts/wss-bridge.mjs wss://freenet-gateway.scobrudot.dev > addr &
+          sleep 3; cat addr
+          git config --global hive.node "$(cat addr)"
+          git hive version || true; git hive help || true
+          R=hive://icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica
+          timeout 120 git ls-remote $R || true
+          { echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'; echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'; echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'; sleep 20; } | timeout 60 git hive mcp || true

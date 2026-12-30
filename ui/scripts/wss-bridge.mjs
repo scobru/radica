@@ -75,9 +75,10 @@ export function parseUpstreamUrl(rawUrl) {
 /**
  * Rewrites the HTTP/1.1 Upgrade request head so `Host:` matches `upstreamHost` (case-insensitively,
  * dropping duplicate `Host:` lines or appending one if absent), validating the HTTP/1.1 request line
- * and preserving any raw trailing/pipelined bytes after `\r\n\r\n`.
+ * and preserving any raw trailing/pipelined bytes after `\r\n\r\n`. With `userToken`, adds it to the request's
+ * query: a hosted node refuses connections without one, and clients such as Hive's git helper cannot send it.
  */
-export function rewriteUpgradeHeaders(headBytes, upstreamHost) {
+export function rewriteUpgradeHeaders(headBytes, upstreamHost, userToken) {
   if (typeof upstreamHost !== "string" || upstreamHost === "" || /[\r\n\s]/.test(upstreamHost)) {
     throw new Error(`Invalid upstream host "${upstreamHost}"`);
   }
@@ -95,9 +96,14 @@ export function rewriteUpgradeHeaders(headBytes, upstreamHost) {
 
   const headerBlock = buf.subarray(0, sepIdx).toString("latin1");
   const lines = headerBlock.split("\r\n");
-  const requestLine = lines[0] ?? "";
+  let requestLine = lines[0] ?? "";
   if (!REQUEST_LINE_RE.test(requestLine)) {
     throw new Error(`Invalid HTTP/1.1 request line: "${requestLine}"`);
+  }
+
+  if (userToken) {
+    const [method, target, version] = requestLine.split(" ");
+    requestLine = `${method} ${target}${target.includes("?") ? "&" : "?"}userToken=${encodeURIComponent(userToken)} ${version}`;
   }
 
   const outLines = [requestLine];
@@ -247,7 +253,7 @@ export async function createWssBridge(rawUrl, options = {}) {
 
       let rewritten;
       try {
-        rewritten = rewriteUpgradeHeaders(buf, upstream.hostHeader);
+        rewritten = rewriteUpgradeHeaders(buf, upstream.hostHeader, options.userToken);
       } catch {
         clientResponded = true;
         respondAndClose(
@@ -415,7 +421,7 @@ async function runCli() {
 
   let bridge;
   try {
-    bridge = await createWssBridge(args[0], ca !== undefined ? { ca } : {});
+    bridge = await createWssBridge(args[0], { ca, userToken: process.env.WSS_BRIDGE_USER_TOKEN });
   } catch (err) {
     process.stderr.write(`wss-bridge: ${err.message}\n`);
     process.exit(1);
