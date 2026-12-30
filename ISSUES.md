@@ -98,6 +98,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-156` | Rooms page: every publicly shared room in one place | 🟢 DONE (2026-12-29; merges after `TASK-148`) | Medium | [`tasks/156-public-rooms-page.md`](tasks/156-public-rooms-page.md) |
 | `TASK-157` | A small box when someone I follow goes live on Spore radio | 🟢 DONE (2026-12-30) | Medium | [`tasks/157-live-radio-alert.md`](tasks/157-live-radio-alert.md) |
 | `TASK-158` | Spacing and buttons polish | 🟢 DONE | Medium | [`tasks/158-spacing-and-buttons-polish.md`](tasks/158-spacing-and-buttons-polish.md) |
+| `TASK-159` | Links in comments are shown as plain text | 🟢 DONE (2026-12-30) | Medium | [`tasks/159-links-in-comments.md`](tasks/159-links-in-comments.md) |
 | `TASK-160` | The Gardener must not warn or remove a bridge | 🟢 DONE (2026-12-30) | High | [`tasks/160-gardener-spares-bridges.md`](tasks/160-gardener-spares-bridges.md) |
 | `TASK-161` | Link a Telegram or Matrix account to a Radica account | 🟡 IN_PROGRESS | Medium | [`tasks/161-link-bridge-account.md`](tasks/161-link-bridge-account.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |

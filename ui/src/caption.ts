@@ -254,7 +254,7 @@ function render(caption: string, text: (t: string) => string, nameOf: NameOf = k
         ? ` class="post-link channel-invite-pill"`
         : ` class="post-link"`;
       const titleAttr = res.title ? ` title="${escape(res.title)}"` : ` title="${escape(res.href)}"`;
-      out += `<a${fnAttr} href="${escape(res.href)}" target="_blank" rel="noopener noreferrer nofollow"${titleAttr}>${md(escape(res.label))}</a>`;
+      out += `<a${fnAttr} href="${escape(res.href)}" target="_blank" rel="noopener noreferrer nofollow"${titleAttr}>${escMd(res.label)}</a>`;
       last = start + full.length;
     } else if (m[4] !== undefined) {
       const raw = m[4];
@@ -276,7 +276,6 @@ function render(caption: string, text: (t: string) => string, nameOf: NameOf = k
 }
 
 export const renderCaption = (caption: string, nameOf: NameOf = keyName): string => render(caption, withTags(nameOf), nameOf);
-/** A comment: escaped, with mentions and Markdown (no links or tags, as before). */
 const MD_IMG_RE = /!\[([^\]]*)\]\(((?:radica-media:[0-9a-f]{64}|https?:\/\/[^\s)]+|data:image\/[^\s)]+|blob:[^\s)]+|\.?\/?gifs\/[^\s)]+))\)/gi;
 const STANDALONE_MEDIA_RE = /(?:^|\s)(radica-media:[0-9a-f]{64}|https?:\/\/[^\s<>"']+\.(?:gif|png|jpe?g|webp)(?:\?[^\s<>"']*)?|\.?\/?gifs\/[^\s<>"']+)(?=\s|$)/gi;
 const safeUrl = (u: string) => (/^(data:image\/|https?:\/\/|blob:|\.?\/?gifs\/)/i.test(u) ? escape(heavyUrl(u)) : "");
@@ -300,10 +299,10 @@ export function extractCommentMedia(text: string): { cleanText: string; media: {
   return { cleanText: clean.replace(/[ \t]+/g, " ").trim(), media };
 }
 
-/** A comment: escaped, with mentions, Markdown, and embedded image/GIF support. */
+/** A comment: escaped, with links, #tags, mentions, Markdown, and embedded image/GIF support. */
 export function renderComment(text: string, nameOf: NameOf = keyName): string {
   const { cleanText, media } = extractCommentMedia(parseCommentReply(text).text);
-  const textHtml = cleanText ? withTags(nameOf)(cleanText) : "";
+  const textHtml = cleanText ? renderCaption(cleanText, nameOf) : "";
 
   const mediaHtml = media
     .map((item) => {
@@ -339,13 +338,15 @@ const richChatText = (nameOf: NameOf) => (t: string) => {
 /** Chat text for the Messenger view: links, River mentions, Radica mentions (@key as @Name) and inline Markdown; no hashtag filters. */
 export const renderChatText = (text: string, nameOf: NameOf = keyName): string => render(text, richChatText(nameOf), nameOf);
 
-/** A post: its caption, and a card for its first web link, whose URL then leaves the text (the card stands for it). */
+/** A post: its caption, and a card for its first web link, whose URL leaves the text when alone on its line or at the end. */
 export function renderPost(caption: string, nameOf: NameOf = keyName): { html: string; card: string } {
   caption = parseEventLine(caption).text; // the event line is data (end, zone, capacity), shown by the event card
   const card = linkCard(caption);
   if (!card) return { html: renderCaption(caption, nameOf), card };
   const url = /href="([^"]+)"/.exec(card)![1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
-  const text = caption.replace(url, "").replace(/[ \t]+\n/g, "\n").trimEnd();
+  let text = caption.split("\n").filter((l) => l.trim() !== url).join("\n").trim();
+  // the space before it: the address may also be the tail of a longer one ("https://r.org/?u=https://x.org")
+  if (text.endsWith(url) && /\s/.test(text.at(-url.length - 1) ?? "")) text = text.slice(0, -url.length).trimEnd();
   return { html: renderCaption(text, nameOf), card };
 }
 

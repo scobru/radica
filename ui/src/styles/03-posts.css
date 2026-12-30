@@ -457,6 +457,7 @@
 /* a comment keeps the lines it was written with */
 .comment-text {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .comment-item {
