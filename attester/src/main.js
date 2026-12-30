@@ -367,12 +367,17 @@ async function roomModPass(api, modSk, modPk, mod, globalProtected, b) {
           try { second = parseVerdicts(await askModel([msg]), 1); } catch (e) { log("[gardener:room] second opinion unreachable:", e.message || e); }
           if (!confirmsHold(second, v.category)) continue;
 
-          const decision = decideRoomAction(strikes, room.id, msg.sender, v.category, roomProtected);
+          const decision = decideRoomAction(strikes, room.id, msg.sender, v.category, roomProtected, room.bridges);
           strikes = decision.nextStrikes;
-          actedThisPass.add(msg.sender);
+          // each line of a bridge comes from a different person: keep handling the others
+          if (decision.action !== "delete") actedThisPass.add(msg.sender);
           const short = msg.sender.slice(0, 8);
 
-          if (decision.action === "warn") {
+          if (decision.action === "delete") {
+            b.used.reports++; b.reportsLeft--;
+            await append(api, `room/${room.id}`, await signEntry(modSk, `room/${room.id}`, APP, { type: "chat_delete", roomId: room.id, messageId: msg.msgId }));
+            log("[gardener:room] removed a line relayed by bridge", short, "in", room.id, v.category);
+          } else if (decision.action === "warn") {
             b.used.reports++; b.reportsLeft--;
             const warnTxt = `⚠️ @${short}: The Gardener flagged ${v.category} (${v.reason}). Please keep this group clean — next violation leads to removal.`;
             const chatMsg = await signPrivateRoomMessage(modSk, room.id, warnTxt, roomKey);
