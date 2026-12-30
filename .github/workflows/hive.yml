@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: hive-pulls-${{ github.event_name }}
+      group: hive-pulls${{ github.event_name == 'pull_request' && '-dry' || '' }}
     permissions:
       contents: read
       issues: write

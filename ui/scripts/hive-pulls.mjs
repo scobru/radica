@@ -23,7 +23,8 @@ export function issueFor({ id, title, by }, repo) {
 /** Calls one tool of `git hive mcp` and returns its text. */
 function callHive(name, args) {
   return new Promise((resolve, reject) => {
-    const child = spawn("git", ["hive", "mcp"], { stdio: ["pipe", "pipe", "inherit"], timeout: 120_000 });
+    const { GH_TOKEN, ...env } = process.env; // the helper has no use for it
+    const child = spawn("git", ["hive", "mcp"], { env, stdio: ["pipe", "pipe", "inherit"], timeout: 120_000 });
     const send = (m) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
     child.on("error", reject);
     child.on("close", () => reject(new Error("git hive mcp closed without an answer")));
@@ -43,7 +44,7 @@ function callHive(name, args) {
   });
 }
 
-const gh = (...args) => JSON.parse(execFileSync("gh", ["api", ...args], { encoding: "utf8" }));
+const gh = (...args) => execFileSync("gh", ["api", ...args], { encoding: "utf8" }).trim();
 
 async function main(repo) {
   // shortcut: reads the newest 100 open pull requests, page with `offset` if Hive ever holds more
@@ -53,15 +54,16 @@ async function main(repo) {
   // a changed text format must fail the run, not hide pull requests
   if (!(pulls.length >= Math.min(count, 100))) throw new Error(`Cannot read Hive's list:\n${text}`);
   console.log(`${pulls.length} open on Hive`);
+  const issues = `repos/${process.env.GITHUB_REPOSITORY}/issues`;
+  // only the workflow's own issues count: anyone can open one with the same title to hide a pull request
+  const known = gh("--paginate", `${issues}?creator=github-actions%5Bbot%5D&state=all&per_page=100`, "--jq", ".[].title").split("\n");
   for (const pull of pulls) {
     const { title, body } = issueFor(pull, repo);
     if (process.env.DRY_RUN) {
       console.log(`${title}\n${body}`);
       continue;
     }
-    const found = gh("-X", "GET", "search/issues", "-f", `q=repo:${process.env.GITHUB_REPOSITORY} is:issue in:title "${title}"`);
-    if (found.total_count > 0) continue;
-    console.log(gh(`repos/${process.env.GITHUB_REPOSITORY}/issues`, "-f", `title=${title}`, "-f", `body=${body}`).html_url);
+    if (!known.includes(title)) console.log(gh(issues, "-f", `title=${title}`, "-f", `body=${body}`, "--jq", ".html_url"));
   }
 }
 
