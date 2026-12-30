@@ -115,7 +115,7 @@ import {
   type ModerationPolicy,
   type ReportExtra,
 } from "./moderationPolicy.ts";
-import { mergeTimeline, visibleFediItems, type TimelineEntry } from "./fediFeed.ts";
+import { filterFediItems, mergeTimeline, visibleFediItems, type TimelineEntry } from "./fediFeed.ts";
 import { isFediKey, splitReportTarget } from "./fediKeys.ts";
 /** A fediverse author key (`fedi:<actor>`), as a plain boolean (`isFediKey` narrows its argument away). */
 const isRemoteKey = (k: string): boolean => isFediKey(k);
@@ -1018,10 +1018,15 @@ document.getElementById("poll-toggle-btn")?.insertAdjacentHTML("beforebegin", dr
 // Phones: the secondary places open from More in the bottom bar; picking one, or tapping elsewhere, closes it
 const rail = document.querySelector<HTMLElement>(".rail");
 const railMoreBtn = document.getElementById("rail-more-btn");
+// desktop: the rail fades at the bottom while entries remain below (07-radici-structure.css)
+const updateRailFade = () => rail?.classList.toggle("has-more-below", rail.scrollHeight - rail.scrollTop - rail.clientHeight > 1);
+rail?.addEventListener("scroll", updateRailFade, { passive: true });
+if (rail) new ResizeObserver(updateRailFade).observe(rail);
 const setRailMore = (on: boolean) => {
   const wasOpen = rail?.classList.contains("more-open");
   rail?.classList.toggle("more-open", on);
   railMoreBtn?.setAttribute("aria-expanded", String(on));
+  if (on !== wasOpen) updateRailFade(); // at its maximum height the rail does not resize
   if (!on && wasOpen) flushDeferredTimelineRender();
 };
 railMoreBtn?.addEventListener("click", () => setRailMore(!rail?.classList.contains("more-open")));
@@ -2580,7 +2585,8 @@ for (const graph of [rootsGraph, rootsGraphBig]) {
   });
 }
 
-function updateCategoryCounts() {
+/** `fediCount`: the fediverse cards merged into this view, which count as thoughts. */
+function updateCategoryCounts(fediCount: number) {
   renderRoots();
   let thought = 0, moment = 0, event = 0, poll = 0;
   for (const p of timelinePosts) {
@@ -2590,8 +2596,8 @@ function updateCategoryCounts() {
     const postCaption = freenet.postEdit(p.author, p.id)?.caption ?? p.caption;
     if (freepollsLink(postCaption)) poll++;
   }
-  countAll.textContent = timelinePosts.length.toString();
-  countThought.textContent = thought.toString();
+  countAll.textContent = (timelinePosts.length + fediCount).toString();
+  countThought.textContent = (thought + fediCount).toString();
   countMoment.textContent = moment.toString();
   countEvent.textContent = event.toString();
   countPoll.textContent = poll.toString();
@@ -3773,7 +3779,10 @@ function renderTimeline() {
   // "Top": best-liked of a period (the likes of the post and its dislikes from the reactions log); otherwise as gathered, newest first
   const filtered = currentFeedSort === "recent" || currentFeedScope === "saved" ? visible : sortPosts(visible, currentFeedSort, likers, (p) => freenet.postDislikers(p.author, p.id), nowMs, { like: (k) => topWot.likeWeight(k), dislike: (k) => topWot.dislikeWeight(k) });
 
-  updateCategoryCounts();
+  // cards have neither a category nor likes: nothing to filter or order in the Fediverse scope
+  document.querySelectorAll<HTMLElement>(".main-feed .cat-filters, .feed-sort-nav").forEach((el) => (el.hidden = currentFeedScope === "fediverse"));
+  const fediVisible = visibleFediItems(fediItems(), policy);
+  updateCategoryCounts(filterFediItems(fediVisible, { scope: currentFeedScope, category: "all", sort: currentFeedSort, community: Boolean(activeCommunity) }).length);
 
   if (currentFeedScope === "media") {
     // ponytail: Instagram-style grid of post media (images/videos)
@@ -3812,8 +3821,7 @@ function renderTimeline() {
 
   // fediverse cards (TASK-105): followed accounts' notes, merged by time in Explore/Following (All or Thought, Recent),
   // alone in the Fediverse scope (TASK-131); hidden or blocked remote authors and reported, removed or AI-held notes
-  // are dropped by the same policy
-  const fediVisible = visibleFediItems(fediItems(), policy);
+  // are dropped by the same policy (fediVisible above)
   const timeline: TimelineEntry<Post>[] = mergeTimeline(filtered, fediVisible, {
     scope: currentFeedScope,
     category: currentCategory,

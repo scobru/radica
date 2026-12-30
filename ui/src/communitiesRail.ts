@@ -360,9 +360,6 @@ function renderCommunitiesPage() {
           </div>
         </div>
       </div>
-      <div class="reddit-hero-actions">
-        <button type="button" class="btn-primary btn-sm" data-rhero-action="new">+ ${t("Create Community")}</button>
-      </div>
       `,
     );
   }
@@ -621,7 +618,6 @@ function renderCommunitiesPage() {
           <div><b>${visibleComms.length}</b><span>${t("Communities")}</span></div>
           <div><b>${allCommPosts.length}</b><span>${t("Threads")}</span></div>
         </div>
-        <button type="button" class="btn-primary btn-sm" style="width: 100%;" data-rside-new="1">+ ${t("Create Community")}</button>
       </div>`;
 
   const rulesCard = `
@@ -753,6 +749,18 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     renderCommunitiesPage();
   });
 
+  // a mouse without a horizontal wheel: the vertical one moves the row, then the page once the row is at its end
+  commPagePills.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      const before = commPagePills.scrollLeft;
+      commPagePills.scrollLeft += e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 16);
+      if (commPagePills.scrollLeft !== before) e.preventDefault();
+    },
+    { passive: false },
+  );
+
   redditSubHero.addEventListener("click", async (e) => {
     const link = (e.target as HTMLElement).closest<HTMLAnchorElement>("a.post-link");
     if (link) {
@@ -762,10 +770,6 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-rhero-action]");
     if (!btn) return;
     const action = btn.dataset.rheroAction;
-    if (action === "new") {
-      createCommunityFromPage();
-      return;
-    }
     const comm = S.selectedRedditCommunity;
     if (!comm) return;
 
@@ -1062,11 +1066,6 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
     const authorEl = target.closest<HTMLElement>(".author-clickable");
     if (authorEl?.dataset.author) {
       openUserProfile(authorEl.dataset.author);
-      return;
-    }
-
-    if (target.closest("[data-rside-new]")) {
-      createCommunityFromPage();
       return;
     }
 

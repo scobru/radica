@@ -35,7 +35,7 @@ export function closeModal(modal: HTMLElement): boolean {
 export function installModalDismiss(): void {
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
-    if (document.querySelector(".lightbox, .gif-picker-overlay, .rm-menu:not([hidden])")) return; // these close first, on their own
+    if (document.querySelector(".lightbox, .gif-picker-overlay, .rm-menu:not([hidden]), details.post-more[open]")) return; // these close first, on their own
     const top = openModals().pop();
     if (!top) return;
     // a full-screen chat leaves full screen first (its button keeps the page in sync); the next Escape closes it

@@ -13,7 +13,8 @@ const makeEl = () => ({
   innerHTML: "", textContent: "", hidden: false, value: "", dataset: {} as Record<string, string>,
   listeners: {} as Record<string, ((e: unknown) => void)[]>,
   addEventListener(type: string, f: (e: unknown) => void) { (this.listeners[type] ??= []).push(f); },
-  querySelectorAll: () => [],
+  openMenus: [] as { open: boolean }[], // the grid's `details[open]`
+  querySelectorAll(sel: string) { return sel === "details[open]" ? this.openMenus.filter((d) => d.open) : []; },
 });
 let els = new Map<string, ReturnType<typeof makeEl>>();
 const el = (id: string) => els.get(id) ?? els.set(id, makeEl()).get(id)!;
@@ -224,4 +225,59 @@ test("reads: none while closed or offline, one per room per opening, a failed on
   page.open();
   await settle();
   assert.equal(calls.length, 2, "a good answer is reused");
+});
+
+test("Report and Hide author sit in the card's ⋯ menu with their full names; my own share has no menu", async () => {
+  const { page } = setup();
+  page.open();
+  await settle();
+  const menus = [...html().matchAll(/<details class="post-more">([\s\S]*?)<\/details>/g)].map((m) => m[1]);
+  assert.equal(menus.length, 2);
+  assert.match(menus[0], /<summary class="action-btn" aria-label="More actions">/);
+  assert.match(menus[0], /data-room-report="0" aria-label="Report room \*\*\*\* news"/);
+  assert.match(menus[0], /data-room-hide="0" aria-label="Hide author Bob"/);
+  assert.match(menus[1], /aria-label="Report room Garden &#60;b&#62;talk&#60;\/b&#62;"/);
+  assert.ok(!/data-room-(report|hide)/.test(html().replace(/<details[\s\S]*?<\/details>/g, "")), "only in the menu");
+
+  const mine = setup({ me: bob.pubkey });
+  mine.page.open();
+  await settle();
+  assert.equal(titles().length, 2);
+  assert.equal(html().match(/<details/g)?.length, 1);
+  assert.ok(!html().includes("Hide author Bob"));
+});
+
+test("an open menu holds the repaint: its actions still reach the card shown, and closing it shows the new list", async () => {
+  const { page, s, calls } = setup();
+  page.open();
+  await settle();
+  const before = html();
+  const menu = { open: true };
+  el("rooms-grid").openMenus = [menu];
+  s.posts = [s.posts[0]]; // Bob's room, the first card, goes away
+  page.render();
+  await settle();
+  assert.equal(html(), before);
+  calls.length = 0;
+  // a choice in the menu: it closes first, then acts on the card under it
+  const button = { getAttribute: () => "0" };
+  const closest = (sel: string) => (sel === "details.post-more" ? menu : [".post-more-menu button", "[data-room-hide]"].includes(sel) ? button : null);
+  el("rooms-grid").listeners.click.forEach((f) => f({ target: { closest } }));
+  assert.equal(menu.open, false);
+  assert.deepEqual(calls, [`hide ${bob.pubkey}`]);
+  el("rooms-grid").listeners.toggle.forEach((f) => f({}));
+  assert.equal(titles().length, 1);
+  assert.match(titles()[0], /Garden/);
+});
+
+test("typing in the search closes a menu left open, so results are not held back", async () => {
+  const { page } = setup();
+  page.open();
+  await settle();
+  const menu = { open: true };
+  el("rooms-grid").openMenus = [menu];
+  el("rooms-search-input").value = "garden";
+  el("rooms-search-input").listeners.input[0]({});
+  assert.equal(menu.open, false);
+  assert.equal(titles().length, 1);
 });

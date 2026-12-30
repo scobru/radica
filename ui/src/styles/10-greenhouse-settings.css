@@ -600,6 +600,7 @@
 .sort-btn.active { background: none; color: var(--primary); }
 /* one focus ring for the feed controls, in the app's colour (the browser's white one stuck out on dark) */
 .sort-btn:focus-visible, .cat-btn:focus-visible, .scope-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sort-btn:focus-visible, .scope-btn:focus-visible { border-radius: 6px; }
 
 @media (max-width: 768px) {
   .feed-sort-nav {
