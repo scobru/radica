@@ -133,6 +133,23 @@ test("a hidden author gets no box and their station is not read; two people on o
   expect(await reads(page)).not.toContain("hidden_room");
 });
 
+test("my own station on air: the box speaks to me, once, as soon as I come back to the page", async ({ page }) => {
+  await follow(page, { name: "Marta", room: "notte", station: "Notte Fonda" }); // links the same station
+  await page.evaluate(async () => {
+    const { freenet } = await import("/src/freenet.ts");
+    (freenet as unknown as { updateProfile: unknown }).updateProfile = async (_: unknown, edit: object) => ({ display_name: "Me", avatar_url: "", enc_pub: "", updated_at: 1, sig: "", ...edit });
+  });
+  await page.click("#edit-profile-btn");
+  await page.fill("#modal-bio-input", "On air at night. spore:radio:notte");
+  await page.click("#modal-save-btn");
+  await expect(page.locator("#sidebar-bio")).toContainText("On air at night");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(box(page)).toHaveCount(1);
+  await expect(box(page).locator("span")).toHaveText("📻 You are live on Spore radio: Notte Fonda");
+  await nextCheck(page);
+  await expect(box(page)).toHaveCount(0);
+});
+
 for (const [locale, open] of [["de-DE", "Profil öffnen"], ["it-IT", "Apri profilo"]]) {
   test.describe(`on a 360 px phone, ${locale}`, () => {
     test.use({ locale, viewport: { width: 360, height: 740 } });

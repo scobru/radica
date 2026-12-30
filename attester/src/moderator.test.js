@@ -251,6 +251,43 @@ test("foldRoomState + roomJoinProofs + freshRoomMessages + decideRoomAction: own
   assert.equal(second.action, "kick");
 });
 
+test("decideRoomAction: a flagged line relayed by a bridge is deleted, never a strike or a kick", async () => {
+  const owner = A, human = B, bot = "ee".repeat(32), bridge = "f0".repeat(32), id = "privroom_br";
+  const roomKey = new Uint8Array(32).fill(5);
+  const le = (author, ts, body, eid = `e${ts}`) => ({ author, id: eid, ts, body: JSON.stringify(body) });
+  const chat = async (sender, mid, text, ts) =>
+    le(sender, ts, { type: "chat", message: { id: mid, room_id: id, sender, text: await encryptWithSymmetricKey(roomKey, text), timestamp: ts } }, mid);
+  const entries = [
+    le(owner, 1, { type: "private_room", room: { id, creator: owner, members: [owner, bot, human], moderators: [bot], encrypted_keys: {} } }),
+    le(owner, 2, { type: "room_bridge", roomId: id, on: true, target: bridge.toUpperCase(), encrypted_key: "e2e:x:y", inviter_enc_pub: owner }),
+    await chat(bridge, "r1", "scam from one person", NOW - 300),
+    await chat(bridge, "r2", "threat from another", NOW - 200),
+    await chat(human, "h1", "native spam", NOW - 100),
+  ];
+  const room = foldRoomState(entries, id, bot);
+  const prot = new Set([owner, bot]);
+  const fresh = (list) => freshRoomMessages(list, room, roomKey, new Set(), prot, decryptWithSymmetricKey, NOW);
+  const msgs = await fresh(entries);
+  assert.deepEqual(msgs.map((m) => [m.msgId, m.sender]), [["r1", bridge], ["r2", bridge], ["h1", human]]);
+
+  const act = (strikes, sender, category) => decideRoomAction(strikes, id, sender, category, prot, room.bridges);
+  for (const strikes of [{}, { [`${id}:${bridge}`]: 3 }]) { // none saved, and old ones from before the fix
+    for (const [m, category] of [[msgs[0], "scam"], [msgs[1], "threat"], [msgs[1], "spam"], [msgs[1], "illegal"], [msgs[1], "doxxing"]]) {
+      assert.deepEqual(act(strikes, m.sender, category), { action: "delete", nextStrikes: strikes });
+    }
+  }
+  assert.deepEqual(act(undefined, bridge, "spam"), { action: "delete", nextStrikes: {} });
+
+  const first = act({}, human, "spam"); // a human in the same room: unchanged
+  assert.deepEqual(first, { action: "warn", nextStrikes: { [`${id}:${human}`]: 1 } });
+  assert.equal(act(first.nextStrikes, human, "spam").action, "kick");
+  assert.equal(act({}, human, "threat").action, "kick");
+
+  // the bot's chat_delete takes only that line out of the next pass
+  const after = await fresh([...entries, le(bot, NOW - 50, { type: "chat_delete", roomId: id, messageId: "r1" })]);
+  assert.deepEqual(after.map((m) => m.msgId), ["r2", "h1"]);
+});
+
 test("foldRoomState + roomJoinProofs + decryptRoomKey support moderator-invited and moderator-kicked Gardener", async () => {
   const { randomBytes } = await import("node:crypto");
   const ed = await import("@noble/ed25519");
