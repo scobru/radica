@@ -97,7 +97,16 @@ test("treeGraph: network stage evolves monotonically as users, communities, post
   assert.ok(s3.index >= s2.index);
   assert.ok(s3.trunkHeight > s0.trunkHeight);
   assert.ok(s3.trunkGirth > s0.trunkGirth);
-  assert.equal(s3.name, "Ancient Yggdrasil");
+  assert.equal(s3.name, "Majestic Tree");
+});
+
+test("treeGraph: Yggdrasil is far away, and past it a ring for each doubling, without end", () => {
+  const at = (communities: number) => computeNetworkTreeStage(0, 0, 0, communities); // 10 points each
+  assert.deepEqual([at(149).name, at(150).name, at(500).name, at(1500).name], ["Canopy Tree", "Majestic Tree", "Sacred Tree", "Ancient Yggdrasil"]);
+  assert.deepEqual([at(1500).progress, at(2250).progress, at(1500).nextName], [0, 0.5, null]);
+  assert.deepEqual([at(2999).name, at(3000).name, at(6000).name], ["Ancient Yggdrasil", "Ancient Yggdrasil · 1 ring", "Ancient Yggdrasil · 2 rings"]);
+  assert.equal(at(3000).progress, 0);
+  assert.equal(at(3000).trunkHeight, at(1500).trunkHeight);
 });
 
 test("treeGraph: builds boughs, post branches, comment leaves, and tiered underground roots", () => {
