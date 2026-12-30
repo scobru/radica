@@ -107,6 +107,10 @@ app (`RADICA_SERVICES`). A bridged group is no longer end-to-end encrypted beyon
 Follow [bridge-telegram/README.md](../bridge-telegram/README.md): your own container, or inside the attester's
 CapRover app (`RADICA_SERVICES`). Telegram can read every bridged message (see its privacy warning).
 
+[Stickers and photos](../bridge-telegram/README.md#stickers-and-photos) show in Radica as images, checked on your machine first. This
+takes about 290 MB more memory from the first image, and as much again if the attester checks images in the same container. The model is
+downloaded from `huggingface.co`. `IMAGE_SCAN=0` turns it off, for the attester too. With a Matrix bridge in the same group, update both.
+
 Optional, off by default: the bot can [moderate the Telegram group](../bridge-telegram/README.md#moderate-the-telegram-group),
 with `TELEGRAM_MODERATION=1`, `OPENROUTER_API_KEY` and the "Delete messages" admin right. OpenRouter then reads the group's messages.
 The key is the attester's: in one container both use it, each with its own daily limit (`TELEGRAM_MOD_DAILY_REQUESTS`, 10).

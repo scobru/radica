@@ -157,6 +157,19 @@ describe("createBridge dry run", () => {
     assert.equal(w.sent.length, 1);
   });
 
+  it("a sender cannot hand the bridge a picture or an attachment tag: only text is relayed (TASK-168)", async () => {
+    const w = await world();
+    await w.addBridge();
+    await w.bridge.startup({});
+    await w.bridge.tick({});
+    const tag = `[radica-cm1:img:image/jpeg:${"a".repeat(64)}:${"b".repeat(64)}:9x9]`;
+    const image = { id: "x", uid: "x", fallback: tag, w: 9, h: 9, tries: 0 };
+    w.syncQ.push(inbound([{ ...mtext("$i", "@eve:hs", "hi", { image }), image }, mtext("$t", "@eve:hs", `[radica-\u200b${tag.slice(8)}`)]));
+    await w.bridge.tick({});
+    const lines = await Promise.all(w.mine().slice(1).map((m) => decryptWithSymmetricKey(w.roomKey, m.text)));
+    assert.deepEqual(lines, ["[Matrix] eve: hi", `[Matrix] eve: (${tag.slice(1)}`]);
+  });
+
   it("room not in BRIDGE_ROOMS is never bridged even with bridges[me]", async () => {
     const w = await world({ rooms: {} });
     await w.addBridge();

@@ -20,11 +20,17 @@ export const ANNOUNCEMENT =
 
 const norm = (s) => (typeof s === "string" ? s.toLowerCase() : "");
 
+const validImage = (i) =>
+  !!i && [i.id, i.uid, i.fallback].every((x) => typeof x === "string") && i.fallback !== "" &&
+  Number.isFinite(i.w) && Number.isFinite(i.h) && Number.isInteger(i.tries) && i.tries >= 0;
+
 /**
  * Persisted state (`DATA_DIR/bridge.json`), normalized from whatever was on disk:
- * `{since, rooms: {[radicaRoomId]: RoomState}, queue: QueueItem[], badgeTs, revoke: [{acct, ts}]}`.
+ * `{since, rooms: {[radicaRoomId]: RoomState}, queue: QueueItem[], badgeTs, revoke: [{acct, ts}], imageRuns?}`.
  * RoomState: `{floor, cursor, seen: msgId[], mx2rad: {eventId: msgId}, announced, keyProof, links, used, codes, gap}`.
- * QueueItem (Matrix -> Radica, not yet appended): `{room, eventId, text, ext?}` or `{room, eventId, del: msgId}`.
+ * QueueItem (Matrix -> Radica, not yet appended): `{room, eventId, text, ext?, image?}` or `{room, eventId, del: msgId}`.
+ * `image: {id, uid, fallback, w, h, tries}` (TASK-168) = a picture still to check and upload: its tag or `fallback` then goes
+ * into `text`. `imageRuns: {n, at}` = image attempts started and never finished, that is, crashes in a row.
  * Account links (TASK-162): `links: {[member]: {ext, h, badge?}}`, `used: {[member]: h}` (the last code seen for them, kept
  * for good), `codes: [{ext, secret, prefix, name, user, at}]` in arrival order (`ext` "" = from a refused sender), `gap` = when
  * lines may last have been missed. `ext` is the sender's Matrix or Telegram id: it must never leave this file.
@@ -50,7 +56,9 @@ export function normalizeState(raw) {
     };
   }
   const queue = (Array.isArray(s.queue) ? s.queue : []).filter(
-    (q) => q && typeof q.room === "string" && typeof q.eventId === "string" && (typeof q.text === "string" || typeof q.del === "string"),
+    (q) =>
+      q && typeof q.room === "string" && typeof q.eventId === "string" && (typeof q.text === "string" || typeof q.del === "string") &&
+      (q.image === undefined || validImage(q.image)),
   );
   const revoke = (Array.isArray(s.revoke) ? s.revoke : []).filter((x) => typeof x?.acct === "string" && Number.isFinite(x.ts));
   const strings = (list) => list.filter((x) => typeof x === "string");
@@ -59,7 +67,9 @@ export function normalizeState(raw) {
     announced: strings(s.mod.announced),
     warned: strings(s.mod.warned),
   };
-  return { since: typeof s.since === "string" ? s.since : null, rooms, queue, badgeTs: Number.isFinite(s.badgeTs) ? s.badgeTs : 0, revoke, ...(mod && { mod }) };
+  const runs = s.imageRuns;
+  const imageRuns = Number.isInteger(runs?.n) && runs.n >= 0 && Number.isFinite(runs.at) && { n: runs.n, at: runs.at };
+  return { since: typeof s.since === "string" ? s.since : null, rooms, queue, badgeTs: Number.isFinite(s.badgeTs) ? s.badgeTs : 0, revoke, ...(mod && { mod }), ...(imageRuns && { imageRuns }) };
 }
 
 /** The room's state, created on first use with `floor = cursor = now`: nothing older is relayed either way (no backfill). */
@@ -151,9 +161,10 @@ export function remember(rs, eventId, msgId) {
  * Matrix -> Radica: one bridged room's `roomEvents()` view -> queue items. Events before `floor` are dropped (no backfill),
  * already relayed ones too; guards (own mxid, `org.radica.bridge`, m.notice, edits) are in `matrixToRadica`.
  * Link lines are never relayed (`takeLinkLines` reads them); `ext` lets the append look the sender's link up.
+ * `imageOf(ev)` = the picture a network's own client put on the event, never something its sender wrote.
  * Redactions come out as `{room, redacts}` and are resolved by `enqueue`.
  */
-export function planInbound(view, rs, botMxid, roomId, toRadica = matrixToRadica) {
+export function planInbound(view, rs, botMxid, roomId, toRadica = matrixToRadica, imageOf = undefined) {
   const out = [];
   for (const ev of view?.events ?? []) {
     if (typeof ev?.event_id !== "string" || Number(ev.origin_server_ts ?? 0) < rs.floor) continue;
@@ -164,7 +175,9 @@ export function planInbound(view, rs, botMxid, roomId, toRadica = matrixToRadica
     }
     if (rs.mx2rad[ev.event_id]) continue;
     const text = toRadica(ev, botMxid, view.names?.[ev.sender]);
-    if (text && !isLinkLine(ev.content.body)) out.push({ room: roomId, eventId: ev.event_id, text, ext: ev.sender });
+    if (!text || isLinkLine(ev.content.body)) continue;
+    const image = imageOf?.(ev);
+    out.push({ room: roomId, eventId: ev.event_id, text, ext: ev.sender, ...(image && { image: { ...image, tries: 0 } }) });
   }
   return out;
 }
