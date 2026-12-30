@@ -2143,8 +2143,9 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
 
 #chat-modal .rm-member-row {
   display: flex;
+  flex-wrap: wrap; /* the actions drop below the name when both do not fit */
   align-items: center;
-  gap: 9px;
+  gap: 5px 9px;
   padding: 6px;
   border-radius: 10px;
 }
@@ -2173,8 +2174,9 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
 }
 
 #chat-modal .rm-member-meta {
-  flex: 1;
+  flex: 1 1 130px; /* 130px: a shortened public key on one line */
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 #chat-modal .rm-member-name {
@@ -2194,9 +2196,11 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
 
 #chat-modal .rm-member-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 3px;
-  flex-shrink: 0;
+  margin-left: auto;
 }
 
 #chat-modal .rm-mini-act {
