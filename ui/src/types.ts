@@ -117,6 +117,7 @@ export interface ChatMessage {
   enc_pub?: string; // sender's encryption key (Viso: the app key, not the persona)
   to_enc_pub?: string; // the recipient key the message was encrypted to
   copies?: Record<string, string>; // the same text encrypted to each other device key of recipient and sender (enc key -> ciphertext)
+  linked?: string; // TASK-162: on a bridge's relay line, the member whose linked outside account wrote it; readers get it only while that link is live
   reply_to?: string; // id of the message this one answers (the quote is looked up locally: encrypted rooms keep their text out of the log)
   reactions?: Record<string, string[]>; // emoji -> who reacted, folded from the room's log (never sent as is)
   edited_at?: number; // timestamp when this message was last edited

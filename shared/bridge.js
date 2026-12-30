@@ -106,3 +106,28 @@ export function skipOutbound(sender, bridges) {
   const s = sender.toLowerCase();
   return Object.keys(bridges).some((k) => k.toLowerCase() === s);
 }
+
+/** How long a link code works. The client sets `exp` = now + this; the bridge tolerates as much clock skew again. */
+export const LINK_TTL_MS = 10 * 60_000;
+
+const LINK_LINE_RE = /radica-(un)?link/i;
+const LINK_CODE_RE = /radica-link\W*([0-9a-f]{32})([0-9a-f]{16})(?![0-9a-f])/gi;
+const USER_RE = { telegram: /^[a-z][a-z0-9_]{3,31}$/i, matrix: /^@[a-z0-9._=\/+-]+:[a-z0-9.:[\]-]+$/i };
+
+/** True for any text naming a link command, valid or not: a bridge never relays it, either way. */
+export const isLinkLine = (text) => LINK_LINE_RE.test(cleanText(text));
+
+/** True when the whole message is `radica-unlink` (a quote of the bridge's own hint must not unlink the quoter). */
+export const isUnlinkLine = (text) => /^\s*radica-unlink\s*$/i.test(cleanText(stripReplyFallback(text)));
+
+/** The line to paste in the outside group: the secret and the first 16 hex of the request hash. */
+export const linkLine = (secret, h) => `radica-link ${secret}${h.slice(0, 16)}`;
+
+/** Every link code in `text`, wherever it stands: once seen it is public, so it must be used up. */
+export function linkCodes(text) {
+  return [...cleanText(text).matchAll(LINK_CODE_RE)].map((m) => ({ secret: m[1].toLowerCase(), prefix: m[2].toLowerCase() }));
+}
+
+/** The username (Telegram, no `@`) or Matrix id when it has the network's format, else "". */
+export const cleanBridgeUser = (net, user) =>
+  typeof user === "string" && user.length <= 255 && Object.hasOwn(USER_RE, net) && USER_RE[net].test(user) ? user : "";

@@ -67,7 +67,7 @@ import {
 } from "./chatMedia.ts";
 import { createChatVoiceController } from "./chatVoiceController.ts";
 import { analyzeImageFile, maskProfanity, NSFW_BLOCK } from "./moderation.ts";
-import { bridgeDisplayName, isBridgeSender, maskedRelay } from "./bridge.ts";
+import { bridgeDisplayName, isBridgeSender, maskedRelay, NET_NAMES } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
 import { formatTtlLabel } from "./secretChat.ts";
@@ -149,8 +149,8 @@ export interface MessengerDeps {
   onHideAuthor?: (pubkey: string) => void;
   /** Report a room message (`<author>:<msgId>` on my blocklist). */
   onReportMessage?: (author: string, msgId: string, reason: string) => Promise<void>;
-  /** Layer 2 for room content (`<author>:<id>`): hidden author, curator-reported, AI-held. */
-  isRoomContentHidden?: (room: PrivateRoom, author: string, id: string) => boolean;
+  /** Layer 2 for room content (`<author>:<id>`): hidden author, curator-reported, AI-held; `linked` is the member a bridged line belongs to. */
+  isRoomContentHidden?: (room: PrivateRoom, author: string, id: string, linked?: string) => boolean;
 }
 
 export function createMessengerChat(deps: MessengerDeps) {
@@ -619,9 +619,14 @@ export function createMessengerChat(deps: MessengerDeps) {
 
   const { closeMentionPopup } = createMentions({ deps, rootEl, composerInputEl, fitInput });
 
-  /** A bridge's relay line as `{net, name, text}`, masked per the reader's setting; null for anyone else (layer 1). */
-  function relayOf(m: { sender: string; text: string }, room: PrivateRoom | null | undefined): ReturnType<typeof maskedRelay> {
-    return maskedRelay(m, room, (deps.maskBadWords?.() ?? true) ? maskProfanity : null);
+  /** A bridge's relay line, masked per the reader's setting; null for anyone else (layer 1). A linked line (TASK-162) has its
+   *  member's name; `label` is the name for quotes, pins and previews, where a member's name always says "via". */
+  function relayOf(m: { sender: string; text: string; linked?: string }, room: PrivateRoom | null | undefined) {
+    const relay = maskedRelay(m, room, (deps.maskBadWords?.() ?? true) ? maskProfanity : null);
+    if (!relay) return null;
+    const via = t("via {network}", { network: NET_NAMES[relay.net] });
+    const name = m.linked ? deps.getAuthorDisplayName(m.linked) : relay.name;
+    return { ...relay, name, via, label: m.linked ? `${name} · ${via}` : name };
   }
 
   const { refreshInbox, flushPendingInboxRefresh, updateStatusBanner, bindEvents: bindInboxEvents, I } = createInbox({ deps, NOTES_NAME, convListEl, chipUnreadCountEl, nodePillEl, nodeLabelEl, inboxSearchEl, inboxSearchClearEl, filterBarEl, isVisible, activeConvKey, pinnedSet, isThreadVisible: () => isThreadVisible(), roomNameCache, relayOf });
@@ -831,7 +836,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       return;
     }
     const rRelay = relayOf(reply, st.privateRoom);
-    const who = reply.sender === identity?.pubkey ? t("yourself") : rRelay ? rRelay.name : deps.getAuthorDisplayName(reply.sender);
+    const who = reply.sender === identity?.pubkey ? t("yourself") : rRelay ? rRelay.label : deps.getAuthorDisplayName(reply.sender);
     const excerpt = summarizeChatMediaText(shownMarker(rRelay ? rRelay.text : reply.text), (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 90);
     replyBannerTextEl.innerHTML = t("Replying to <b>{name}</b>: {text}", { name: escapeHtml(who), text: escapeHtml(excerpt) });
     replyBannerEl.classList.add("open");
@@ -1070,7 +1075,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (pMsg) {
         pinnedBarEl.style.display = "flex";
         const pRelay = relayOf(pMsg, st.privateRoom);
-        const authorName = pMsg.sender === me ? t("You") : pRelay ? pRelay.name : bridgeDisplayName(st.privateRoom, pMsg.sender, deps.getAuthorDisplayName(pMsg.sender));
+        const authorName = pMsg.sender === me ? t("You") : pRelay ? pRelay.label : bridgeDisplayName(st.privateRoom, pMsg.sender, deps.getAuthorDisplayName(pMsg.sender));
         const excerpt = summarizeChatMediaText(shownMarker(pRelay ? pRelay.text : pMsg.text), (t) => plainMentions(t, deps.getAuthorDisplayName)).slice(0, 100);
         pinnedTextEl.innerHTML = `<b>${escapeHtml(authorName)}:</b> ${escapeHtml(excerpt)}`;
         pinnedContentEl.setAttribute("data-jump-pinned-id", pinnedMsgId);
@@ -1132,6 +1137,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       // bridged lines carry another person each: never grouped
       const fromBridge = isBridgeSender(st.privateRoom, m.sender);
       const relay = fromBridge ? relayOf(m, st.privateRoom) : null;
+      const author = (relay && m.linked) || m.sender; // whose name, picture and profile the line shows
       const groupedPrev =
         !fromBridge &&
         !!prev &&
@@ -1160,11 +1166,11 @@ export function createMessengerChat(deps: MessengerDeps) {
         if (m.sender === roomCreator) roleBadge = `<span class="rm-role-tag">${renderIcon("crown", { size: 10, className: "icon-xs" })} ${t("Founder")}</span>`;
         else if (roomMods.includes(m.sender)) roleBadge = `<span class="rm-role-tag">${renderIcon("shield", { size: 10, className: "icon-xs" })} ${t("Mod")}</span>`;
       }
-      const canOpenSender = !isMine && m.sender !== "system" && !fromBridge;
+      const canOpenSender = !isMine && m.sender !== "system" && (!fromBridge || author !== m.sender);
       const senderHtml =
         isGroup && !isMine && !groupedPrev
-          ? `<div class="rm-sender-label" ${canOpenSender ? `data-open-profile="${escapeHtml(m.sender)}"` : ""} style="color: ${senderColor(m.sender)};">
-              <span>${escapeHtml(senderName)}</span>${relay ? `<span class="rm-role-tag rm-bridge-tag" title="${relay.net === "telegram" ? t("Relayed from a Telegram group by this group's bridge") : t("Relayed from a Matrix room by this group's bridge")}">${t("via {network}", { network: relay.net === "telegram" ? "Telegram" : "Matrix" })} 🌉</span>` : roleBadge}
+          ? `<div class="rm-sender-label" ${canOpenSender ? `data-open-profile="${escapeHtml(author)}"` : ""} style="color: ${senderColor(author)};">
+              <span>${escapeHtml(senderName)}</span>${relay ? `<span class="rm-role-tag rm-bridge-tag" title="${relay.net === "telegram" ? t("Relayed from a Telegram group by this group's bridge") : t("Relayed from a Matrix room by this group's bridge")}">${relay.via} 🌉</span>` : roleBadge}
             </div>`
           : "";
 
@@ -1177,7 +1183,7 @@ export function createMessengerChat(deps: MessengerDeps) {
           ? orig.sender === me
             ? t("You")
             : origRelay
-              ? origRelay.name
+              ? origRelay.label
               : deps.getAuthorDisplayName(orig.sender)
           : t("Message");
         const origText = orig
@@ -1236,9 +1242,10 @@ export function createMessengerChat(deps: MessengerDeps) {
           ${isMine && !archived ? `<button type="button" class="rm-hover-btn" data-edit-msg="${escapeHtml(m.id)}" title="${t("Edit message")}">${renderIcon("edit", { size: 13, className: "icon-xs" })}</button>` : ""}
           ${canPin ? `<button type="button" class="rm-hover-btn" data-pin-msg="${escapeHtml(m.id)}" data-pinned="${isPinned ? "1" : "0"}" title="${isPinned ? t("Unpin message") : t("Pin message")}">${renderIcon("pin", { size: 13, className: "icon-xs" })}</button>` : ""}
           ${
-            fromBridge && !isMine
-              ? `<button type="button" class="rm-hover-btn" data-report-bridged="${escapeHtml(m.id)}" data-sender="${escapeHtml(m.sender)}" title="${t("Report message")}" aria-label="${t("Report message")}">${renderIcon("alertTriangle", { size: 13, className: "icon-xs" })}</button>
-                 <button type="button" class="rm-hover-btn" data-hide-bridge="${escapeHtml(m.sender)}" title="${t("Hide bridge (hides every message it relays)")}" aria-label="${t("Hide bridge")}">${renderIcon("userX", { size: 13, className: "icon-xs" })}</button>`
+            fromBridge && !isMine && m.linked !== me
+              ? `<button type="button" class="rm-hover-btn" data-report-bridged="${escapeHtml(m.id)}" data-sender="${escapeHtml(m.sender)}" data-linked="${escapeHtml(m.linked ?? "")}" title="${t("Report message")}" aria-label="${t("Report message")}">${renderIcon("alertTriangle", { size: 13, className: "icon-xs" })}</button>
+                 ${m.linked ? `<button type="button" class="rm-hover-btn" data-hide-linked="${escapeHtml(m.linked)}" title="${t("Hide author")}" aria-label="${t("Hide author")}">${renderIcon("userX", { size: 13, className: "icon-xs" })}</button>` : ""}
+                 <button type="button" class="rm-hover-btn" data-hide-bridge="${escapeHtml(m.sender)}" title="${t("Hide bridge (hides every message it relays)")}" aria-label="${t("Hide bridge")}">${renderIcon(m.linked ? "ban" : "userX", { size: 13, className: "icon-xs" })}</button>`
               : ""
           }
           ${
@@ -1250,12 +1257,12 @@ export function createMessengerChat(deps: MessengerDeps) {
       `;
 
       // Avatar on last message of incoming run (Signal style)
-      const fallbackAvatar = generateDefaultAvatar(m.sender || "radica");
+      const fallbackAvatar = generateDefaultAvatar(author || "radica");
       const avatarGutterHtml = !isMine
         ? `<div class="rm-avatar-gutter">
             ${
               !groupedNext
-                ? `<img class="rm-msg-avatar" src="${safeUrl(deps.getAuthorAvatarUrl(m.sender)) || fallbackAvatar}" alt="${escapeHtml(senderName)}" ${canOpenSender ? `data-open-profile="${escapeHtml(m.sender)}"` : ""} onerror="this.onerror=null;this.src='${fallbackAvatar}'" />`
+                ? `<img class="rm-msg-avatar" src="${safeUrl(deps.getAuthorAvatarUrl(author)) || fallbackAvatar}" alt="${escapeHtml(senderName)}" ${canOpenSender ? `data-open-profile="${escapeHtml(author)}"` : ""} onerror="this.onerror=null;this.src='${fallbackAvatar}'" />`
                 : ""
             }
           </div>`
@@ -1938,11 +1945,24 @@ export function createMessengerChat(deps: MessengerDeps) {
       const reason = await promptDialog(t("Report this bridged message. Reason (optional):"), { placeholder: t("spam, abuse…"), okLabel: t("Report") });
       if (reason === null) return;
       try {
-        await withBusy(reportBridgedBtn, "", () => deps.onReportMessage!(reportBridgedBtn.dataset.sender!, reportBridgedBtn.dataset.reportBridged!, reason.trim() || "Reported from a bridged room"));
+        const { sender, linked, reportBridged } = reportBridgedBtn.dataset;
+        await withBusy(reportBridgedBtn, "", async () => {
+          // a linked line is reported under both keys: readers whose app does not know the link see the bridge's
+          for (const author of linked ? [linked, sender!] : [sender!]) await deps.onReportMessage!(author, reportBridged!, reason.trim() || "Reported from a bridged room");
+        });
         deps.showToast(t("Message reported: hidden for you and whoever trusts your list."), "info");
       } catch (err: any) {
         deps.showToast(t("Could not report: {error}", { error: err.message || err }), "error");
       }
+      return;
+    }
+
+    const hideLinkedBtn = hit.closest<HTMLElement>("[data-hide-linked]");
+    if (hideLinkedBtn && deps.onHideAuthor) {
+      e.stopPropagation();
+      const pk = hideLinkedBtn.dataset.hideLinked!;
+      if (!(await confirmDialog(t("Hide {name} on this device? Everything they write disappears for you, here and through the bridge.", { name: deps.getAuthorDisplayName(pk) }), { okLabel: t("Hide author"), danger: true }))) return;
+      deps.onHideAuthor(pk);
       return;
     }
 

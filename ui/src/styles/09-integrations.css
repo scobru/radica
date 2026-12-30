@@ -549,6 +549,12 @@
 /* FreeNames names a persona owns, under its key on the profile (freenames.ts) */
 .uview-names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .uview-names:empty { display: none; }
+.uview-linked { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; font-size: 0.8rem; color: var(--text-muted); }
+.uview-linked:empty { display: none; }
+.uview-linked-user { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.uview-linked-user svg { flex-shrink: 0; }
+.identity-linked-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.identity-linked-row + .identity-linked-row { margin-top: 8px; }
 .fn-name { font-size: 0.75rem; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); text-decoration: none; }
 .fn-name:hover { color: var(--text); }
 .uview-sites:empty { display: none; }
@@ -1178,6 +1184,36 @@ button.eco-link:hover {
   background: rgba(56, 189, 248, 0.16);
   color: #7dd3fc;
   border-color: rgba(125, 211, 252, 0.38);
+}
+
+.gram-trust-badge.badge-net-telegram {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border: 1px solid rgba(37, 99, 235, 0.32);
+}
+
+[data-theme="dark"] .gram-trust-badge.badge-net-telegram {
+  background: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.38);
+}
+
+.gram-trust-badge.badge-net-matrix {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(100, 116, 139, 0.14);
+  color: #334155;
+  border: 1px solid rgba(100, 116, 139, 0.38);
+}
+
+[data-theme="dark"] .gram-trust-badge.badge-net-matrix {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border-color: rgba(203, 213, 225, 0.36);
 }
 
 .gram-trust-badge.badge-ante-bronze {

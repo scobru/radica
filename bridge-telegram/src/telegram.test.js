@@ -5,9 +5,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
+import { createHash } from "node:crypto";
 import { loadTelegramConfig, createTelegramClient, updatesToRooms, telegramHint, TELEGRAM_NET } from "./telegram.js";
 import { createBridge, loadKey, publicKeyOf } from "../../bridge-matrix/src/main.js";
 import * as R from "../../bridge-matrix/src/relay.js";
+import { linkLine } from "../../shared/bridge.js";
+import { bridgeLinkMessage } from "../../shared/protocol.js";
 import { encryptRoomKeyForPeer, encryptWithSymmetricKey, decryptWithSymmetricKey } from "../../attester/src/roomCrypto.js";
 import * as ed from "../../attester/node_modules/@noble/ed25519/index.js";
 
@@ -182,5 +185,142 @@ describe("createBridge dry run with the Telegram client", () => {
     pending.push({ update_id: 12, my_chat_member: { chat: { id: Number(CHAT) }, new_chat_member: { status: "kicked" } } });
     await bridge.tick({});
     assert.ok(bridge.stopped.has(RID));
+  });
+});
+
+describe("account link over Telegram (TASK-162)", () => {
+  const RID = "privroom_link";
+  const MX = "!m:hs";
+  const nap = () => new Promise((r) => setTimeout(r, 3));
+  const newKey = async () => {
+    const sk = crypto.getRandomValues(new Uint8Array(32));
+    return { sk, pk: Buffer.from(await ed.getPublicKeyAsync(sk)).toString("hex") };
+  };
+  let id = 100;
+
+  /** One group with its Telegram bridge (real client over a fake `fetch`) and, with `both`, its Matrix bridge too. */
+  async function world({ both = false } = {}) {
+    const owner = await newKey();
+    const roomKey = crypto.getRandomValues(new Uint8Array(32));
+    const log = [];
+    const add = (author, body, ts = Date.now()) => log.push({ author, id: `e${log.length}`, ts, body: JSON.stringify(body) });
+    add(owner.pk, { type: "private_room", room: { id: RID, creator: owner.pk, members: [owner.pk], encrypted_keys: {} } }, 1);
+    const logs = {
+      getEntries: async () => Object.fromEntries(log.map((e) => [`${e.author}:${e.id}`, e])),
+      append: async (_a, _n, e) => { log.push(e); },
+      getFeed: async () => "",
+    };
+    const w = { owner, log, msgs: [], updates: [], tgSent: [], mxSent: [], mxSync: [] };
+    const { c } = client((method, p) => {
+      if (method === "getMe") return ok({ id: BOT_ID });
+      if (method === "getChat") return ok({ id: Number(p.chat_id) });
+      if (method === "sendMessage") { w.tgSent.push(p.text); return ok({ message_id: w.tgSent.length }); }
+      return ok(p.offset < 0 ? [] : w.updates.filter((u) => u.update_id >= p.offset));
+    });
+    const matrix = {
+      whoami: async () => ({ user_id: "@bot:hs" }), join: async () => MX, isEncrypted: async () => false,
+      sync: async () => ({ next_batch: "s", rooms: { join: { [MX]: { timeline: { events: w.mxSync.splice(0) } } } } }),
+      sendText: async (_r, _t, body) => { w.mxSent.push(body); return "$x"; },
+    };
+    const config = (room) => ({ app: "/app/", rooms: { [RID]: room }, pollMs: 1, matrixMaxPerMin: 60, radicaMaxPerMin: 60 });
+    const bridge = async (extra) => {
+      const { sk, pk } = await newKey();
+      add(owner.pk, { type: "room_bridge", roomId: RID, on: true, target: pk, encrypted_key: await encryptRoomKeyForPeer(owner.sk, pk, roomKey), inviter_enc_pub: owner.pk }, 2);
+      const b = createBridge({ sk, logs, state: R.normalizeState(null), save: async () => {}, log: (...a) => w.msgs.push(a.join(" ")), ...extra });
+      await b.startup({});
+      return b;
+    };
+    w.tg = await bridge({ config: config(CHAT), matrix: c, net: TELEGRAM_NET });
+    if (both) w.mx = await bridge({ config: config("#r:hs"), matrix });
+    w.tick = async () => { await nap(); await w.tg.tick({}); if (both) await w.mx.tick({}); };
+    w.code = (bridge = w.tg.me, extra = {}) => {
+      const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
+      const h = createHash("sha256").update(bridgeLinkMessage(RID, bridge, owner.pk, secret)).digest("hex");
+      add(owner.pk, { type: "bridge_link", roomId: RID, bridge, h, exp: Date.now() + 600_000, ...extra });
+      return linkLine(secret, h);
+    };
+    w.say = async (...list) => { w.updates.push(...list.map(([text, extra]) => message(id++, text, extra))); await w.tick(); };
+    const by = (pk, type) => log.filter((e) => e.author === pk).map((e) => JSON.parse(e.body)).filter((b) => b.type === type);
+    w.links = (bridge = w.tg.me) => by(bridge, "bridge_links").at(-1).links;
+    /** `[plaintext, linked]` of each line the bridge wrote, without its announcement. */
+    w.lines = async (bridge = w.tg.me) => (await Promise.all(by(bridge, "chat").map(async ({ message: m }) => [await decryptWithSymmetricKey(roomKey, m.text), m.linked]))).slice(1);
+    await w.tick();
+    await w.tick();
+    await nap();
+    return w;
+  }
+  const ANN = { from: { id: 7001100110011, first_name: "Ann", username: "ann_tg" } };
+  const EVE = { from: { id: 7002200220022, first_name: "Eve", username: "eve_tg" } };
+  const NEWS = { sender_chat: { id: -100777, title: "News" } };
+
+  it("a channel, an anonymous admin or a bot cannot link, and its code is used up for whoever copies it", async () => {
+    for (const refused of [
+      { from: { id: 777000, first_name: "Telegram" }, ...NEWS },
+      { from: { id: 1087968824, first_name: "Group" }, sender_chat: { id: Number(CHAT), title: "Group" } },
+      { from: { id: 555, is_bot: true, first_name: "Helper" } },
+    ]) {
+      const w = await world();
+      const line = w.code();
+      await w.say([line, refused], [line, EVE]);
+      await w.say(["hi", refused], ["hi", EVE]);
+      assert.deepEqual(w.links(), {});
+      assert.deepEqual((await w.lines()).map((l) => l[1]), [undefined, undefined]);
+      assert.equal(w.tgSent.length, 0, "no link notice");
+    }
+  });
+
+  it("a post in a channel's name is not its author's: no unlink, no Radica name", async () => {
+    const w = await world();
+    await w.say([w.code(), ANN]);
+    await w.say(["radica-unlink", { ...ANN, ...NEWS }], ["hi", { ...ANN, ...NEWS }]);
+    assert.ok(w.links()[w.owner.pk]);
+    assert.deepEqual(await w.lines(), [["[Telegram] News: hi", undefined]]);
+  });
+
+  it("links the first sender, never the copier; id, username and code stay out of the log and the output", async () => {
+    const w = await world();
+    const line = w.code(undefined, { badge: true });
+    await w.say([line, ANN], [line, EVE]);
+    await w.say(["hello", ANN], ["me too", EVE], ["bad radica-link 123", ANN]);
+    assert.deepEqual(await w.lines(), [["[Telegram] Ann: hello", w.owner.pk], ["[Telegram] Eve: me too", undefined]]);
+    assert.equal(w.links()[w.owner.pk].badge.user, "");
+    assert.equal(w.tgSent.length, 1);
+    assert.match(w.tgSent[0], /^Ann is now linked to /);
+    await w.say(["radica-unlink", ANN]);
+    await w.say(["again", ANN], [line, ANN], ["and again", ANN]);
+    assert.deepEqual((await w.lines()).slice(2), [["[Telegram] Ann: again", undefined], ["[Telegram] Ann: and again", undefined]]);
+    const out = JSON.stringify(w.log) + w.msgs.join("\n");
+    for (const secret of ["7001100110011", "7002200220022", "ann_tg", "eve_tg", line.slice(12, 44)]) assert.ok(!out.includes(secret), secret);
+  });
+
+  it("the username is signed into the badge only when asked for, the numeric id never", async () => {
+    const w = await world();
+    await w.say([w.code(undefined, { badge: true, user: true }), ANN]);
+    assert.equal(w.links()[w.owner.pk].badge.user, "ann_tg");
+    assert.ok(!(JSON.stringify(w.log) + w.msgs.join()).includes("7001100110011"));
+  });
+
+  it("both bridges in one group: a code line crosses nowhere, a linked line is forwarded with its plain name only", async () => {
+    const w = await world({ both: true });
+    const mxEvent = (body) => ({ type: "m.room.message", event_id: `$${id++}`, sender: "@ann:hs", origin_server_ts: Date.now() + 5, content: { msgtype: "m.text", body } });
+    const forTelegram = w.code();
+    const forMatrix = w.code(w.mx.me);
+    // each code pasted on the wrong side links nothing there
+    w.mxSync.push(mxEvent(forTelegram), mxEvent("radica-link oops"));
+    await w.say([forMatrix, ANN]);
+    assert.deepEqual([w.links(), w.links(w.mx.me)], [{}, {}]);
+    w.mxSync.push(mxEvent(forMatrix));
+    await w.say([forTelegram, ANN]);
+    await w.tick();
+    assert.ok(w.links()[w.owner.pk] && w.links(w.mx.me)[w.owner.pk], "one link per network");
+    await w.say(["from telegram", ANN]);
+    w.mxSync.push(mxEvent("from matrix"));
+    for (let i = 0; i < 3; i++) await w.tick();
+    assert.deepEqual(await w.lines(), [["[Telegram] Ann: from telegram", w.owner.pk]]);
+    assert.deepEqual(await w.lines(w.mx.me), [["[Matrix] ann: from matrix", w.owner.pk]]);
+    assert.equal(w.mxSent.filter((l) => l === "Ann (Telegram): from telegram").length, 1);
+    assert.equal(w.tgSent.filter((l) => l === "ann (Matrix): from matrix").length, 1);
+    assert.equal(w.mxSent.length + w.tgSent.length, 4, "those two and one notice each");
+    assert.ok(![...w.mxSent, ...w.tgSent].some((l) => /radica-link/.test(l)));
   });
 });

@@ -1,7 +1,9 @@
 // Pure relay decisions for the Matrix bridge (tasks/026-matrix-bridge.md): what to forward each way, the persisted
 // state shape, the retry queue and rate limits. No IO, no clock: callers pass `now`, entries, sync views and keys.
+import { createHash } from "node:crypto";
 import { orderedEntries } from "../../shared/roomFold.js";
-import { matrixToRadica, parseRelay, skipOutbound } from "../../shared/bridge.js";
+import { cleanBridgeUser, isLinkLine, isUnlinkLine, LINK_TTL_MS, linkCodes, matrixToRadica, parseRelay, skipOutbound } from "../../shared/bridge.js";
+import { bridgeBadgeMessage, bridgeLinkMessage } from "../../shared/protocol.js";
 import { redactedId } from "./matrix.js";
 
 // shortcut: a Radica message that reaches the node more than LATE_MS after the last one sent is not relayed; raise it if logs lag more.
@@ -9,6 +11,10 @@ export const LATE_MS = 10 * 60_000;
 export const SEEN_MAX = 2000;
 export const MAP_MAX = 2000;
 export const QUEUE_MAX = 5000;
+export const CODES_MAX = 50;
+// shortcut: one entry holds every link of a room (64 KB cap, about 140 members with a badge), split the slot when a group needs more.
+export const LINKS_MAX_BYTES = 60_000;
+const LINK_ENTRY_BYTES = 700; // the largest one link can add
 export const ANNOUNCEMENT =
   "🌉 This group is bridged to Matrix. The bridge reads messages in clear and posts them to a Matrix room; remove the bridge member to stop it.";
 
@@ -16,9 +22,13 @@ const norm = (s) => (typeof s === "string" ? s.toLowerCase() : "");
 
 /**
  * Persisted state (`DATA_DIR/bridge.json`), normalized from whatever was on disk:
- * `{since, rooms: {[radicaRoomId]: RoomState}, queue: QueueItem[]}`.
- * RoomState: `{floor, cursor, seen: msgId[], mx2rad: {eventId: msgId}, announced, keyProof}`.
- * QueueItem (Matrix -> Radica, not yet appended): `{room, eventId, text}` or `{room, eventId, del: msgId}`.
+ * `{since, rooms: {[radicaRoomId]: RoomState}, queue: QueueItem[], badgeTs, revoke: [{acct, ts}]}`.
+ * RoomState: `{floor, cursor, seen: msgId[], mx2rad: {eventId: msgId}, announced, keyProof, links, used, codes, gap}`.
+ * QueueItem (Matrix -> Radica, not yet appended): `{room, eventId, text, ext?}` or `{room, eventId, del: msgId}`.
+ * Account links (TASK-162): `links: {[member]: {ext, h, badge?}}`, `used: {[member]: h}` (the last code seen for them, kept
+ * for good), `codes: [{ext, secret, prefix, name, user, at}]` in arrival order (`ext` "" = from a refused sender), `gap` = when
+ * lines may last have been missed. `ext` is the sender's Matrix or Telegram id: it must never leave this file.
+ * `badgeTs` = the newest badge time signed, `revoke` = badge revocations not yet published.
  */
 export function normalizeState(raw) {
   const s = raw && typeof raw === "object" ? raw : {};
@@ -32,17 +42,22 @@ export function normalizeState(raw) {
       mx2rad: r.mx2rad && typeof r.mx2rad === "object" ? { ...r.mx2rad } : {},
       announced: r.announced === true,
       keyProof: typeof r.keyProof === "string" ? r.keyProof : "",
+      links: Object.fromEntries(Object.entries(r.links ?? {}).filter(([, l]) => typeof l?.ext === "string" && l.ext && typeof l.h === "string")),
+      used: { ...r.used },
+      codes: (Array.isArray(r.codes) ? r.codes : []).filter((c) => typeof c?.ext === "string" && typeof c.secret === "string" && typeof c.prefix === "string" && Number.isFinite(c.at)),
+      gap: Number.isFinite(r.gap) ? r.gap : 0,
     };
   }
   const queue = (Array.isArray(s.queue) ? s.queue : []).filter(
     (q) => q && typeof q.room === "string" && typeof q.eventId === "string" && (typeof q.text === "string" || typeof q.del === "string"),
   );
-  return { since: typeof s.since === "string" ? s.since : null, rooms, queue };
+  const revoke = (Array.isArray(s.revoke) ? s.revoke : []).filter((x) => typeof x?.acct === "string" && Number.isFinite(x.ts));
+  return { since: typeof s.since === "string" ? s.since : null, rooms, queue, badgeTs: Number.isFinite(s.badgeTs) ? s.badgeTs : 0, revoke };
 }
 
 /** The room's state, created on first use with `floor = cursor = now`: nothing older is relayed either way (no backfill). */
 export function roomState(state, roomId, now) {
-  return (state.rooms[roomId] ??= { floor: now, cursor: now, seen: [], mx2rad: {}, announced: false, keyProof: "" });
+  return (state.rooms[roomId] ??= { floor: now, cursor: now, seen: [], mx2rad: {}, announced: false, keyProof: "", links: {}, used: {}, codes: [], gap: now });
 }
 
 /** Why the bridge must not relay this folded room ("" = bridge it). Owner consent = `room.bridges[me]`. */
@@ -128,6 +143,7 @@ export function remember(rs, eventId, msgId) {
 /**
  * Matrix -> Radica: one bridged room's `roomEvents()` view -> queue items. Events before `floor` are dropped (no backfill),
  * already relayed ones too; guards (own mxid, `org.radica.bridge`, m.notice, edits) are in `matrixToRadica`.
+ * Link lines are never relayed (`takeLinkLines` reads them); `ext` lets the append look the sender's link up.
  * Redactions come out as `{room, redacts}` and are resolved by `enqueue`.
  */
 export function planInbound(view, rs, botMxid, roomId, toRadica = matrixToRadica) {
@@ -141,7 +157,7 @@ export function planInbound(view, rs, botMxid, roomId, toRadica = matrixToRadica
     }
     if (rs.mx2rad[ev.event_id]) continue;
     const text = toRadica(ev, botMxid, view.names?.[ev.sender]);
-    if (text) out.push({ room: roomId, eventId: ev.event_id, text });
+    if (text && !isLinkLine(ev.content.body)) out.push({ room: roomId, eventId: ev.event_id, text, ext: ev.sender });
   }
   return out;
 }
@@ -180,3 +196,89 @@ export function takeToken(buckets, key, perMin, now) {
   b.tokens -= 1;
   return true;
 }
+
+// Account links (TASK-162). Everything below fails closed: a doubt refuses the link, the member asks for a new code.
+
+const nextBadgeTs = (state, now) => (state.badgeTs = Math.max(now, state.badgeTs + 1));
+
+function dropLink(state, rs, member, now) {
+  const { badge } = rs.links[member];
+  delete rs.links[member];
+  if (badge) state.revoke = [...state.revoke.filter((r) => r.acct !== badge.acct), { acct: badge.acct, ts: nextBadgeTs(state, now) }];
+}
+
+/**
+ * Read the link lines of one room's view into the state: `radica-unlink` ends that account's links in every room, a code is
+ * queued for `settleLinks`. A code from a sender that cannot link (bot, anonymous admin, edit, notice) is queued with no
+ * account: everybody in the room has now seen it, so it must be used up instead of left to whoever copies it.
+ */
+export function takeLinkLines(state, roomId, view, botId, net, now) {
+  const rs = state.rooms[roomId];
+  for (const ev of view?.events ?? []) {
+    const c = ev?.content;
+    const body = c?.["m.new_content"]?.body ?? c?.body;
+    if (ev?.type !== "m.room.message" || ev.sender === botId || !isLinkLine(body)) continue;
+    const relayed = ev.refused ? null : net.toRadica(ev, botId, view.names?.[ev.sender]);
+    const ext = relayed && typeof ev.sender === "string" ? ev.sender : "";
+    if (ext && isUnlinkLine(body)) {
+      for (const r of Object.values(state.rooms)) {
+        for (const m of Object.keys(r.links)) if (r.links[m].ext === ext) dropLink(state, r, m, now);
+        for (const x of r.codes) if (x.ext === ext) x.ext = "";
+      }
+    }
+    for (const code of linkCodes(body)) {
+      if (rs.codes.length < CODES_MAX) rs.codes.push({ ...code, ext, name: parseRelay(relayed)?.name ?? "", user: net.userOf(ev) ?? "", at: now });
+      else rs.gap = now; // refused unread: a copy sent later must not count as the first
+    }
+  }
+}
+
+/**
+ * After a read of the room log: end the links whose member unlinked or asked again, then match the queued codes in arrival
+ * order against `info` (this bridge's `foldBridgeLinks` entry). Returns the new links, `[{member, h, name}]`.
+ * `net` = "matrix" | "telegram"; `acctOf(ext)` = the opaque account name; `sign(text)` = signature hex by the bridge key.
+ */
+export function settleLinks(state, room, info, { me, net, now, acctOf, sign }) {
+  const rs = state.rooms[room.id];
+  const requests = info?.requests ?? {};
+  for (const m of Object.keys(rs.links)) if (requests[m] && requests[m].h !== rs.links[m].h) dropLink(state, rs, m, now);
+
+  const fresh = [];
+  rs.codes = rs.codes.filter((c) => {
+    if (now - c.at > 2 * LINK_TTL_MS) return false;
+    const member = Object.keys(requests).find(
+      (m) =>
+        requests[m].h.startsWith(c.prefix) &&
+        (room.members ?? []).includes(m) &&
+        createHash("sha256").update(bridgeLinkMessage(room.id, me, m, c.secret)).digest("hex") === requests[m].h,
+    );
+    if (!member) return true; // its request may still be on the way
+    const { h, exp, badge, user } = requests[member];
+    if (rs.used[member] === h) return false;
+    rs.used[member] = h; // before any refusal below: the line was public, no later copy of it may work
+    if (!c.ext || now > exp || exp > now + 2 * LINK_TTL_MS || exp - LINK_TTL_MS <= rs.gap) return false;
+    if (JSON.stringify(linksBody(rs, room.id, net)).length + LINK_ENTRY_BYTES > LINKS_MAX_BYTES) return false;
+    // One outside account, one Radica key, in every room of this bridge.
+    for (const r of Object.values(state.rooms)) {
+      for (const m of Object.keys(r.links)) if (m !== member && r.links[m].ext === c.ext) dropLink(state, r, m, now);
+    }
+    rs.links[member] = { ext: c.ext, h };
+    if (badge) {
+      const b = { acct: acctOf(c.ext), user: user ? cleanBridgeUser(net, c.user) : "", ts: nextBadgeTs(state, now) };
+      rs.links[member].badge = { ...b, sig: sign(bridgeBadgeMessage(member, net, b)) };
+    }
+    fresh.push({ member, h, name: c.name });
+    return false;
+  });
+  return fresh;
+}
+
+/** The `bridge_links` slot this room should have; sorted, so the same links always give the same text. */
+export function linksBody(rs, roomId, net) {
+  const links = {};
+  for (const m of Object.keys(rs.links).sort()) links[m] = { h: rs.links[m].h, ...(rs.links[m].badge && { badge: rs.links[m].badge }) };
+  return { type: "bridge_links", roomId, net, links };
+}
+
+/** The member the outside account `ext` is linked to in this room, or undefined. */
+export const linkedMember = (rs, ext) => (ext ? Object.keys(rs.links).find((m) => rs.links[m].ext === ext) : undefined);

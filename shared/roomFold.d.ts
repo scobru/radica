@@ -38,3 +38,33 @@ export declare function foldBlocklist(
   initial?: Iterable<string>,
   opts?: { requireHexTarget?: boolean },
 ): Set<string>;
+
+export interface BridgeBadge {
+  /** Opaque name of the outside account: the same account always has the same one per bridge. */
+  acct: string;
+  /** Public username or Matrix id, "" unless the member chose to show it. */
+  user: string;
+  ts: number;
+  sig: string;
+}
+export interface BridgeLinks {
+  /** "" until the bridge announces that it supports linking. */
+  net: "" | "matrix" | "telegram";
+  /** Raw body and time of the bridge's newest `bridge_links` entry. */
+  body: string;
+  ts: number;
+  requests: Record<string, { h: string; exp: number; badge: boolean; user: boolean; ts: number }>;
+  links: Record<string, { h: string; badge?: BridgeBadge }>;
+  live: Record<string, { h: string; badge?: BridgeBadge }>;
+}
+
+export declare function foldBridgeLinks(
+  entries: LogEntry[] | Record<string, LogEntry> | null | undefined,
+  room: Pick<PrivateRoom, "id" | "members" | "bridges"> | null | undefined,
+): Record<string, BridgeLinks>;
+
+export declare function liveBridgeLink(
+  links: Record<string, BridgeLinks>,
+  bridge: string,
+  member: unknown,
+): { h: string; badge?: BridgeBadge } | null;

@@ -3,6 +3,7 @@ export declare const RADICA_DEFAULT_MODS: readonly string[];
 export declare const AI_REPORTERS: readonly string[];
 export declare const RECEIPT_ISSUERS: readonly string[];
 export declare const HANDLE_ISSUERS: readonly string[];
+export declare const BRIDGE_ISSUERS: Readonly<Record<"matrix" | "telegram", string>>;
 export declare const LOG_POW_BITS: number;
 export declare const MAX_LOG_SKEW_MS: number;
 
@@ -24,6 +25,8 @@ export declare function receiptMessageText(r: {
   ts: number;
 }): string;
 export declare function roomJoinProofMessage(roomId: string, pubkeyHex: string): string;
+export declare function bridgeLinkMessage(roomId: string, bridge: string, member: string, secret: string): string;
+export declare function bridgeBadgeMessage(member: string, net: string, badge: { acct: string; user: string; ts: number }): string;
 export declare function connectMessage(pk: Uint8Array, base: string, challenge: string, ts: number): Uint8Array;
 export declare function anteChallengeBytes(purpose: string, vk: Uint8Array): Uint8Array;
 export declare function anteSigningBytes(vk: Uint8Array, purpose: string, nonce: number, ts: number): Uint8Array;

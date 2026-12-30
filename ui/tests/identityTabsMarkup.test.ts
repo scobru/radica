@@ -29,7 +29,7 @@ const openTag = (id: string) => html.match(new RegExp(`<[a-z]+\\b[^>]*\\sid="${i
 const TABS: Record<string, string> = {
   profile: `identity-active-card identity-type-badge identity-status-desc identity-persona-name identity-pubkey-val
     identity-handle-section identity-handle-badge identity-handle-val identity-copy-handle-btn identity-handle-input
-    identity-handle-claim-btn identity-handle-status`,
+    identity-handle-claim-btn identity-handle-status identity-linked-section identity-linked-list`,
   access: `identity-key-section identity-backup-actions id-show-key-btn id-download-key-btn id-signout-btn id-secret-key-display
     identity-viso-actions id-viso-signout-btn identity-state-backup-section id-backup-download-btn id-backup-restore-btn
     identity-legacy-section id-legacy-remove-btn id-backup-file id-maintainer-notice-box id-notice-announce-btn id-notice-clear-btn identity-viso-signin-section

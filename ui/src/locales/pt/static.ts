@@ -1069,6 +1069,10 @@ const staticTexts: Record<string, string> = {
   "(confirmed)": "(confirmado)",
   "Path": "Caminho",
   "Video": "Vídeo",
+
+  // Identity: linked accounts (TASK-162)
+  "Linked accounts on my profile": "Contas vinculadas no meu perfil",
+  "Everyone sees these badges. Remove takes one off your profile; the link in the group stays until you press Unlink in its Info.": "Todo mundo vê estes selos. Remover tira um do seu perfil; o vínculo no grupo continua até você pressionar Desvincular na Info dele.",
 };
 
 export default staticTexts;

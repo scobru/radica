@@ -101,6 +101,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-161` | The Spore radio box also for my own station | 🟢 DONE (2026-12-30) | Medium | [`tasks/161-own-station-live-box.md`](tasks/161-own-station-live-box.md) |
 | `TASK-159` | Links in comments are shown as plain text | 🟢 DONE (2026-12-30) | Medium | [`tasks/159-links-in-comments.md`](tasks/159-links-in-comments.md) |
 | `TASK-160` | The Gardener must not warn or remove a bridge | 🟢 DONE (2026-12-30) | High | [`tasks/160-gardener-spares-bridges.md`](tasks/160-gardener-spares-bridges.md) |
+| `TASK-162` | Link a Telegram or Matrix account to a Radica account | 🟢 DONE (2026-12-30) | Medium | [`tasks/162-link-bridge-account.md`](tasks/162-link-bridge-account.md) |
 | `TASK-163` | Member buttons cover the names in the group info drawer | 🟢 DONE | Medium | [`tasks/163-member-row-buttons.md`](tasks/163-member-row-buttons.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
 | `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |

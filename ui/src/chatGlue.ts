@@ -18,6 +18,7 @@ import { createConversationState, dmPeerOf, tickBurnCountdowns, triggerRowBurnAn
 import { maskChatMediaTokens, setVoiceEndedHandler, syncMiniPlayerSlot } from "./chatMedia.ts";
 import { shouldBlockRapidSend } from "./chatSend.ts";
 import { isRoomMessageHidden } from "./bridge.ts";
+import { linkCodes } from "../../shared/bridge.js";
 import { createPoll, type PollNet } from "./freepolls.ts";
 import type { ModerationPolicy } from "./moderationPolicy.ts";
 import type { ChatMessage, Community, NotificationItem, Post, PrivateRoom, UserIdentity } from "./types.ts";
@@ -344,7 +345,7 @@ export async function selectPrivateRoom(room: PrivateRoom, preserveScroll = fals
   messengerChat.refreshDrawer();
   void messengerChat.refreshInbox(!preserveScroll);
 
-  freenet.warmPeers([...new Set(messages.map((x) => x.sender))]);
+  freenet.warmPeers([...new Set(messages.flatMap((x) => (x.linked ? [x.sender, x.linked] : [x.sender])))]);
 }
 
 export function setChatStatus(online: boolean) {
@@ -395,6 +396,13 @@ export async function selectChatPeer(peerPubkey: string, isSecret = false, prese
   freenet.warmPeers([...new Set(messages.map((x) => x.sender))]);
 }
 
+/** An account link code written in a Radica room would be readable by every member: says so and returns true (TASK-162). */
+function refusesLinkCode(text: string): boolean {
+  if (!linkCodes(text).length) return false;
+  showToast(t("This is a link code: send it from your Telegram or Matrix account in the bridged group, not here."), "error");
+  return true;
+}
+
 async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAccepted?: () => void): Promise<boolean> {
   if (!S.currentIdentity) return false;
   const text = rawText.trim();
@@ -405,6 +413,8 @@ async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAc
     showToast(t("Cannot send message: this contact is blocked."), "warning");
     return false;
   }
+
+  if (S.activeChatPrivateRoom && refusesLinkCode(text)) return false;
 
   // Attachment tokens and 64-hex persona keys are left out of the check: their digit runs look like phone numbers
   if (!(await okToPublish(maskChatMediaTokens(text).masked.replace(/\b@?[0-9a-f]{64}\b/gi, "")))) return false;
@@ -697,6 +707,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
       });
     },
     onEditMessage: async (roomId, msgId, newText) => {
+      if (S.activeChatPrivateRoom && refusesLinkCode(newText)) return;
       try {
         await freenet.editChatMessage(roomId, msgId, newText);
         await rerenderChat();
@@ -755,8 +766,8 @@ export function initChatGlue(deps: ChatGlueDeps) {
     onHideAuthor: hideChatAuthor,
     onStartCall: (peer, media) => void startCall(peer, media),
     onReportMessage: reportChatMessage,
-    isRoomContentHidden: (room, author, id) =>
-      isRoomMessageHidden({ id, sender: author }, room, { policy: getModerationPolicy([]), held: freenet.aiHeldTargets(), me: S.currentIdentity?.pubkey }),
+    isRoomContentHidden: (room, author, id, linked) =>
+      isRoomMessageHidden({ id, sender: author, linked }, room, { policy: getModerationPolicy([]), held: freenet.aiHeldTargets(), me: S.currentIdentity?.pubkey }),
   });
 
   freenet.onTyping((roomId, sender) => conversation.remoteTyping(roomId, sender));

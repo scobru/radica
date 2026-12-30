@@ -3,17 +3,17 @@
 // the group in BRIDGE_ROOMS). Decisions live in relay.js (pure); this file does the IO. Run: `node src/main.js`.
 // `createBridge(deps)` is exported so tests can drive one tick with a fake Matrix client and a fake log API.
 import { readFile, writeFile, mkdir, rename, chmod, stat } from "node:fs/promises";
-import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import { createHmac, createPrivateKey, createPublicKey, randomBytes, sign } from "node:crypto";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.js";
 import { createMatrixClient, syncFilter, roomEvents, matrixHint } from "./matrix.js";
 import * as R from "./relay.js";
-import { radicaToMatrix, matrixToRadica, BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
-import { foldRoom } from "../../shared/roomFold.js";
-import { RADICA_MAINTAINER, AI_REPORTERS } from "../../shared/protocol.js";
+import { radicaToMatrix, matrixToRadica, cleanName, isLinkLine, BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
+import { foldBridgeLinks, foldRoom } from "../../shared/roomFold.js";
+import { RADICA_MAINTAINER, AI_REPORTERS, bridgeBadgeMessage } from "../../shared/protocol.js";
 import { openLogs, signPrivateRoomMessage } from "../../attester/src/freenetLog.js";
-import { signEntry, bytesToHex, hexToBytes } from "../../attester/src/core.js";
+import { signEntry, signStateEntry, stateSlotId, bytesToHex, hexToBytes } from "../../attester/src/core.js";
 import { decryptRoomKey, decryptWithSymmetricKey, computeRoomJoinProof, verifyProfileEncPub } from "../../attester/src/roomCrypto.js";
 
 const JOIN_RETRY_MS = 5 * 60_000;
@@ -21,10 +21,12 @@ const NAME_TTL_MS = 60 * 60_000;
 const ERROR_WAIT_MS = 30_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const privateKeyOf = (seed) =>
+  createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.from(seed)]), format: "der", type: "pkcs8" });
+
 /** Ed25519 public key (hex) of a 32-byte seed, with node:crypto (the bridge has no dependencies of its own). */
 export function publicKeyOf(seed) {
-  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.from(seed)]);
-  return bytesToHex(createPublicKey(createPrivateKey({ key: der, format: "der", type: "pkcs8" })).export({ format: "der", type: "spki" }).subarray(-32));
+  return bytesToHex(createPublicKey(privateKeyOf(seed)).export({ format: "der", type: "spki" }).subarray(-32));
 }
 
 /** Load the bridge key seed, or create it (mode 600). Its content is never logged or put in an error message. */
@@ -55,6 +57,7 @@ async function writeJsonAtomic(file, data) {
 const MATRIX_NET = {
   label: "Matrix",
   toRadica: matrixToRadica,
+  userOf: (event) => event.sender,
   announcement: R.ANNOUNCEMENT,
   hint: (e, config) => matrixHint(e, config.homeserver),
   warnOwn: true,
@@ -67,8 +70,15 @@ const MATRIX_NET = {
  */
 export function createBridge({ config, sk, matrix, logs, state, save, now = Date.now, log = () => {}, net = MATRIX_NET }) {
   const { label } = net;
+  const netId = label.toLowerCase();
   const me = publicKeyOf(sk);
   const app = config.app;
+  const linking = {
+    me,
+    net: netId,
+    acctOf: (ext) => createHmac("sha256", sk).update(`radica/bridge-acct/v1|${netId}|${ext}`).digest("hex").slice(0, 32),
+    sign: (text) => sign(null, Buffer.from(text), privateKeyOf(sk)).toString("hex"),
+  };
   const mxOf = new Map(); // radica room id -> resolved Matrix !room id
   const radOf = new Map(); // resolved Matrix room id -> radica room id
   const joinNext = new Map(); // radica room id -> earliest next join attempt
@@ -85,8 +95,8 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     stopped.set(roomId, why);
     log(`[bridge] ${roomId}: stopped, ${why} (restart the bridge after fixing it)`);
   };
-  const appendChat = async (api, roomId, plaintext, key) => {
-    const msg = await signPrivateRoomMessage(sk, roomId, plaintext, key);
+  const appendChat = async (api, roomId, plaintext, key, linked) => {
+    const msg = { ...(await signPrivateRoomMessage(sk, roomId, plaintext, key)), ...(linked && { linked }) };
     await logs.append(api, `room/${roomId}`, await signEntry(sk, `room/${roomId}`, app, { type: "chat", message: msg }));
     return msg.id;
   };
@@ -154,9 +164,17 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
       if (view.encrypted) { stop(roomId, `the ${label} room turned on encryption`); continue; }
       const rs = state.rooms[roomId];
       if (!rs || ctxs.get(roomId)?.status === "off") continue; // not bridged (yet): nothing is relayed, nothing is queued
-      if (view.limited) log(`[bridge] ${roomId}: ${label} skipped some events (gap in /sync)`);
+      if (view.limited) {
+        rs.gap = now();
+        log(`[bridge] ${roomId}: ${label} skipped some events (gap in /sync)`);
+      }
+      R.takeLinkLines(state, roomId, view, botMxid, net, now());
       const dropped = R.enqueue(state, R.planInbound(view, rs, botMxid, roomId, net.toRadica));
       if (dropped) log(`[bridge] queue full, dropped ${dropped} oldest ${label} messages`);
+    }
+    // Rooms whose events were not asked for, or were ignored above: a link code may have passed unseen.
+    for (const [roomId, rs] of Object.entries(state.rooms)) {
+      if (!rs.gap || stopped.has(roomId) || !ids.includes(mxOf.get(roomId)) || ctxs.get(roomId)?.status === "off") rs.gap = now();
     }
     state.since = res.next_batch ?? state.since;
     await save(state); // queue and since together: a crash after this re-sends nothing and loses nothing
@@ -199,6 +217,38 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
         rs.announced = true;
         await save(state);
       }
+      await syncLinks(api, ctx, rs).catch((e) => log(`[bridge] ${roomId}: account links not updated (${e.message}), retry next tick`));
+    }
+    await publishRevocations(api).catch((e) => log(`[bridge] badge revocation not published (${e.message}), retry next tick`));
+  }
+
+  /** Account links (TASK-162): match the codes seen on the other network, then keep this room's `bridge_links` slot right. */
+  async function syncLinks(api, { room, entries }, rs) {
+    const roomId = room.id;
+    const info = foldBridgeLinks(entries, room)[me];
+    const snapshot = () => JSON.stringify([rs.links, rs.used, rs.codes, state.revoke]);
+    const before = snapshot();
+    const fresh = R.settleLinks(state, room, info, { ...linking, now: now() });
+    if (snapshot() !== before) await save(state); // before anything is published: a used code stays used after a crash
+    for (const { member, h, name } of fresh) {
+      const who = `${cleanName(await nameOf(api, member)) || "a member"} (${member.slice(0, 8)})`;
+      const text = `${name || "This account"} is now linked to ${who} in Radica. Not you? Send radica-unlink here.`;
+      const id = `link_${h.slice(0, 32)}`;
+      await matrix.sendText(mxOf.get(roomId), id, text, { [BRIDGE_CONTENT_KEY]: { room: roomId, msg_id: id } }).catch((e) => log(`[bridge] ${roomId}: link notice not sent to ${label} (${e.message})`));
+    }
+    const body = R.linksBody(rs, roomId, netId);
+    if (info?.body === JSON.stringify(body)) return;
+    const name = `room/${roomId}`;
+    await logs.append(api, name, await signStateEntry(sk, name, app, stateSlotId("bridge_links", ""), body, Math.max(now(), (info?.ts ?? 0) + 1)));
+  }
+
+  async function publishRevocations(api) {
+    for (const r of [...state.revoke]) {
+      const badge = { acct: r.acct, user: "", ts: r.ts };
+      const body = { type: "bridge_badge", net: netId, acct: r.acct, badge: { ...badge, sig: linking.sign(bridgeBadgeMessage(me, netId, badge)) } };
+      await logs.append(api, "bridge-badges", await signStateEntry(sk, "bridge-badges", app, stateSlotId("bridge_badge", `${netId}|${r.acct}`), body, Math.max(now(), r.ts)));
+      state.revoke = state.revoke.filter((x) => x !== r);
+      await save(state);
     }
   }
 
@@ -213,9 +263,9 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
       for (const id of skip) R.markSkipped(rs, id);
       for (const m of send) {
         const plain = m.text.startsWith("sym:") ? await decryptWithSymmetricKey(ctx.key, m.text) : m.text;
-        const line = typeof plain !== "string" ? null : m.bridged ? R.crossRelay(plain, label) : { name: await nameOf(api, m.sender), text: plain };
+        const line = typeof plain !== "string" || isLinkLine(plain) ? null : m.bridged ? R.crossRelay(plain, label) : { name: await nameOf(api, m.sender), text: plain };
         const req = line ? radicaToMatrix({ id: m.id, sender: m.sender, text: line.text }, line.name, roomId) : null;
-        if (!req) { R.markSkipped(rs, m.id); dirty = true; continue; } // sealed with an older key, empty, or not cross-relayable
+        if (!req) { R.markSkipped(rs, m.id); dirty = true; continue; } // sealed with an older key, empty, a link line, or not cross-relayable
         if (!R.takeToken(buckets, `out:${roomId}`, config.matrixMaxPerMin, now())) break;
         try {
           await matrix.sendText(mx, req.txnId, req.content.body, { [BRIDGE_CONTENT_KEY]: req.content[BRIDGE_CONTENT_KEY] });
@@ -244,7 +294,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
       try {
         if (drop) log(`[bridge] ${item.room}: no longer bridged, dropped a queued ${label} message`);
         else if (item.del) await logs.append(api, `room/${item.room}`, await signEntry(sk, `room/${item.room}`, app, { type: "chat_delete", roomId: item.room, messageId: item.del }));
-        else R.remember(state.rooms[item.room], item.eventId, await appendChat(api, item.room, item.text, ctx.key));
+        else R.remember(state.rooms[item.room], item.eventId, await appendChat(api, item.room, item.text, ctx.key, R.linkedMember(state.rooms[item.room], item.ext)));
         state.queue.splice(state.queue.indexOf(item), 1);
         await save(state);
       } catch (e) {

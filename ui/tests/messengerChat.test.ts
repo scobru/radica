@@ -465,6 +465,7 @@ test("messengerLogic: unreadSeparatorAt finds the first unread from others and c
   assert.deepEqual(unreadSeparatorAt(msgs, me, 10), { index: 4, count: 2 }); // mine at 20/40 and join at 30 skipped
   assert.deepEqual(unreadSeparatorAt(msgs, me, 50), { index: 6, count: 1 }); // strictly newer than since
   assert.equal(unreadSeparatorAt([{ sender: me, timestamp: 99 }], me, 0), null); // only mine
+  assert.equal(unreadSeparatorAt([{ sender: "bridge", linked: me, timestamp: 99 }], me, 0), null); // mine, through a bridge
 });
 
 test("enterSends: desktop Enter sends; coarse pointer, Shift+Enter, IME composing, Safari 229, and non-Enter keys do not", () => {
