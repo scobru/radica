@@ -104,6 +104,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-162` | Link a Telegram or Matrix account to a Radica account | 🟢 DONE (2026-12-30) | Medium | [`tasks/162-link-bridge-account.md`](tasks/162-link-bridge-account.md) |
 | `TASK-163` | Member buttons cover the names in the group info drawer | 🟢 DONE | Medium | [`tasks/163-member-row-buttons.md`](tasks/163-member-row-buttons.md) |
 | `TASK-164` | The Telegram bridge moderates the Telegram group | 🟢 DONE (2026-12-30) | Medium | [`tasks/164-telegram-moderation.md`](tasks/164-telegram-moderation.md) |
+| `TASK-167` | Global search with Ctrl+K | 🟡 IN_PROGRESS | Medium | [`tasks/167-global-search.md`](tasks/167-global-search.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
 | `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |
 | `TASK-145` | Saving the profile erases a name, bio or picture that has not loaded | 🟢 DONE (2026-12-26) | High | [`tasks/145-profile-save-wipes-fields.md`](tasks/145-profile-save-wipes-fields.md) |
