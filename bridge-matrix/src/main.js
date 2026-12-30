@@ -24,6 +24,9 @@ const IMAGE_TRIES = 3;
 const IMAGE_CRASHES = 3;
 const IMAGE_PAUSE_MS = 24 * 60 * 60_000;
 const KEY_MAX_AGE_MS = 10_000;
+const IMAGE_WAIT_MS = 60_000; // for images not on the node yet, per group, in any IMAGE_WAIT_EVERY_MS
+const IMAGE_WAIT_EVERY_MS = 10 * 60_000;
+const CAPTION_MAX = 1024; // Telegram's
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const privateKeyOf = (seed) =>
@@ -59,7 +62,7 @@ async function writeJsonAtomic(file, data) {
 }
 
 // What differs per network; another bridge passes its own and a client with the same five methods as the Matrix one.
-// A network with pictures also has `imageOf` (see planInbound).
+// A network with pictures also has `imageOf` (see planInbound), and its client `sendPhoto(chat, bytes, caption)`.
 const MATRIX_NET = {
   label: "Matrix",
   toRadica: matrixToRadica,
@@ -72,7 +75,8 @@ const MATRIX_NET = {
 /**
  * @param {{config, sk: Uint8Array, matrix, logs: {getEntries, append, getFeed}, state, save: (state)=>Promise<void>,
  *          now?: ()=>number, log?: (...a)=>void, net?: typeof MATRIX_NET,
- *          images?: {cached: (uid)=>string|undefined, make: (image, put)=>Promise<string>}}} deps
+ *          images?: {cached: (uid)=>string|undefined, make: (image, put)=>Promise<string>,
+ *                    find: (text)=>{hash, key, rest}|null, open: (tag, get)=>Promise<Uint8Array|""|null>}}} deps
  * `state` is `R.normalizeState(...)`; `save` persists it. `logs` functions take the Freenet `api` as first argument.
  */
 export function createBridge({ config, sk, matrix, logs, state, save, now = Date.now, log = () => {}, net = MATRIX_NET, images }) {
@@ -94,6 +98,8 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
   const lastWhy = new Map();
   const buckets = new Map();
   const names = new Map();
+  const opened = new Map(); // radica room id -> {id, bytes, tries}: the picture of the message being sent, "" = send its text line
+  const waits = new Map(); // radica room id -> when it began to wait for missing images
   let botMxid = "";
   let warnedOwn = false;
 
@@ -259,26 +265,88 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     }
   }
 
-  /** Radica -> Matrix. Stops at the first unsent message so the cursor never passes it. */
+  const imagesPaused = () => state.imageRuns?.n >= IMAGE_CRASHES && now() - state.imageRuns.at < IMAGE_PAUSE_MS;
+  /** Run `fn`, which decodes an image, counting the attempt until it returns. */
+  async function guarded(fn) {
+    state.imageRuns = { n: (state.imageRuns?.n ?? 0) + 1, at: now() };
+    try {
+      await save(state); // a native crash cannot be caught: only what is on disk stops a restart loop
+      return await fn();
+    } finally {
+      state.imageRuns = null;
+      await save(state); // else a plain restart would count as a crash
+    }
+  }
+
+  /**
+   * The picture of a message whose text line is `line`: its `opened` entry and the caption, null = send the text line,
+   * undefined = stop this room until the next tick. `read` = when the rooms were last read.
+   */
+  async function openPhoto(api, roomId, m, plain, line, read) {
+    const tag = images && !m.bridged ? images.find(plain) : null;
+    if (!tag || imagesPaused()) return null;
+    const name = line.slice(0, line.indexOf(":")); // a name never holds one
+    const caption = radicaToMatrix({ id: m.id, sender: m.sender, text: tag.rest }, name, roomId)?.content.body ?? name;
+    if (caption.length > CAPTION_MAX) return null;
+    let photo = opened.get(roomId);
+    if (photo?.id !== m.id) {
+      let bytes = "";
+      try {
+        bytes = await guarded(() => images.open(tag, (hash) => logs.getMedia(api, hash)));
+      } catch (e) {
+        log(`[bridge] ${roomId}: image of ${m.id} not checked (${e.message}), sent as text`);
+      }
+      if (bytes === null) {
+        if (!(now() - waits.get(roomId) <= IMAGE_WAIT_EVERY_MS)) waits.set(roomId, now());
+        if (now() - waits.get(roomId) < IMAGE_WAIT_MS) return undefined;
+        log(`[bridge] ${roomId}: image of ${m.id} not found, sent as text`);
+      }
+      photo = { id: m.id, bytes: bytes || "", tries: 0 };
+      opened.set(roomId, photo);
+      // images are slow: the message may be deleted by now, so the next tick reads the room again
+      if (now() - read > KEY_MAX_AGE_MS) return undefined;
+    }
+    return { photo, caption };
+  }
+
+  /** Radica -> Matrix. Stops at the first unsent message so the cursor never passes it. Returns when the rooms were last read. */
   async function pushRadica(api) {
-    for (const [roomId, ctx] of ctxs) {
+    let read = now();
+    const stale = () => images && now() - read > KEY_MAX_AGE_MS; // images are slow: a message may be deleted, a member gone
+    for (const roomId of [...ctxs.keys()]) {
+      if (stale()) { await refreshRooms(api); read = now(); }
+      const ctx = ctxs.get(roomId);
       const mx = mxOf.get(roomId);
       const rs = state.rooms[roomId];
       if (ctx.status !== "on" || !mx || !rs || stopped.has(roomId)) continue;
       const { send, skip } = R.selectOutbound(ctx.entries, ctx.room, rs, me, now());
+      const forget = (id) => { if (opened.get(roomId)?.id === id) opened.delete(roomId); };
       let dirty = skip.length > 0;
-      for (const id of skip) R.markSkipped(rs, id);
+      for (const id of skip) { R.markSkipped(rs, id); forget(id); }
       for (const m of send) {
+        if (stale()) break; // the next tick goes on from here
         const plain = m.text.startsWith("sym:") ? await decryptWithSymmetricKey(ctx.key, m.text) : m.text;
         const line = typeof plain !== "string" || isLinkLine(plain) ? null : m.bridged ? R.crossRelay(plain, label) : { name: await nameOf(api, m.sender), text: plain };
         const req = line ? radicaToMatrix({ id: m.id, sender: m.sender, text: line.text }, line.name, roomId) : null;
         if (!req) { R.markSkipped(rs, m.id); dirty = true; continue; } // sealed with an older key, empty, a link line, or not cross-relayable
+        const withPhoto = await openPhoto(api, roomId, m, plain, req.content.body, read);
+        if (withPhoto === undefined) break;
+        const { photo, caption } = withPhoto ?? {};
         if (!R.takeToken(buckets, `out:${roomId}`, config.matrixMaxPerMin, now())) break;
         try {
-          await matrix.sendText(mx, req.txnId, req.content.body, { [BRIDGE_CONTENT_KEY]: req.content[BRIDGE_CONTENT_KEY] });
+          if (photo?.bytes) {
+            await matrix.sendPhoto(mx, photo.bytes, caption).catch((e) => {
+              const refused = e.status === 400 || e.status === 413;
+              if (refused || (e.status !== 429 && ++photo.tries >= IMAGE_TRIES)) photo.bytes = "";
+              if (!refused) throw e;
+              log(`[bridge] ${roomId}: ${label} refused the image of ${m.id} (${e.message}), sent as text`);
+            });
+          }
+          if (!photo?.bytes) await matrix.sendText(mx, req.txnId, req.content.body, { [BRIDGE_CONTENT_KEY]: req.content[BRIDGE_CONTENT_KEY] });
           R.markSent(rs, m);
+          forget(m.id);
         } catch (e) {
-          if (e.status === 400 || e.status === 413) { log(`[bridge] ${roomId}: ${label} refused ${m.id} (${e.message}), skipped`); R.markSkipped(rs, m.id); dirty = true; continue; }
+          if (e.status === 400 || e.status === 413) { log(`[bridge] ${roomId}: ${label} refused ${m.id} (${e.message}), skipped`); R.markSkipped(rs, m.id); forget(m.id); dirty = true; continue; }
           log(`[bridge] ${roomId}: send to ${label} failed (${e.message}), retry next tick`);
           break;
         }
@@ -288,6 +356,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
       }
       if (dirty) await save(state);
     }
+    return read;
   }
 
   /**
@@ -296,20 +365,13 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
    */
   async function settleImage(api, item) {
     const { image } = item;
-    const paused = () => state.imageRuns?.n >= IMAGE_CRASHES && now() - state.imageRuns.at < IMAGE_PAUSE_MS;
     let tag = images?.cached(image.uid);
     if (
-      tag === undefined && images && image.id && image.tries < IMAGE_TRIES && !paused() &&
+      tag === undefined && images && image.id && image.tries < IMAGE_TRIES && !imagesPaused() &&
       (image.tries > 0 || R.takeToken(buckets, `img:${item.room}`, IMAGES_PER_MIN, now()))
     ) {
       image.tries++;
-      state.imageRuns = { n: (state.imageRuns?.n ?? 0) + 1, at: now() };
-      try {
-        await save(state); // a native crash cannot be caught: only what is on disk stops a restart loop
-        tag = await images.make(image, (bytes) => logs.putMedia(api, bytes));
-      } finally {
-        state.imageRuns = null;
-      }
+      tag = await guarded(() => images.make(image, (bytes) => logs.putMedia(api, bytes)));
     }
     item.text += (parseRelay(item.text)?.text ? "\n" : "") + (tag || image.fallback);
     delete item.image;
@@ -347,7 +409,8 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     await joinRooms();
     await pullMatrix();
     await refreshRooms(api); // after the long-poll, so the key used below is the newest
-    await pushRadica(api);
+    const read = await pushRadica(api);
+    if (images && now() - read > KEY_MAX_AGE_MS) await refreshRooms(api); // a slow image: a member may be gone by now
     await drainQueue(api);
   }
 
