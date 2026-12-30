@@ -4765,6 +4765,7 @@ function openPostLink(this: HTMLAnchorElement, e: Event) {
       const postId = params.get("post");
       const author = params.get("author") || undefined;
       if (postId) {
+        closeSinglePostModal();
         void showMyPost(postId, author);
         return;
       }
