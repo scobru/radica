@@ -26,7 +26,9 @@ jobs:
           WSS_BRIDGE_USER_TOKEN=$(openssl rand -hex 32) node ui/scripts/wss-bridge.mjs wss://freenet-gateway.scobrudot.dev > addr &
           sleep 3; cat addr
           git config --global hive.node "$(cat addr)"
-          git hive version || true; git hive help || true
-          R=hive://icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica
-          timeout 120 git ls-remote $R || true
-          { echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'; echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'; echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'; sleep 20; } | timeout 60 git hive mcp || true
+          R=icvZq595xrAvFFG96KJXtYoMNNyQyBG741cb6c7Dry7/radica
+          git hive whoami; find $HOME -name device.key -exec ls -l {} \; -exec sh -c 'wc -lc < {}; file {}; tr -c "\n" x < {} | head -c 200' \;
+          for a in '{"state":"all","kind":"pull","limit":100' '{"state":"closed","kind":"pull"'; do
+          { echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'; echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'; echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"issues","arguments":'"$a"',"repo":"'$R'"}}}'; sleep 15; } | timeout 60 git hive mcp | tail -1 || true
+          done
+          git hive compact --dry-run hive://$R || true
