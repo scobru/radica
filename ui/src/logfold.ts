@@ -765,6 +765,8 @@ const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   river_access: (b) => b.roomId,
   dm_ref: (b) => b.room, // "a conversation of mine changed": one per conversation and author
   call_signal: (b) => b.to, // TASK-084: only a call's latest signal matters, one per author and peer
+  presence_key: (b) => b.slot, // TASK-172: the presence key of one of the author's devices, replaced when it changes
+  presence: () => "", // TASK-172: a presence key's one beat
   handle_claim: () => "",
   hello: () => "", // TASK-118: one phone-book entry per author, the newest
   handle_release: () => "",
@@ -787,6 +789,19 @@ export function dmRefStamps(entries: LogEntry[], me: string): Map<string, number
     const peer = dmPeerOf(b.room, me);
     if (!peer || (e.author !== me && e.author !== peer)) continue;
     if (e.ts > (out.get(b.room) ?? -Infinity)) out.set(b.room, e.ts);
+  }
+  return out;
+}
+
+/** How many of a person's devices (`presence_key` slots) a reader follows. */
+export const PRESENCE_KEYS_PER_PEER = 3;
+
+/** The sealed presence keys people put in my inbox (TASK-172): author -> their newest entries, newest first. */
+export function foldPresenceKeys(entries: LogEntry[], me: string): Map<string, { e: LogEntry; b: any }[]> {
+  const out = new Map<string, { e: LogEntry; b: any }[]>();
+  for (const x of bodies(entries)) {
+    if (x.b?.type !== "presence_key" || x.e.author === me || typeof x.b.text !== "string" || !x.b.text.startsWith("e2e:")) continue;
+    out.set(x.e.author, [x, ...(out.get(x.e.author) ?? [])].slice(0, PRESENCE_KEYS_PER_PEER));
   }
   return out;
 }

@@ -252,8 +252,8 @@ export class LogStore {
           : undefined;
       if (remote) {
         this.lastRefresh.set(name, this.now());
-        this.loadedLogs.add(name);
         await this.take(name, remote);
+        this.loadedLogs.add(name);
         this.deps.onLoaded?.(name);
         return;
       }

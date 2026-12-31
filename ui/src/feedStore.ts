@@ -105,6 +105,7 @@ export class FeedStore {
   private verifiedRaw = new Map<string, { raw: string; canonical: boolean }>();
   private peerPostsCache = new Map<string, { raw: string; posts: Post[] }>();
   private peerFollowing = new Map<string, string[]>();
+  private answered = new Map<string, boolean>(); // owner -> whether the network had a feed, when last read this session
   private postTotals = new Map<string, number>();
   private frozenCache = new WeakMap<object, { frozen: SnapshotPosts; out: unknown }>(); // by the posts object without the copy
 
@@ -133,6 +134,31 @@ export class FeedStore {
 
   public followingOf(pubkey: string): string[] {
     return this.peerFollowing.get(pubkey) ?? [];
+  }
+
+  /** The network answered for `owner`'s feed this session (also "no such feed") and the answer is stored. */
+  public hasRead(owner: string): boolean {
+    return this.answered.has(owner);
+  }
+
+  /** Who `owner` follows, or undefined while their feed was not read this session (`followingOf` cannot tell the two apart). */
+  public followingKnown(owner: string): string[] | undefined {
+    const found = this.answered.get(owner);
+    if (found === undefined) return undefined;
+    if (owner !== this.deps.me()) return found ? this.peerFollowing.get(owner) : [];
+    const key = `${FEED_KEY_PREFIX}${owner}`; // my own: as stored, so with what I changed since
+    const raw = this.deps.storage.getItem(key);
+    if (!raw) return [];
+    let hit = this.feedCache.get(key);
+    if (hit?.raw !== raw) {
+      try {
+        hit = { raw, feed: normalizeFeedShape(JSON.parse(raw), owner) };
+      } catch {
+        return undefined;
+      }
+      this.feedCache.set(key, hit);
+    }
+    return hit.feed.following;
   }
 
   public followersOf(pubkey: string): string[] {
@@ -183,6 +209,7 @@ export class FeedStore {
     }
     try {
       if (text !== null) await this.takeFeed(owner, text);
+      this.answered.set(owner, text !== null);
       return true;
     } catch (e) {
       console.warn("[Freenet] Could not fetch feed", owner, e);
