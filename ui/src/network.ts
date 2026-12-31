@@ -130,7 +130,7 @@ function subscribeOnce(api: FreenetWsApi, key: ContractKey, onSent: () => void, 
           }
           if (!subscribeLogged) {
             subscribeLogged = true;
-            console.debug("[Freenet] Subscribe not confirmed (the node sends no answer today):", e);
+            console.debug("[Freenet] Subscribe not confirmed (the node sends no answer today)"); // not `e`: it can name a presence log
           }
         }
       );

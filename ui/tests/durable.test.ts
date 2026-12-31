@@ -357,3 +357,21 @@ test("durable (TASK-108): a failed read or an unconfirmed device write leaves th
       assert.equal(node.entries.get("durable:alice"), c.head, `${c.name}, own storage ${own}`);
     }
 });
+
+test("durable: start() says whether everything kept is back; the online dot (TASK-172) waits for that", async () => {
+  const node = memNode();
+  const first = memStore();
+  const d = createDurable(first, node, 5);
+  await d.start("alice");
+  first.setItem("radica_hidden_users", '["x"]');
+  first.setItem("radica_presence_alice", '{"on":true}');
+  await d.flush();
+  assert.equal(JSON.parse(node.entries.get("durable:alice:device")!).radica_presence_alice, '{"on":true}', "this device's package only");
+  assert.ok(!node.entries.get("durable:alice")!.includes("radica_presence_"));
+
+  const after = memStore();
+  assert.equal(await createDurable(after, node, 5).start("alice"), true);
+  assert.equal(after.getItem("radica_presence_alice"), '{"on":true}');
+  const broken = { ...node, get: async () => { throw new Error("no delegate"); } };
+  assert.equal(await createDurable(memStore(), broken, 5).start("alice"), false, "who I hid may be missing");
+});

@@ -52,6 +52,7 @@ const SECRETS = [
   "radica_ed25519_seed", "radica_app_key", "radica_session", "radica_read_keys", "radica_signin_pending",
   "radica_viso_x", "spruce_x", "radica_secret_sessions", `radica_secret_sessions_v2_${ME}`,
   `radica_secret_device_${ME}`, // TASK-079: a Secret Chat device key never leaves its device
+  `radica_presence_${ME}`, // TASK-172: nor does its presence key
   "radica_legacy_probed_x", "radica_log_generation",
 ];
 

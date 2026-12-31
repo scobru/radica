@@ -164,7 +164,9 @@ export function createPresence(deps: PresenceDeps) {
 
   /** Last word when the switch goes off or the page closes; only after a beat, so never before everything was settled. */
   function goodbye(): void {
-    if (lastBeat !== -Infinity && deps.connected() && !compromised(load())) void send(false).catch(() => {});
+    const rec = load();
+    // another window may have replaced the key: the old one must sign nothing more
+    if (lastBeat !== -Infinity && rec.seed === seed && deps.connected() && !compromised(rec)) void send(false).catch(() => {});
     lastBeat = -Infinity;
   }
 
