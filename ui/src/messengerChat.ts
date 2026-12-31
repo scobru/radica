@@ -1,6 +1,6 @@
 import { OTHER_DEVICE, UNREADABLE } from "./secretChatTransport.ts";
 import { withBusy } from "./busy.ts";
-import { confirmDialog, promptDialog } from "./dialogs.ts";
+import { confirmDialog, promptDialog, showRetryToast } from "./dialogs.ts";
 import { msg, t, tn, translateDom } from "./i18n.ts";
 import {
   computeSafetyBlocks,
@@ -76,7 +76,7 @@ import { drLevel } from "./secretRatchet.ts";
 import { burnAtOf, checksHtml, deliveryOf, nextTtl, tickBurnCountdowns, type ConversationState } from "./conversationState.ts";
 import { type ChatMessage, type Community, type PrivateRoom, type UserIdentity } from "./types.ts";
 import { renderIcon, type IconName } from "./icons.ts";
-import { LANGS, readerLang, translatableFrom, translateText } from "./translate.ts";
+import { LANGS, readerLang, translatableFrom, translateText, translationRetry } from "./translate.ts";
 import { draftTranslatedTo, undoDraftTranslate } from "./composeTranslate.ts";
 
 /** Chat messages translated on this device this session, by message id; "" while in progress. */
@@ -424,6 +424,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   const vnoteRecSendBtn = rootEl.querySelector("#rm-vnote-rec-send") as HTMLButtonElement;
 
   let stagedMedia: PreparedChatMedia | null = null;
+  let chatImagePick: File | null = null; // the photo being checked; null once other media is staged or removed
   let uploadingMedia = false;
   let editingMessageId: string | null = null;
   // Media tokens of the message being edited, kept so an edit never drops existing attachments.
@@ -535,6 +536,7 @@ export function createMessengerChat(deps: MessengerDeps) {
         URL.revokeObjectURL(stagedMedia.previewUrl);
       } catch {}
     }
+    if (stagedMedia !== next) chatImagePick = null;
     stagedMedia = next;
     if (!next) {
       mediaStageEl.classList.remove("open");
@@ -850,6 +852,22 @@ export function createMessengerChat(deps: MessengerDeps) {
   let reopenPending = false;
   /** False on phones while the inbox covers the thread pane (desktop shows both); a pending row tap counts as shown. */
   const isThreadVisible = () => reopenPending || getComputedStyle(workspaceEl.querySelector(".rm-stage")!).display !== "none";
+
+  /** Translate a message of the open thread on this device and show it under the original. */
+  async function translateMessage(id: string, from: string): Promise<void> {
+    const msg = deps.getActiveState().shownMessages.find((m) => m.id === id);
+    if (!msg || chatTranslations.has(id)) return;
+    const to = readerLang();
+    chatTranslations.set(id, ""); // "" = in progress
+    renderThread();
+    try {
+      chatTranslations.set(id, await translateText(parseChatMedia(msg.text).caption || msg.text, from, to));
+    } catch (err: any) {
+      chatTranslations.delete(id);
+      showRetryToast(t("Could not translate: {error}", { error: err?.message || String(err) }), translationRetry(from, to), () => void translateMessage(id, from));
+    }
+    renderThread();
+  }
 
   function renderThread(scrollToBottom = false) {
     if (!isVisible()) return;
@@ -1914,18 +1932,9 @@ export function createMessengerChat(deps: MessengerDeps) {
       e.stopPropagation();
       messagesTrackEl.querySelectorAll(".rm-msg-row.actions-open").forEach((el) => el.classList.remove("actions-open"));
       const id = translateBtn.dataset.translateMsg!;
-      const msg = deps.getActiveState().shownMessages.find((m) => m.id === id);
-      if (!msg || chatTranslations.get(id) === "") return;
+      if (chatTranslations.get(id) === "") return;
       if (chatTranslations.delete(id)) return renderThread();
-      chatTranslations.set(id, "");
-      renderThread();
-      try {
-        chatTranslations.set(id, await translateText(parseChatMedia(msg.text).caption || msg.text, translateBtn.dataset.from!, readerLang()));
-      } catch (err: any) {
-        chatTranslations.delete(id);
-        deps.showToast(t("Could not translate: {error}", { error: err?.message || String(err) }), "error");
-      }
-      renderThread();
+      await translateMessage(id, translateBtn.dataset.from!);
       return;
     }
 
@@ -2186,9 +2195,9 @@ export function createMessengerChat(deps: MessengerDeps) {
   // Walkie-Talkie & Push-to-Talk controls
   voiceCtrl.bindEvents();
 
-  // Circular Video Note recorder + file picker
-  const processAndSendVideoNote = async (file: File | Blob, knownDurationSec?: number) => {
-    if (composerInputEl.disabled || uploadingMedia || !activeConvKey()) return;
+  // Circular Video Note recorder + file picker. `conv`: the conversation it was made for; never sent to another
+  const processAndSendVideoNote = async (file: File | Blob, knownDurationSec?: number, conv = activeConvKey()) => {
+    if (composerInputEl.disabled || uploadingMedia || !conv || activeConvKey() !== conv) return;
     try {
       deps.showToast(t("Preparing circular video note (checking frames on device)…"), "info");
       const prep = await prepareChatVideoNote(file, {
@@ -2202,6 +2211,10 @@ export function createMessengerChat(deps: MessengerDeps) {
               : t("Encoding square MP4… {pct}%", { pct: Math.round(pct * 100) });
         },
       });
+      if (activeConvKey() !== conv) {
+        if (prep.previewUrl) URL.revokeObjectURL(prep.previewUrl);
+        return;
+      }
       if (composerInputEl.value.trim()) {
         setStagedMedia(prep);
         mobileShowThread = true;
@@ -2211,8 +2224,33 @@ export function createMessengerChat(deps: MessengerDeps) {
         await sendPreparedImmediate(prep);
       }
     } catch (err: any) {
-      deps.showToast(err.message || String(err), "error");
+      showRetryToast(err.message || String(err), err.retry, () => void processAndSendVideoNote(file, knownDurationSec, conv));
     }
+  };
+
+  /** Check a picked, dropped or pasted photo and stage it, unless the conversation or the staged media changed meanwhile. */
+  const stageChatImage = async (file: File, busyText: string) => {
+    const conv = activeConvKey();
+    chatImagePick = file;
+    const stale = () => chatImagePick !== file || activeConvKey() !== conv;
+    const run = async () => {
+      if (stale()) return;
+      try {
+        deps.showToast(busyText, "info");
+        const prep = await prepareChatImageFile(file);
+        if (stale()) {
+          if (prep.previewUrl) URL.revokeObjectURL(prep.previewUrl);
+          return;
+        }
+        setStagedMedia(prep);
+        mobileShowThread = true;
+        workspaceEl.classList.add("mobile-thread-open");
+        composerInputEl.focus();
+      } catch (err: any) {
+        if (!stale()) showRetryToast(err.message || String(err), err.retry, () => void run());
+      }
+    };
+    await run();
   };
 
   const finishVnoteRecord = async () => {
@@ -2319,17 +2357,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     mobileShowThread = true;
     workspaceEl.classList.add("mobile-thread-open");
     const f = fileImageEl.files?.[0];
-    if (!f) return;
-    try {
-      deps.showToast(t("Optimizing photo for Freenet…"), "info");
-      const prep = await prepareChatImageFile(f);
-      setStagedMedia(prep);
-      mobileShowThread = true;
-      workspaceEl.classList.add("mobile-thread-open");
-      composerInputEl.focus();
-    } catch (err: any) {
-      deps.showToast(err.message || String(err), "error");
-    }
+    if (f) await stageChatImage(f, t("Optimizing photo for Freenet…"));
   });
   fileImageEl.addEventListener("cancel", () => {
     deps.clearPickingFile?.(1000);
@@ -2389,9 +2417,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const file = files[0];
     try {
       if (file.type.startsWith("image/")) {
-        deps.showToast(t("Optimizing dropped photo…"), "info");
-        const prep = await prepareChatImageFile(file);
-        setStagedMedia(prep);
+        await stageChatImage(file, t("Optimizing dropped photo…"));
       } else if (file.type.startsWith("audio/") || normalizeAudioMime(file.type, file.name)) {
         deps.showToast(t("Preparing dropped audio…"), "info");
         const prep = await prepareChatAudioFile(file, "audio");
@@ -2427,13 +2453,7 @@ export function createMessengerChat(deps: MessengerDeps) {
         const file = items[i].getAsFile();
         if (file) {
           e.preventDefault();
-          try {
-            deps.showToast(t("Pasting photo…"), "info");
-            const prep = await prepareChatImageFile(file);
-            setStagedMedia(prep);
-          } catch (err: any) {
-            deps.showToast(err.message || String(err), "error");
-          }
+          await stageChatImage(file, t("Pasting photo…"));
           break;
         }
       } else if (items[i].kind === "file") {

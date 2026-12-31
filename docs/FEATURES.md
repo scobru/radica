@@ -6,6 +6,7 @@ short list; apps and services that work with Radica are in [ECOSYSTEM.md](ECOSYS
 ## On-Device AI Moderation (Desert Ant Labs)
 - **Zero-Tolerance Visual Moderation**: Integrated [`@desert-ant-labs/moderator`](https://desertant.com/models/moderator/) running WebAssembly and [LiteRT.js](https://www.npmjs.com/package/@litertjs/core) directly in the client.
 - **Client-Side Blocking**: Evaluates images on-device before upload. Clearly explicit media is blocked from publication (`Publishing Prohibited`); possibly sensitive media is posted blurred until clicked, and the author can untick that when the scanner is wrong.
+- **Retry When a Model Does Not Load**: if the image check, a translation or the stock GIFs cannot load, the message has a **Retry** button that loads them again and goes on with the same picture, video or text. Until the check has run, the media cannot be published.
 - **No Cloud Telemetry or Leakage**: Image scanning executes entirely in the user's browser sandbox, protecting user privacy.
 
 ## Personal Data Check & Bad-Word Masking

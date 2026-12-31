@@ -332,3 +332,123 @@ test("the Moments window lets the author untick a possibly sensitive scan, and b
   await publish.click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { sentNsfw: unknown }).sentNsfw), { timeout: 20_000 }).toBe(true);
 });
+
+/** The scanner down until its load is let through: what `loads` and `scans` count, without the model. */
+async function brokenScanner(page: Page) {
+  const s = { up: false, loads: 0, scans: 0, finish: (_up: boolean) => {} };
+  await page.route("**/src/moderation.ts*", async (route) => {
+    const res = await route.fetch();
+    let body = await res.text();
+    for (const [call, stub] of [
+      ["await getModerator()", "(await window.scannerUp() ? { analyze: async () => ({ score: 0.1, isNSFW: false, regions: {} }) } : null)"],
+      ["return getModerator()", "return window.loadScanner()"], // retryModerator
+    ]) {
+      if (!body.includes(call)) throw new Error(`moderation.ts no longer has: ${call}`);
+      body = body.replace(call, stub);
+    }
+    await route.fulfill({ response: res, body });
+  });
+  await page.exposeFunction("scannerUp", () => (s.scans++, s.up));
+  await page.exposeFunction("loadScanner", () => (s.loads++, new Promise((r) => (s.finish = (up) => r((s.up = up))))));
+  return s;
+}
+
+test("the composer's Retry loads the scanner again and scans the same picture, Publish off until it passes", async ({ page }) => {
+  const s = await brokenScanner(page);
+  await signIn(page);
+  await page.click('.composer-tab[data-type="moment"]');
+  await page.setInputFiles("#post-file-picker", "public/icon-192.png");
+  const publish = page.locator("#publish-btn");
+  const retry = page.locator("#moderation-badge-text").getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await expect(publish).toBeDisabled();
+  expect(s.loads).toBe(0); // nothing is loaded by itself
+
+  // still down: closed as before, and Retry is offered again
+  await retry.click();
+  await expect.poll(() => s.loads).toBe(1);
+  await expect(retry).toHaveCount(0);
+  await expect(publish).toBeDisabled();
+  s.finish(false);
+  await expect(retry).toBeVisible();
+  await expect(publish).toBeDisabled();
+
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => s.loads).toBe(2);
+  await expect(publish).toBeDisabled();
+  s.finish(true);
+  await expect(publish).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator("#image-preview-container")).toBeVisible();
+  expect(s.scans).toBe(3); // the pick and one per Retry: never let through unscanned
+});
+
+test("a picture removed while the scanner loads again does not come back", async ({ page }) => {
+  const s = await brokenScanner(page);
+  await signIn(page);
+  await page.click('.composer-tab[data-type="moment"]');
+  await page.setInputFiles("#post-file-picker", "public/icon-192.png");
+  await page.locator("#moderation-badge-text").getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => s.loads).toBe(1);
+  await page.click("#clear-image-btn");
+  s.finish(true);
+  await page.waitForTimeout(500);
+  expect(s.scans).toBe(1);
+  await expect(page.locator("#image-preview-container")).toBeHidden();
+  await expect(page.locator("#moderation-status")).toBeHidden();
+  await expect(page.locator("#post-media-url")).toHaveValue("");
+});
+
+test("the Moments window keeps a Retry under the picture, which goes on with the same picture", async ({ page }) => {
+  const s = await brokenScanner(page);
+  await signIn(page);
+  await page.evaluate(() => document.getElementById("open-media-btn")!.click());
+  await page.fill("#media-caption-input", "a moment");
+  await page.setInputFiles("#media-file-input", "public/icon-192.png");
+  const publish = page.locator("#media-publish-btn");
+  const notice = page.locator("#media-upload-progress");
+  const retry = notice.getByRole("button", { name: "Retry" });
+  await expect(notice).toContainText("cannot be verified");
+  await expect(publish).toBeDisabled();
+  await retry.click();
+  await expect.poll(() => s.loads).toBe(1);
+  await expect(retry).toHaveCount(0);
+  s.finish(false);
+  await retry.click();
+  await expect.poll(() => s.loads).toBe(2);
+  await expect(publish).toBeDisabled();
+  s.finish(true);
+  await expect(publish).toBeEnabled();
+  await expect(notice).toBeHidden();
+  expect(s.scans).toBe(3);
+});
+
+test("a video message refused because it could not be scanned can be retried, a flagged one cannot", async ({ page }) => {
+  await page.goto("/");
+  const got = await page.evaluate(async () => {
+    const { prepareChatVideoNote } = await import("/src/chatMedia.ts");
+    const canvas = Object.assign(document.createElement("canvas"), { width: 160, height: 160 });
+    const g = canvas.getContext("2d")!;
+    const rec = new MediaRecorder(canvas.captureStream(20), { mimeType: "video/webm" });
+    const parts: Blob[] = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const stopped = new Promise((r) => (rec.onstop = r));
+    rec.start();
+    for (let i = 0; i < 20; i++) {
+      g.fillStyle = `hsl(${i * 18} 80% 50%)`;
+      g.fillRect(0, 0, 160, 160);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    rec.stop();
+    await stopped;
+    const clip = new File(parts, "note.webm", { type: "video/webm" });
+    const refused = async (res: object) => {
+      let scans = 0;
+      const err: any = await prepareChatVideoNote(clip, { knownDurationSec: 1, scan: async () => (scans++, res) as any }).catch((e: unknown) => e);
+      return { scans, code: err.code, retry: typeof err.retry };
+    };
+    return [await refused({ isNSFW: false, score: 0, label: "", unverified: true }), await refused({ isNSFW: true, score: 0.95, label: "x" })];
+  });
+  expect(got).toEqual([{ scans: 1, code: "refused", retry: "function" }, { scans: 1, code: "refused", retry: "undefined" }]);
+});

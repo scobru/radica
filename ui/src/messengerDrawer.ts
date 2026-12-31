@@ -5,7 +5,7 @@ import { escapeHtml, safeUrl } from "./html.ts";
 import { renderIcon } from "./icons.ts";
 import { GARDENER_PK, isRoomBridged, BRIDGE_NOTICE, makeMonogram, formatClock } from "./messengerFormat.ts";
 import { withBusy } from "./busy.ts";
-import { confirmDialog, promptDialog } from "./dialogs.ts";
+import { confirmDialog, promptDialog, showRetryToast } from "./dialogs.ts";
 import { compressAvatarFile, generateDefaultAvatar } from "./avatar.ts";
 import { renderChatText } from "./caption.ts";
 import { computeSafetyBlocks } from "./messengerLogic.ts";
@@ -204,6 +204,7 @@ export interface DrawerCtx {
 }
 
 export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindEvents: () => void } {
+  let groupImagePick: File | null = null; // the file being checked; null once the group image is removed
   const { deps, NOTES_NAME, drawerContentEl, drawerHeaderLabelEl, messagesTrackEl, isVisible, activeConvKey, pinnedSet, togglePinned, verifiedSet, safetyTarget, sharedSpacesWithPeer, peerHandleOrPersona, roomNameCache, refreshInbox, openSafetyModal, setDrawer, S } = ctx;
 
   /** Group description being edited inline (survives drawer re-renders). */
@@ -676,24 +677,36 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
 
       const avatarFileInput = drawerContentEl.querySelector("#rm-drawer-avatar-file-input") as HTMLInputElement | null;
       if (avatarFileInput) {
-        avatarFileInput.addEventListener("change", async () => {
+        avatarFileInput.addEventListener("change", () => {
           const file = avatarFileInput.files?.[0];
           if (!file || !st.privateRoom) return;
-          const { block } = await checkUploadImage(file);
-          if (block) { deps.showToast(block, "error"); avatarFileInput.value = ""; return; }
-          try {
-            deps.showToast(t("Compressing and updating group image…"), "info");
-            const dataUrl = await compressAvatarFile(file, 96, 0.6);
-            const updated = await freenet.setRoomAvatar(identity, st.privateRoom.id, dataUrl);
-            if (updated) {
-              await deps.onSelectPrivateRoom(updated);
-              deps.showToast(t("Group image updated!"), "info");
-              refreshDrawer();
-              void refreshInbox(false, true);
+          const roomId = st.privateRoom.id;
+          groupImagePick = file;
+          const stale = () => groupImagePick !== file || deps.getActiveState().privateRoom?.id !== roomId;
+          const run = async () => {
+            if (stale()) return;
+            const { block, retry } = await checkUploadImage(file);
+            if (stale()) return;
+            if (block) {
+              avatarFileInput.value = "";
+              return showRetryToast(block, retry, () => void run());
             }
-          } catch (err: any) {
-            deps.showToast(t("Could not update image: {error}", { error: err.message || err }), "error");
-          }
+            try {
+              deps.showToast(t("Compressing and updating group image…"), "info");
+              const dataUrl = await compressAvatarFile(file, 96, 0.6);
+              if (stale()) return;
+              const updated = await freenet.setRoomAvatar(identity, roomId, dataUrl);
+              if (updated) {
+                await deps.onSelectPrivateRoom(updated);
+                deps.showToast(t("Group image updated!"), "info");
+                refreshDrawer();
+                void refreshInbox(false, true);
+              }
+            } catch (err: any) {
+              deps.showToast(t("Could not update image: {error}", { error: err.message || err }), "error");
+            }
+          };
+          void run();
         });
       }
 
@@ -877,6 +890,7 @@ export function createDrawer(ctx: DrawerCtx): { refreshDrawer: () => void; bindE
     }
 
     if (hit.closest("[data-remove-room-avatar]") && st.privateRoom) {
+      groupImagePick = null;
       try {
         const updated = await freenet.setRoomAvatar(identity, st.privateRoom.id, undefined);
         if (updated) {

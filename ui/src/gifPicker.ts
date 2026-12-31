@@ -2,7 +2,7 @@
 // Provides a curated library of reaction GIFs across popular categories, real-time tag search,
 // and custom GIF/image URL insertion.
 
-import { ensureHeavy, heavyReason, heavyUrl } from "./heavyAssets.ts";
+import { clearHeavyFailure, ensureHeavy, heavyAvailable, heavyReason, heavyUrl } from "./heavyAssets.ts";
 import { escapeHtml } from "./html.ts";
 import { msg, t } from "./i18n.ts";
 import { imeComposing } from "./messengerLogic.ts";
@@ -341,6 +341,7 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       grid.innerHTML = `
         <div class="gif-empty-state" role="status">
           <p>${gifsReady === null ? `${t("Loading GIFs from Freenet…")}${gifsProgress}` : t("GIFs are unavailable here: {reason}", { reason: escapeHtml(heavyReason("assets") ?? "") })}</p>
+          ${gifsReady === false && heavyAvailable("assets") ? `<button type="button" class="btn-secondary btn-sm gif-retry-btn">${t("Retry")}</button>` : ""}
           <p><small>${t("Tip: Paste any direct GIF link in the search box to insert it!")}</small></p>
         </div>
       `;
@@ -415,6 +416,15 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
 
   // Item click delegation
   grid.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest(".gif-retry-btn")) {
+      clearHeavyFailure("assets");
+      gifsReady = null;
+      gifsProgress = "";
+      renderGrid();
+      loadGifs();
+      input.focus(); // the button is gone
+      return;
+    }
     const item = (e.target as HTMLElement).closest<HTMLElement>(".gif-item");
     if (!item || !item.dataset.url) return;
     options.onSelect(item.dataset.url);
@@ -432,10 +442,7 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
   });
   document.addEventListener("keydown", onKeyDown);
 
-  activeModal = modal;
-  document.body.appendChild(modal);
-  renderGrid();
-  if (gifsReady === null) {
+  function loadGifs() {
     const onHeavy = (e: Event) => {
       const { container, state, progress } = (e as CustomEvent<{ container: string; state: string; progress?: number }>).detail;
       if (activeModal !== modal) return removeEventListener("radica:heavy", onHeavy);
@@ -450,6 +457,11 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       if (activeModal === modal) renderGrid();
     });
   }
+
+  activeModal = modal;
+  document.body.appendChild(modal);
+  renderGrid();
+  if (gifsReady === null) loadGifs();
   setTimeout(() => input.focus(), 50);
 }
 

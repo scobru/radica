@@ -159,3 +159,128 @@ test("custom domain: getModerator() is null and uploads are blocked when the fil
     assert.deepEqual(node.gets, gets, `${what}: one download each per page session`);
   }
 });
+
+// ---- TASK-173: Retry loads the scanner again ----
+import { register } from "node:module";
+
+// the package, replaced: `Moderator.load` is what each test sets
+register("data:text/javascript," + encodeURIComponent(`export const resolve = (s, c, next) =>
+  s === "@desert-ant-labs/moderator" ? { url: "data:text/javascript,export const Moderator = { load: (o) => globalThis.__loadModerator(o) };", shortCircuit: true } : next(s, c);`));
+const G = globalThis as Record<PropertyKey, any>;
+const LITERT = Symbol.for("ai.desertant.litert.state");
+const PIC = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
+const scanner = { analyze: async () => ({ score: 0.1, isNSFW: false, regions: {} }) };
+
+/** A page session with `load` as the package's loader; `calls`: the options of each load. */
+async function scannerPage(href: string, load: (o: unknown, n: number) => Promise<unknown>, fn: (m: typeof import("../src/moderation.ts"), calls: unknown[]) => Promise<void>) {
+  const calls: unknown[] = [];
+  const saved = { document: G.document, createImageBitmap: G.createImageBitmap, warn: console.warn };
+  G.document = { baseURI: href, addEventListener() {} };
+  G.createImageBitmap = async () => ({ close() {} });
+  G.__loadModerator = (o: unknown) => load(o, calls.push(o));
+  console.warn = () => {};
+  try {
+    const m = await pageSession("moderation.ts");
+    await inPage(href, () => fn(m, calls));
+  } finally {
+    G.document = saved.document;
+    G.createImageBitmap = saved.createImageBitmap;
+    console.warn = saved.warn;
+    delete G.__loadModerator;
+    delete G[LITERT];
+    delete G.Module;
+  }
+}
+const DEV = "http://localhost:5173/";
+
+test("retry: a failed load is kept until Retry, two presses share one load, and the picture is scanned again", async () => {
+  let up = false;
+  await scannerPage(DEV, async () => {
+    if (!up) throw new Error("offline");
+    return scanner;
+  }, async (m, calls) => {
+    const { block, retry } = await m.checkUploadImage(PIC);
+    assert.match(block ?? "", /cannot be verified/);
+    assert.equal(retry, m.retryModerator);
+    assert.equal(calls.length, 2); // own files, then the default download
+    up = true;
+    assert.match((await m.checkUploadImage(PIC)).block ?? "", /cannot be verified/); // in the background: no new load
+    assert.equal(calls.length, 2);
+    up = false;
+    assert.equal(await retry!(), false); // still down: closed, and Retry offered again
+    const again = await m.checkUploadImage(PIC);
+    assert.match(again.block ?? "", /cannot be verified/);
+    up = true;
+    calls.length = 0;
+    assert.deepEqual(await Promise.all([again.retry!(), again.retry!()]), [true, true]);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(await m.checkUploadImage(PIC), { block: null, score: 0.1 });
+    assert.equal(await m.retryModerator(), true); // loaded: kept
+    assert.equal(calls.length, 1);
+  });
+});
+
+test("retry: a rejected LiteRT start is cleared before each load, a good one is kept", async () => {
+  const seen: unknown[] = [];
+  // as the package does: the state keeps the promise, whatever it became
+  let up = false;
+  await scannerPage(DEV, async () => {
+    const s = (G[LITERT] ??= {});
+    seen.push(s.ready);
+    s.ready ??= up ? Promise.resolve("litert") : Promise.reject(new Error("litert"));
+    await s.ready;
+    return scanner;
+  }, async (m) => {
+    assert.equal(await m.getModerator(), null);
+    up = true;
+    assert.equal(await m.retryModerator(), true);
+    assert.deepEqual(seen, [undefined, undefined, undefined]);
+  });
+
+  // LiteRT fine, the model file missing: LiteRT refuses to load twice, so its promise must stay
+  const ready = Promise.resolve("litert");
+  let model = false;
+  await scannerPage(DEV, async () => {
+    G[LITERT] ??= { ready };
+    if (!model) throw new Error("no model");
+    return scanner;
+  }, async (m) => {
+    assert.equal(await m.getModerator(), null);
+    assert.equal(G[LITERT].ready, ready);
+    model = true;
+    assert.equal(await m.retryModerator(), true);
+    assert.equal(G[LITERT].ready, ready);
+  });
+});
+
+test("retry: at a custom domain it downloads again only the container that failed", async () => {
+  node.reset();
+  node.states.set(IDS.filter, STATES.filter);
+  await scannerPage(CD, async () => scanner, async (m, calls) => {
+    const { retry } = await m.checkUploadImage(PIC);
+    assert.ok(retry);
+    node.states.set(IDS.litert, STATES.litert);
+    assert.match((await m.checkUploadImage(PIC)).block ?? "", /cannot be verified/);
+    assert.deepEqual(node.gets, [IDS.filter, IDS.litert]); // not by itself
+    assert.deepEqual(await Promise.all([retry!(), retry!()]), [true, true]);
+    assert.deepEqual(node.gets, [IDS.filter, IDS.litert, IDS.litert]);
+    assert.equal(calls.length, 1);
+    assert.equal((await m.checkUploadImage(PIC)).block, null);
+  });
+});
+
+test("retry: not offered on a flagged or passed picture, nor where the scanner can never load", async () => {
+  const flagged = async () => ({ isNSFW: true, score: 0.95, label: "x" });
+  assert.equal("retry" in (await checkUploadImage(PIC, flagged)), false);
+  const nav = globalThis.navigator as { deviceMemory?: number };
+  Object.defineProperty(nav, "deviceMemory", { value: 1, configurable: true });
+  try {
+    await inPage(CD, async () => {
+      const res = await checkUploadImage(PIC);
+      assert.match(res.block ?? "", /cannot be verified/);
+      assert.equal(res.retry, undefined);
+    });
+  } finally {
+    delete nav.deviceMemory;
+  }
+});

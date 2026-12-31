@@ -1,7 +1,7 @@
 // Dedicated Long-Form Articles & Decentralized Newsletters rail page (#articles-modal) — TASK-004.
 import { escapeHtml as esc } from "./html.ts";
 import { msg, onUiLang, t, tn, uiLocale } from "./i18n.ts";
-import { confirmDialog } from "./dialogs.ts";
+import { confirmDialog, showRetryToast } from "./dialogs.ts";
 import {
   articleMissingNote,
   buildNewsletterEmail,
@@ -119,6 +119,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
   } | null = null;
   let returnToReaderPost: { postId: string; author: string } | null = null;
   let composeCoverUri = "";
+  let coverPick: File | null = null; // the cover file being checked; null once the cover is set or removed another way
   let composeIsNsfw = false;
   let composeNsfwScore = 0;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
@@ -592,6 +593,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     });
     document.getElementById("article-compose-cover-clear")?.addEventListener("click", () => {
       composeCoverUri = "";
+      coverPick = null;
       composeIsNsfw = false;
       composeNsfwScore = 0;
       if (composeCoverInput) composeCoverInput.value = "";
@@ -616,6 +618,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     returnToReaderPost = null;
     editingDraftId = draft?.id || "";
     composeCoverUri = draft?.coverUri || "";
+    coverPick = null;
     composeIsNsfw = false;
     composeNsfwScore = 0;
     if (composeTitleInput) composeTitleInput.value = draft?.title || "";
@@ -653,6 +656,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
     };
     returnToReaderPost = fromReader ? { postId: post.id, author: post.author } : null;
     composeCoverUri = resolveArticleCoverUri(payload, post.media_uri) || "";
+    coverPick = null;
     composeIsNsfw = Boolean(post.is_nsfw);
     composeNsfwScore = post.nsfw_score ?? 0;
     if (composeTitleInput) composeTitleInput.value = payload.title;
@@ -821,20 +825,31 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
       });
     });
 
-    composeCoverInput?.addEventListener("change", async () => {
+    composeCoverInput?.addEventListener("change", () => {
       const file = composeCoverInput.files?.[0];
       if (!file) return;
-      try {
-        const { block, score } = await checkUploadImage(file);
-        if (block) { deps.showToast(block, true); composeCoverInput.value = ""; return; }
-        composeIsNsfw = score >= NSFW_SENSITIVE;
-        composeNsfwScore = score;
-        composeCoverUri = await deps.compressCoverImage(file);
-        renderCoverPreview();
-        scheduleDraftSave();
-      } catch (e) {
-        deps.showToast(t("Cover image failed: {error}", { error: (e as Error).message }), true);
-      }
+      coverPick = file;
+      const run = async () => {
+        if (coverPick !== file) return;
+        try {
+          const { block, score, retry } = await checkUploadImage(file);
+          if (coverPick !== file) return;
+          if (block) {
+            composeCoverInput.value = "";
+            return showRetryToast(block, retry, () => void run());
+          }
+          const uri = await deps.compressCoverImage(file);
+          if (coverPick !== file) return;
+          composeIsNsfw = score >= NSFW_SENSITIVE;
+          composeNsfwScore = score;
+          composeCoverUri = uri;
+          renderCoverPreview();
+          scheduleDraftSave();
+        } catch (e) {
+          deps.showToast(t("Cover image failed: {error}", { error: (e as Error).message }), true);
+        }
+      };
+      void run();
     });
 
     composePublishBtn?.addEventListener("click", async () => {
@@ -901,6 +916,7 @@ export function createArticlesPage(deps: ArticlesPageDeps) {
           }
         }
 
+        coverPick = null; // published: a late check must not save a new draft
         const sendNl = Boolean(composeNewsletterCheck?.checked);
         deps.showToast(isEditing ? t("Article updated on Freenet!") : t("Article published to Freenet!"));
         deps.onPublished?.();

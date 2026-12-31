@@ -51,9 +51,14 @@ function refusal(c: HeavyContainer): string | null {
 /** Why the files of `c` are not available here, or null: always null off a custom domain. */
 export const heavyReason = (c: HeavyContainer): string | null => (atCustomDomain() ? failures.get(c) ?? refusal(c) : null);
 
-/** Whether the heavy files can be had here: off a custom domain always; at one while the container (no argument: assets,
- * filter and litert) is published, pinned, and has not failed to load. */
-export const heavyAvailable = (c?: HeavyContainer): boolean => (c ? [c] : DEFAULT).every((x) => heavyReason(x) === null);
+/** Whether the heavy files can be had here: off a custom domain always; at one when the container (no argument: assets,
+ * filter and litert) is published, pinned, and the device has the memory. A failed load does not count: it can be retried. */
+export const heavyAvailable = (c?: HeavyContainer): boolean => !atCustomDomain() || (c ? [c] : DEFAULT).every((x) => refusal(x) === null);
+
+/** Forgets a failed load of `c`, so the next `ensureHeavy` downloads it again; a running or finished load is kept. */
+export function clearHeavyFailure(c: HeavyContainer): void {
+  if (failures.delete(c)) loads.delete(c);
+}
 
 const emit = (detail: HeavyEvent): void => {
   (globalThis as { dispatchEvent?: (e: Event) => boolean }).dispatchEvent?.(new CustomEvent("radica:heavy", { detail }));
@@ -72,7 +77,7 @@ async function load(c: HeavyContainer): Promise<void> {
 
 /** Makes the files of `c` available: at once off a custom domain; at one, the first call downloads, checks and unpacks
  * the container (one at a time), later calls share that result. Resolves false, never rejects, when it cannot be had
- * (`heavyReason` says why); a reload tries again. */
+ * (`heavyReason` says why); only `clearHeavyFailure` or a reload makes it try again. */
 export function ensureHeavy(c: HeavyContainer): Promise<boolean> {
   if (!atCustomDomain()) return Promise.resolve(true);
   let p = loads.get(c);

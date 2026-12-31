@@ -9,7 +9,7 @@ import { compressPostImageFile } from "./avatar.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { msg, onUiLang, t, uiLocale } from "./i18n.ts";
 import { renderIcon } from "./icons.ts";
-import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, type ImageModerationResult } from "./moderation.ts";
+import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, scanRetry, type ImageModerationResult } from "./moderation.ts";
 import { createFragmentedMp4Streamer, frameBlockReason, isFragmentedMp4 } from "./mediaStream.ts";
 import { getNativeVoiceBridge, type NativeVoiceBridge } from "./platformBridge.ts";
 import { decodeFEC } from "freenet-blob";
@@ -921,8 +921,8 @@ export async function prepareChatImageFile(file: File | Blob, scan = analyzeImag
   if (file.type && !file.type.startsWith("image/")) {
     throw new Error(t("Selected file is not an image."));
   }
-  const { block } = await checkUploadImage(file, scan);
-  if (block) throw new Error(block);
+  const { block, retry } = await checkUploadImage(file, scan);
+  if (block) throw Object.assign(new Error(block), { retry });
   let dataUri = await compressPostImageFile(file, 1280, 0.82);
   let decoded = dataUriToBytesAndMime(dataUri);
   if (!decoded || decoded.bytes.byteLength > MAX_CHAT_MEDIA_PLAIN) {
@@ -1716,6 +1716,10 @@ async function probeVideoFallbackMeta(file: Blob): Promise<{ durationSec: number
 export const refusedMedia = (message: string): Error & { code: "refused" } => Object.assign(new Error(message), { code: "refused" as const });
 export const isRefusedMedia = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === "refused";
 
+/** Why a video message is refused at a frame; `retry` (scanRetry) only when the frame could not be scanned. */
+const blockedFrame = (res: ImageModerationResult, reason: string): Error & { retry?: () => Promise<boolean> } =>
+  Object.assign(refusedMedia(t("Video message blocked by on-device moderation ({reason}).", { reason: t(reason) })), res.unverified ? { retry: scanRetry() } : {});
+
 /**
  * Scan a circular video message frame-by-frame with Desert Ant (`opts.scan`), crop/transcode to square MP4
  * (with graceful fallback to validated input bytes if WebCodecs H.264 is unavailable), and prepare encrypted payload.
@@ -1772,7 +1776,7 @@ export async function prepareChatVideoNote(
         const res = await opts.scan(c);
         const blockReason = frameBlockReason(res, stopAt);
         if (blockReason) {
-          throw refusedMedia(t("Video message blocked by on-device moderation ({reason}).", { reason: t(blockReason) }));
+          throw blockedFrame(res, blockReason);
         }
       }
     }
@@ -1838,7 +1842,7 @@ export async function prepareChatVideoNote(
           const res = await opts.scan(probe.canvas);
           const blockReason = frameBlockReason(res, stopAt);
           if (blockReason) {
-            throw refusedMedia(t("Video message blocked by on-device moderation ({reason}).", { reason: t(blockReason) }));
+            throw blockedFrame(res, blockReason);
           }
         }
       }

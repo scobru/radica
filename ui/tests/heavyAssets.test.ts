@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveObjectURL } from "node:buffer";
 import { gzipSync } from "node:zlib";
-import { ensureHeavy, heavyAvailable, heavyBlobUrl, heavyReason, heavyUrl, heavyUrlFor, type HeavyContainer, type HeavyEvent } from "../src/heavyAssets.ts";
+import { clearHeavyFailure, ensureHeavy, heavyAvailable, heavyBlobUrl, heavyReason, heavyUrl, heavyUrlFor, type HeavyContainer, type HeavyEvent } from "../src/heavyAssets.ts";
 import { CD, containerState, FILES, KEYS as IDS, inPage, node, pageSession, st, STATES } from "./webContainerFixtures.ts";
 import { filterWasmResponse } from "../src/filterWasm.ts";
 
@@ -184,11 +184,11 @@ test("a container that does not match its pin is refused: no blob: URL, the reas
     assert.equal(blobs, 0);
     assert.deepEqual(events.at(-1), { container: "filter", state: "failed", reason: "files do not match this Radica version" });
     assert.equal(heavyReason("filter"), "files do not match this Radica version");
-    assert.equal(heavyAvailable("filter"), false);
-    assert.equal(heavyAvailable(), false); // the no-argument form (TASK-123 callers) covers the filter
+    assert.equal(heavyAvailable("filter"), true); // TASK-173: a failed load can be retried, only a refusal is unavailable
+    assert.equal(heavyAvailable(), true);
     assert.equal(heavyBlobUrl("filter", "moderation/model/moderator.tflite"), undefined);
     assert.equal(heavyUrl("moderation/filter/ModeratorWeb.gz.bin"), "moderation/filter/ModeratorWeb.gz.bin");
-    node.states.set(IDS.filter, STATES.filter); // fixed on the node meanwhile: a reload retries, not this page
+    node.states.set(IDS.filter, STATES.filter); // fixed on the node meanwhile: only Retry or a reload asks again
     assert.equal(await ensureHeavy("filter"), false);
     assert.deepEqual(node.gets, [IDS.filter]);
   });
@@ -219,4 +219,34 @@ test("every load failure resolves false with the node's reason: missing, closed,
   assert.deepEqual(events.filter((e) => e.state !== "loading").map((e) => [e.container, e.state]), [["assets", "failed"], ["filter", "failed"], ["litert", "failed"], ["lang-it", "failed"]]);
   await settle();
   assert.equal(node.open, 0);
+});
+
+test("TASK-173: clearHeavyFailure lets one new download start, and leaves a running or finished load alone", async () => {
+  fresh();
+  const h = await session();
+  await inPage(CD, async () => {
+    assert.equal(await h.ensureHeavy("filter"), false); // not on the node
+    assert.match(h.heavyReason("filter") ?? "", /missing contract/);
+    node.states.set(IDS.filter, STATES.filter);
+    h.clearHeavyFailure("filter");
+    assert.equal(h.heavyReason("filter"), null);
+    const first = h.ensureHeavy("filter");
+    h.clearHeavyFailure("filter"); // Retry pressed twice: the running load is shared
+    assert.deepEqual(await Promise.all([first, h.ensureHeavy("filter")]), [true, true]);
+    assert.deepEqual(node.gets, [IDS.filter, IDS.filter]);
+    h.clearHeavyFailure("filter"); // loaded: kept
+    assert.equal(await h.ensureHeavy("filter"), true);
+    assert.equal(node.gets.length, 2);
+
+    // a retry that fails too is kept again, with its reason
+    assert.equal(await h.ensureHeavy("litert"), false);
+    h.clearHeavyFailure("litert");
+    assert.equal(await h.ensureHeavy("litert"), false);
+    assert.equal(await h.ensureHeavy("litert"), false);
+    assert.match(h.heavyReason("litert") ?? "", /missing contract/);
+    assert.equal(node.gets.filter((k) => k === IDS.litert).length, 2);
+
+    h.clearHeavyFailure("lang-pt"); // refused, not failed: still unavailable
+    assert.equal(h.heavyAvailable("lang-pt"), false);
+  });
 });

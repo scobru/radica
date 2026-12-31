@@ -45,8 +45,9 @@ export type FediPictureView =
   | { state: "revealed"; src: string }
   /** The scanner flagged it: not shown. */
   | { state: "blocked" }
-  /** Could not be checked (scanner off, fetch refused, not a picture): not shown (fail closed). */
-  | { state: "unverified" };
+  /** Could not be checked (scanner off, fetch refused, not a picture): not shown (fail closed). `retry`: the scanner
+   *  did not load, and may on a Retry. */
+  | { state: "unverified"; retry?: boolean };
 
 const LINK_REL = "noopener noreferrer nofollow";
 
@@ -334,6 +335,7 @@ export function paintFediPicture(slotEl: HTMLElement, att: FediAttachment, view:
     case "unverified": {
       slotEl.classList.add("is-unverified");
       stack.append(note(doc, t("Picture not shown: it could not be checked on this device.")));
+      if (view.retry) stack.append(button(doc, "retry-media", t("Retry")));
       const link = originalLink(doc, originalUrl);
       if (link) stack.append(link);
       parts.push(stack);

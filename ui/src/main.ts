@@ -67,7 +67,7 @@ import { withBusy } from "./busy.ts";
 import "./messengerChat.css";
 import "./mail.css";
 import "./dialogs.css";
-import { confirmDialog, promptDialog, showToast } from "./dialogs.ts";
+import { confirmDialog, promptDialog, showRetryToast, showToast } from "./dialogs.ts";
 import {
   loadMailStore,
   setMailReadStatus,
@@ -102,7 +102,7 @@ import { dayKey, dueReminders, eventReminderId, eventsByDay, eventWindow, format
 import { isPostDeletedInCommunity } from "./logfold";
 import { NET_NAMES, type BridgeBadges, type BridgeNet } from "./bridge.ts";
 import { renderAnteBadgeHtml, renderBridgeBadgesHtml, renderBridgeUsersHtml, renderPohProviderBadgesHtml, renderPostSubMetaHtml, renderTrustBadgeHtml } from "./badges.ts";
-import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, isSensitiveScore, checkUploadImage } from "./moderation";
+import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, isSensitiveScore, checkUploadImage, scanRetry } from "./moderation";
 import {
   HIDDEN_USERS_KEY,
   TRUSTED_BLOCKLISTS_KEY,
@@ -222,7 +222,7 @@ import { fillFreetunes, freetunesCard, freetunesProfileCard, fillFreetunesProfil
 import { createPoll, fillFreepolls, freepollsCard, freepollsLink, type PollNet } from "./freepolls.ts";
 import { keepMedia, dataUrlBytes, mediaRef, mediaUrl, mediaUris, MEDIA_PREFIX } from "./media.ts";
 import { classifyMomentFile, forgetVideoUrl, playVideo, prepareVideo, publishVideo, videoLoadingText, videoPosterUrl, videoRef } from "./video.ts";
-import { LANGS, readerLang, translatableFrom, translateText } from "./translate.ts";
+import { LANGS, readerLang, translatableFrom, translateText, translationRetry } from "./translate.ts";
 import { initPostActions, toggleCommentLikeFromButton, deleteCommentFromCard, modDeleteFromCard, deletePostFromCard, toggleLikeFromCard, toggleDislikeFromCard, submitCommentFromCard, openSharePostModal, reactionsByHtml, editingCommentsOf, collapsedKeysForPost, commentThreadStateOf, commentReplyBannerHtml, commentEditBtnHtml, commentEditorHtml } from "./postActions.ts";
 import { initCommunities, selectCommunity, renderCommunities, populateEventRoomPicker } from "./communities.ts";
 import { initCommunitiesRail, openCommunitiesPage, renderCommunitiesPage } from "./communitiesRail.ts";
@@ -1505,7 +1505,6 @@ async function stageMediaFile(file: File) {
       if (mediaPreviewBadge) mediaPreviewBadge.style.display = "inline-flex";
       if (worst.unverified) {
         mediaQuickUnverified = true;
-        showToast(scannerOffMsg("video"), "warning");
       } else if (worst.score >= NSFW_BLOCK) {
         currentMediaNsfw = true;
         showToast(t("Media blocked: explicit content ({pct}% confidence).", { pct: Math.round(worst.score * 100) }), "error");
@@ -1529,7 +1528,6 @@ async function stageMediaFile(file: File) {
       if (token !== mediaQuickStageSeq) return;
       if (res.unverified) {
         mediaQuickUnverified = true;
-        showToast(scannerOffMsg("image"), "warning");
       } else if (res.score >= NSFW_BLOCK) {
         currentMediaNsfw = true;
         showToast(t("Media blocked: explicit content ({pct}% confidence).", { pct: Math.round(res.score * 100) }), "error");
@@ -1546,9 +1544,30 @@ async function stageMediaFile(file: File) {
       mediaQuickScanning = false;
       mediaUploadProgress.style.display = "none";
       mediaUploadProgress.textContent = "";
+      if (mediaQuickUnverified) showQuickUnverified(kind, file);
       updatePublishState();
     }
   }
+}
+
+/** Under the preview until the media is removed or scanned: why it cannot be published, and Retry. */
+function showQuickUnverified(kind: "image" | "video", file: File) {
+  mediaUploadProgress.style.display = "block";
+  mediaUploadProgress.textContent = `${scannerOffMsg(kind)} `;
+  const load = scanRetry();
+  if (!load) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "btn-secondary btn-sm";
+  btn.textContent = t("Retry");
+  btn.onclick = async () => {
+    const token = mediaQuickStageSeq;
+    mediaQuickScanning = true; // the text follows the download of the image checks
+    mediaUploadProgress.textContent = t("Loading the on-device model again…");
+    await load();
+    if (token === mediaQuickStageSeq) void stageMediaFile(file);
+  };
+  mediaUploadProgress.append(btn);
 }
 
 mediaRemovePreview.addEventListener("click", () => {
@@ -2919,6 +2938,8 @@ interface StagedCommentMedia {
 }
 
 const stagedCommentMedia = new Map<string, StagedCommentMedia>();
+/** The photo being checked for each comment box: dropped when another is picked or the attachment is removed. */
+const commentPicks = new Map<string, File>();
 
 function renderCommentStaging(postId: string) {
   const els = document.querySelectorAll<HTMLElement>(`.comment-staging[data-post-id="${CSS.escape(postId)}"]`);
@@ -2948,6 +2969,7 @@ function removeStagedCommentMedia(postId: string) {
   const old = stagedCommentMedia.get(postId);
   if (old?.previewUrl && old.type === "file") URL.revokeObjectURL(old.previewUrl);
   stagedCommentMedia.delete(postId);
+  commentPicks.delete(postId);
   renderCommentStaging(postId);
 }
 
@@ -2973,8 +2995,14 @@ async function stageCommentFile(postId: string, file: File) {
     showToast(t("GIF is too large (maximum 750 KB for decentralized storage)."), "error");
     return;
   }
-  const { block } = await checkUploadImage(file);
-  if (block) { showToast(block, "error"); return; }
+  commentPicks.set(postId, file);
+  const { block, retry } = await checkUploadImage(file);
+  if (commentPicks.get(postId) !== file) return;
+  if (block) {
+    return showRetryToast(block, retry, () => {
+      if (commentPicks.get(postId) === file) void stageCommentFile(postId, file);
+    });
+  }
   removeStagedCommentMedia(postId);
   const previewUrl = URL.createObjectURL(file);
   stagedCommentMedia.set(postId, {
@@ -4493,14 +4521,17 @@ async function translatePostFromCard(btn: HTMLButtonElement) {
   const key = `${post?.author}:${post?.id}` + (commentKey ? `|${commentKey}` : "");
   if (!post || !from || (commentKey && !comment) || postTranslations.get(key) === "") return;
   if (postTranslations.delete(key)) return redrawCard(post.id);
+  const to = readerLang();
   postTranslations.set(key, ""); // "" = in progress, so a redraw meanwhile keeps saying so
   redrawCard(post.id);
   try {
     const text = comment ? parseCommentReply(comment.text).text : (freenet.postEdit(post.author, post.id)?.caption ?? post.caption);
-    postTranslations.set(key, await translateText(text, from, readerLang()));
+    postTranslations.set(key, await translateText(text, from, to));
   } catch (err: any) {
     postTranslations.delete(key);
-    showToast(t("Could not translate: {error}", { error: err?.message || String(err) }), "error");
+    showRetryToast(t("Could not translate: {error}", { error: err?.message || String(err) }), translationRetry(from, to), () => {
+      if (!postTranslations.has(key)) void translatePostFromCard(btn);
+    });
   }
   redrawCard(post.id);
 }
@@ -5331,7 +5362,7 @@ function startPostCooldown(durationSeconds: number = 2) {
     } else {
       clearInterval(cooldownTimer);
       cooldownTimer = null;
-      if (!currentMediaNsfw) {
+      if (!currentMediaNsfw && !publishBtnScanning) {
         resetPublishBtnState();
       }
     }
@@ -5339,6 +5370,7 @@ function startPostCooldown(durationSeconds: number = 2) {
 }
 
 function resetPublishBtnState() {
+  publishBtnScanning = false; // also in a cooldown: its end enables the button
   if (isPostInCooldown()) return;
   publishBtn.disabled = false;
   publishBtn.style.opacity = "";
@@ -5346,7 +5378,6 @@ function resetPublishBtnState() {
   publishBtn.style.backgroundColor = "";
   publishBtn.style.borderColor = "";
   publishBtn.title = "";
-  publishBtnScanning = false;
   publishBtn.textContent = t("Plant post");
 }
 
@@ -5381,7 +5412,9 @@ function blockPublishBtnForNsfw(label: string, score: number) {
 }
 
 let publishBtnScanning = false; // the button says so: the badge follows the download of the image checks
+let composerMediaSeq = 0; // bumped when the composer's media changes or is scanned again: older results are dropped
 function setPublishBtnScanning() {
+  composerMediaSeq++;
   publishBtn.disabled = true;
   publishBtn.style.opacity = "0.7";
   publishBtn.style.cursor = "not-allowed";
@@ -5401,8 +5434,8 @@ function scannerOffMsg(kind: "image" | "video" | "media"): string {
   const what = kind === "image" ? t("image") : kind === "video" ? t("video") : t("media");
   const why = atCustomDomain() ? (heavyReason("filter") ?? heavyReason("litert")) : null;
   return why
-    ? t("Image checks could not be downloaded from Freenet here ({why}), so this {what} cannot be verified. Reload to try again, or post it from Radica's address on the Freenet node.", { why, what })
-    : t("The on-device scanner is unavailable, so this {what} cannot be verified. Remove it or reload the app and try again.", { what });
+    ? t("Image checks could not be downloaded from Freenet here ({why}), so this {what} cannot be verified. You can also post it from Radica's address on the Freenet node.", { why, what })
+    : t("The on-device scanner is unavailable, so this {what} cannot be verified. If Retry does not help, reload the app.", { what });
 }
 
 // TASK-124: at a custom domain the image checks and stock GIFs come over the node's WebSocket on first need.
@@ -5432,19 +5465,36 @@ document.addEventListener(
   true,
 );
 
-// Fail closed: if the on-device scan could not run, do not let the image through unchecked.
-function blockPublishBtnForUnverified() {
+// Fail closed: if the on-device scan could not run, do not let the image through unchecked. Retry loads the scanner
+// again, then `again` scans the same media.
+function blockPublishBtnForUnverified(again: () => void) {
   currentMediaNsfw = true;
   publishBtn.disabled = true;
   publishBtn.style.opacity = "0.6";
   publishBtn.style.cursor = "not-allowed";
   publishBtn.title = t("Publishing blocked: the image could not be scanned.");
+  publishBtnScanning = false; // a scanner download started elsewhere must not write over the Retry button
+  publishBtn.textContent = t("Plant post");
 
   if (moderationStatus && moderationBadgeText) {
     moderationStatus.style.display = "flex";
     moderationStatus.style.background = "#fffbeb";
     moderationStatus.style.border = "1px solid #fbbf24";
     moderationBadgeText.innerHTML = `<span style="color: #92400e; font-weight: 600; font-size: 0.8rem;">${escapeHtml(scannerOffMsg("image"))}</span>`;
+    const load = scanRetry();
+    if (!load) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary btn-sm";
+    btn.style.flexShrink = "0";
+    btn.textContent = t("Retry");
+    btn.onclick = async () => {
+      setPublishBtnScanning();
+      const seq = composerMediaSeq;
+      await load();
+      if (seq === composerMediaSeq) again();
+    };
+    moderationBadgeText.append(btn);
   }
 }
 
@@ -5460,10 +5510,10 @@ function setMediaVerifiedSafe(score: number) {
   }
 }
 
-function showScanResult(modRes: ImageModerationResult, video = false) {
+function showScanResult(modRes: ImageModerationResult, again: () => void, video = false) {
   currentMediaNsfwScore = modRes.score;
   currentMediaSensitive = isSensitiveScore(modRes.score, video);
-  if (modRes.unverified) blockPublishBtnForUnverified();
+  if (modRes.unverified) blockPublishBtnForUnverified(again);
   else if (modRes.score >= NSFW_BLOCK) blockPublishBtnForNsfw(modRes.label, modRes.score);
   else if (currentMediaSensitive) setMediaSensitive(modRes.score);
   else setMediaVerifiedSafe(modRes.score);
@@ -5482,42 +5532,51 @@ function setMediaSensitive(score: number) {
   }
 }
 
+/** Scan the composer's pictures one at a time (the model is heavy); the worst result stands for the whole post. */
+async function scanStaged(items: (File | HTMLImageElement)[]) {
+  const seq = composerMediaSeq;
+  const scans: ImageModerationResult[] = [];
+  for (const item of items) {
+    scans.push(await analyzeImageFile(item));
+    if (seq !== composerMediaSeq) return;
+  }
+  showScanResult(scans.find((s) => s.unverified) ?? scans.reduce((a, b) => (b.score > a.score ? b : a)), () => void scanStaged(items));
+}
+
 // File Picker for Moments with Desert Ant On-Device Scan
 postFilePicker.addEventListener("change", async (e) => {
   const files = Array.from((e.target as HTMLInputElement).files ?? []);
   if (!files.length) return;
 
-  setPublishBtnScanning();
-  setExtraMedia([]);
   const video = files.find((f) => classifyMomentFile(f) === "video");
-  if (video) return void stageVideo(video);
   const images = files.filter((f) => classifyMomentFile(f) === "image");
-  if (!images.length) {
-    showToast(t("Please choose a photo or video."), "warning");
+  if (!video && !images.length) {
+    showToast(t("Please choose a photo or video."), "warning"); // what is staged stays, with its scan
     postFilePicker.value = "";
-    resetPublishBtnState();
     return;
   }
+  setPublishBtnScanning();
+  const seq = composerMediaSeq;
+  setExtraMedia([]);
+  if (video) return void stageVideo(video);
   if (images.length > MAX_CAROUSEL) showToast(t("Up to {n} photos per post: the first {n} are kept.", { n: MAX_CAROUSEL }), "warning");
   const picked = images.slice(0, MAX_CAROUSEL);
 
   try {
     // Compress and downscale Moment images to lightweight web format (~2-4 KB)
     const compressed = await Promise.all(picked.map((f) => compressPostImageFile(f)));
+    if (seq !== composerMediaSeq) return;
     postMediaUrl.value = compressed[0];
     imagePreview.src = compressed[0];
     setExtraMedia(compressed.slice(1));
     imagePreviewContainer.style.display = "flex";
 
-    // one at a time: the scanner model is heavy; the worst result stands for the whole post
-    const scans: ImageModerationResult[] = [];
-    for (const f of picked) scans.push(await analyzeImageFile(f));
-    showScanResult(scans.find((s) => s.unverified) ?? scans.reduce((a, b) => (b.score > a.score ? b : a)));
+    await scanStaged(picked);
   } catch (err) {
+    if (seq !== composerMediaSeq) return;
     console.error("Failed to process image for Moment:", err);
     showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");
-    postFilePicker.value = "";
-    resetPublishBtnState();
+    clearImageBtn.click(); // also what was staged before: its own scan may have been dropped
   }
 });
 
@@ -5535,10 +5594,12 @@ async function stageVideo(file: File) {
   stagedVideoPoster = null;
   revokePosterUrl();
   postMediaUrl.value = "";
+  const seq = composerMediaSeq;
   try {
     const { worst, poster, bytes, audioDropped } = await prepareVideo(file, analyzeImageFile, NSFW_BLOCK, (stage, p) => {
-      if (moderationBadgeText) moderationBadgeText.textContent = stage === "scan" ? t("Scanning video frames… {pct}%", { pct: Math.round(p * 100) }) : t("Encoding video… {pct}%", { pct: Math.round(p * 100) });
+      if (moderationBadgeText && seq === composerMediaSeq) moderationBadgeText.textContent = stage === "scan" ? t("Scanning video frames… {pct}%", { pct: Math.round(p * 100) }) : t("Encoding video… {pct}%", { pct: Math.round(p * 100) });
     });
+    if (seq !== composerMediaSeq) return;
     if (poster) {
       stagedPosterObjUrl = URL.createObjectURL(poster);
       imagePreview.src = stagedPosterObjUrl;
@@ -5546,9 +5607,10 @@ async function stageVideo(file: File) {
     }
     stagedVideo = bytes ?? null;
     stagedVideoPoster = poster;
-    showScanResult(worst, true);
+    showScanResult(worst, () => void stageVideo(file), true);
     if (audioDropped) showToast(t("This browser could not encode the sound: the video will be posted without audio."), "warning");
   } catch (err: any) {
+    if (seq !== composerMediaSeq) return;
     console.error("Failed to process video for Moment:", err);
     showToast(err?.message || String(err), "error");
     clearImageBtn.click();
@@ -5563,29 +5625,32 @@ postMediaUrl.addEventListener("change", async () => {
     return;
   }
   setPublishBtnScanning();
+  const seq = composerMediaSeq;
   setExtraMedia([]);
 
   try {
     const compressed = await compressPostImageFile(val);
+    if (seq !== composerMediaSeq) return;
     postMediaUrl.value = compressed;
     imagePreview.src = compressed;
     imagePreviewContainer.style.display = "flex";
 
     const img = new Image();
     img.crossOrigin = "anonymous";
-    img.onload = async () => {
-      showScanResult(await analyzeImageFile(img));
+    img.onload = () => {
+      if (seq === composerMediaSeq) void scanStaged([img]);
     };
     img.onerror = () => {
-      resetPublishBtnState();
+      if (seq === composerMediaSeq) resetPublishBtnState();
     };
     img.src = compressed;
   } catch {
-    resetPublishBtnState();
+    if (seq === composerMediaSeq) resetPublishBtnState();
   }
 });
 
 clearImageBtn.addEventListener("click", () => {
+  composerMediaSeq++;
   postFilePicker.value = "";
   postMediaUrl.value = "";
   setExtraMedia([]);
@@ -5889,6 +5954,7 @@ publishBtn.addEventListener("click", async () => {
   stagedVideo = null;
   stagedVideoPoster = null;
   revokePosterUrl();
+  composerMediaSeq++;
   postLocation.value = "";
   postEventDate.value = postEventEnd.value = postEventCap.value = postEventRoom.value = "";
   imagePreview.src = "";
@@ -5926,7 +5992,7 @@ publishBtn.addEventListener("click", async () => {
     showToast(t("Could not publish post to Freenet."), "error");
     timelinePosts = timelinePosts.filter((p) => p.id !== tempId);
     scheduleRenderTimeline();
-    if (!currentMediaNsfw) {
+    if (!currentMediaNsfw && !publishBtnScanning) {
       resetPublishBtnState();
     }
   });
@@ -5989,6 +6055,7 @@ async function saveProfileEdit(edit: { display_name?: string; bio?: string; avat
 editProfileBtn.addEventListener("click", () => {
   if (!requireIdentity(t("edit your profile"))) return;
   modalDirtyFields.clear();
+  avatarPick = null;
   const gen = ++modalOpenGen;
   freetunesAutoSuggested = false;
 
@@ -6054,23 +6121,35 @@ editProfileBtn.addEventListener("click", () => {
   fillProfileFields();
 });
 
-modalAvatarFileInput.addEventListener("change", async () => {
+let avatarPick: File | null = null; // the file being checked; null once the picture is changed another way
+modalAvatarFileInput.addEventListener("change", () => {
   const file = modalAvatarFileInput.files?.[0];
   if (!file) return;
-  const { block } = await checkUploadImage(file);
-  if (block) { showToast(block, "error"); modalAvatarFileInput.value = ""; return; }
-  try {
-    const compressed = await compressAvatarFile(file);
-    modalDirtyFields.add("avatar");
-    modalAvatarInput.value = compressed;
-    modalAvatarPreview.src = compressed;
-  } catch (err) {
-    console.error("Failed to compress avatar file:", err);
-    showToast(t("Could not process avatar image."), "error");
-  }
+  avatarPick = file;
+  const run = async () => {
+    if (avatarPick !== file) return;
+    const { block, retry } = await checkUploadImage(file);
+    if (avatarPick !== file) return;
+    if (block) {
+      modalAvatarFileInput.value = "";
+      return showRetryToast(block, retry, () => void run());
+    }
+    try {
+      const compressed = await compressAvatarFile(file);
+      if (avatarPick !== file) return;
+      modalDirtyFields.add("avatar");
+      modalAvatarInput.value = compressed;
+      modalAvatarPreview.src = compressed;
+    } catch (err) {
+      console.error("Failed to compress avatar file:", err);
+      showToast(t("Could not process avatar image."), "error");
+    }
+  };
+  void run();
 });
 
 modalAvatarResetBtn.addEventListener("click", () => {
+  avatarPick = null;
   modalDirtyFields.add("avatar");
   modalAvatarInput.value = "";
   modalAvatarFileInput.value = "";
@@ -6078,6 +6157,7 @@ modalAvatarResetBtn.addEventListener("click", () => {
 });
 
 modalAvatarInput.addEventListener("input", () => {
+  avatarPick = null;
   modalDirtyFields.add("avatar");
   const val = modalAvatarInput.value.trim();
   modalAvatarPreview.src = val || generateDefaultAvatar(currentIdentity?.pubkey || "radica");

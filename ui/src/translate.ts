@@ -4,7 +4,7 @@
 // Off the gateway (dev server) they come from ui/translation-models; shortcut: Electron has none, ship them if it needs it.
 // At a custom domain the engine and each language needed are downloaded over the node's WebSocket (heavyAssets.ts).
 import { t } from "./i18n.ts";
-import { ensureHeavy, heavyAvailable, heavyBlobUrl, heavyReason, heavyUrl, type HeavyContainer } from "./heavyAssets.ts";
+import { clearHeavyFailure, ensureHeavy, heavyAvailable, heavyBlobUrl, heavyReason, heavyUrl, type HeavyContainer } from "./heavyAssets.ts";
 import { safeStorage } from "./storage.ts";
 import { atCustomDomain } from "./nodeAddress.ts";
 
@@ -45,7 +45,7 @@ let cachedGw: string | null | undefined;
 let cachedAvail: string[] = [];
 
 /** Languages we can translate between here: on the gateway, English plus those with a published radica-lang; at a
- * custom domain, those also pinned in this build and not failed to load (with the engine's container). */
+ * custom domain, those also pinned in this build (with the engine's container), a failed load included: it can be retried. */
 export function availableLangs(): string[] {
   if (atCustomDomain()) return ["en", ...(heavyAvailable("assets") ? Object.keys(LANG_KEYS).filter((l) => LANGS[l] && heavyAvailable(`lang-${l}`)) : [])];
   const gw = gateway();
@@ -164,17 +164,44 @@ function getTranslator() {
       }
     }
     const options = { pivotLanguage: "en", downloadTimeout: 0 };
-    return new BatchTranslator(options, new RadicaBacking(options));
+    // The library only reports a worker that cannot start and leaves its requests pending: reject them, and start over
+    // with a new engine at the next Translate.
+    let fail!: (err: Error) => void;
+    const failed = new Promise<never>((_, reject) => (fail = reject));
+    failed.catch(() => {}); // no translation may be waiting
+    let dead = false;
+    const onerror = (cause: unknown) => {
+      if (dead) return; // a late second error must not drop the engine that replaced this one
+      dead = true;
+      console.warn("[Translate] The translation worker failed:", cause);
+      fail(new Error(t("the translation engine could not be loaded"), { cause }));
+      translator = null;
+      Promise.resolve(engine.delete()).catch(() => {}); // async in the library; a worker that never started cannot be terminated
+    };
+    // onerror is not in the backing's `options`: they are posted to the worker, and a function cannot be
+    const backing = Object.assign(new RadicaBacking(options), { onerror });
+    const engine = new BatchTranslator({ ...options, onerror }, backing);
+    return { translate: (r: Parameters<typeof engine.translate>[0]) => Promise.race([engine.translate(r), failed]) };
   })().catch((err) => {
     translator = null;
     throw err;
   }));
 }
 
+const containersFor = (from: string, to: string): HeavyContainer[] =>
+  ["assets", ...[from, to].filter((l) => l !== "en").map((l): HeavyContainer => `lang-${l}`)];
+
+/** What a Retry button runs before translating again: forgets the failed downloads (the next `translateText` loads them),
+ * or undefined when one of them can never be had here. */
+export function translationRetry(from: string, to: string): (() => Promise<void>) | undefined {
+  const needed = containersFor(from, to);
+  return needed.every((c) => heavyAvailable(c)) ? async () => needed.forEach(clearHeavyFailure) : undefined;
+}
+
 /** Plain text translated on this device; the first use downloads the engine and the models it needs. At a custom domain
  * the engine and the languages needed are downloaded first; throws with the reason when one cannot be had. */
 export async function translateText(text: string, from: string, to: string): Promise<string> {
-  for (const c of ["assets", ...[from, to].filter((l) => l !== "en").map((l) => `lang-${l}`)] as HeavyContainer[]) {
+  for (const c of containersFor(from, to)) {
     if (!(await ensureHeavy(c))) throw new Error(t("Translation is not available here: {reason}", { reason: String(heavyReason(c)) }));
   }
   // before the library looks a pair up: it keeps a failed lookup for the page session
