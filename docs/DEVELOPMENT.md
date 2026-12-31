@@ -28,7 +28,8 @@ radica/
 │   │   ├── linfa.ts             # Linfa: a profile's score, counted from signed acts and weighed by trust
 │   │   ├── plant.ts             # The plant a Linfa grows: procedural SVG seeded by the persona's key
 │   │   ├── treeGraph.ts         # Living Tree: botanical network graph layout, SVG & inspector renderer
-│   │   ├── treePage.ts          # Living Tree interactive canvas controller (pan/zoom, time-lapse)
+│   │   ├── treeCharts.ts        # Living Tree Charts tab: daily running totals & SVG line charts (pure)
+│   │   ├── treePage.ts          # Living Tree page controller (tabs, pan/zoom, time-lapse, chart cursor)
 │   │   ├── freenet.ts           # Freenet client, P2P broadcast channel & room key cache
 │   │   ├── nativeRooms.ts       # Pure native E2EE room descriptors, invite link codecs & channel filters
 │   │   ├── types.ts             # Contract state & delta interface declarations

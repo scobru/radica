@@ -579,6 +579,8 @@ const staticTexts: Record<string, string> = {
   "Visual botanical map of Radica — personas as roots, posts as branches, replies as leaves": "Botanische Karte von Radica — Personas als Wurzeln, Beiträge als Äste, Antworten als Blätter",
   "Seed": "Samen",
   "Close Living Tree": "Living Tree schließen",
+  "Tree views": "Baumansichten",
+  "Charts": "Diagramme",
   "Tree lens": "Baum-Perspektive",
   "🌿 Full Tree": "🌿 Ganzer Baum",
   "🍃 Canopy": "🍃 Baumkrone",

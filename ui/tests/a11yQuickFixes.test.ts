@@ -122,7 +122,7 @@ test("showToast: errors go to the alert region, the others to the status region"
 test("roles: only real tabs are a tablist; filter bars are labelled groups of pressed buttons", () => {
   const shell = read("../src/messengerShell.ts");
   const tablists = [...html.matchAll(/<[a-z]+\b[^>]*role="tablist"[^>]*>/g)].map((m) => m[0].match(/\sid="([^"]+)"/)?.[1]);
-  assert.deepEqual(tablists.sort(), ["greenhouse-tabs", "identity-tabs"]);
+  assert.deepEqual(tablists.sort(), ["greenhouse-tabs", "identity-tabs", "tree-tabs"]);
   assert.doesNotMatch(shell, /role="tablist"/);
 
   const bar = (src: string, find: string) => {

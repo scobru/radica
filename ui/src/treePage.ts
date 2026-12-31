@@ -12,6 +12,7 @@ import {
   type TreeSelection,
   type TreeViewMode,
 } from "./treeGraph.ts";
+import { buildGrowthSeries, chartPoint, dayAtX, readGrowth, renderTreeChartsHtml, type GrowthKey, type GrowthSeries } from "./treeCharts.ts";
 import { escapeHtml } from "./html.ts";
 import { simStep, type SimNode, type SimRect } from "./treeSim.ts";
 import type { Community, Post } from "./types.ts";
@@ -45,6 +46,12 @@ let panY = 0;
 let growthRaf: number | null = null;
 let lastModel: TreeGraphModel | null = null;
 let initialized = false;
+
+type TreeTab = "tree" | "charts";
+let tab: TreeTab = "tree";
+let chartSeries: GrowthSeries | null = null;
+let chartWidth = 0;
+let chartDay = -1; // the day the headings and the slider show
 
 // ---- Physics: buds spring to their spot on the tree and push each other away, like a force graph (treeSim.ts) ----
 const BLOOM_SHIFT = 0.72;
@@ -87,7 +94,7 @@ function runSim() {
   if (simRaf !== null || !simNodes.length) return;
   const tick = () => {
     simRaf = null;
-    if (!isTreeOpen() || growthRaf !== null) return;
+    if (!isTreeOpen() || tab !== "tree" || growthRaf !== null) return;
     const energy = simStep(simNodes, simRects, simRepulsion);
     applySim();
     if (energy > 0.002 || simDragging) simRaf = requestAnimationFrame(tick);
@@ -163,6 +170,8 @@ function updateTimeControls(model: TreeGraphModel) {
   const slider = document.getElementById("tree-time-slider") as HTMLInputElement | null;
   const label = document.getElementById("tree-time-label");
   if (slider) {
+    slider.max = "100"; // before the value: Charts sets one step per day
+    slider.removeAttribute("aria-valuetext");
     const val = String(Math.round(timeProgress * 100));
     if (slider.value !== val) slider.value = val;
   }
@@ -193,7 +202,7 @@ function populateCommunitySelect(communities: Community[]) {
 }
 
 function renderTreeView(cachedData?: { posts: Post[]; communities: Community[]; peers: TreePeerInput[] }) {
-  if (!deps) return;
+  if (!deps || tab !== "tree") return;
   const posts = cachedData?.posts ?? deps.getPosts();
   const communities = cachedData?.communities ?? deps.getCommunities();
   const peers = cachedData?.peers ?? deps.getPeers();
@@ -234,6 +243,72 @@ function renderTreeView(cachedData?: { posts: Post[]; communities: Community[]; 
   updateTimeControls(model);
 }
 
+function renderCharts() {
+  if (!deps) return;
+  chartSeries = buildGrowthSeries(deps.getPosts(), deps.getPeers(), Date.now());
+  drawCharts();
+}
+
+function drawCharts() {
+  const host = document.getElementById("tree-charts");
+  if (!host || !chartSeries) return;
+  chartWidth = host.clientWidth;
+  host.innerHTML = renderTreeChartsHtml(chartSeries, chartWidth);
+  const days = chartSeries.days.length;
+  document.getElementById("tree-growth-bar")!.hidden = !days;
+  if (!days) return stopGrowthAnimation();
+  (document.getElementById("tree-time-slider") as HTMLInputElement).max = String(days - 1);
+  chartDay = -1;
+  placeCursor();
+}
+
+/** Moves the line's end, the cursor and the dot of every chart to `timeProgress`; the SVG is not rebuilt. */
+function placeCursor() {
+  const s = chartSeries;
+  if (!s?.days.length) return;
+  const pos = timeProgress * (s.days.length - 1);
+  const day = Math.round(pos);
+  const shownPos = growthRaf !== null && !reducedMotion() ? pos : day;
+  const reading = day === chartDay ? null : readGrowth(s, day);
+  chartDay = day;
+  document.querySelectorAll<HTMLElement>("#tree-charts [data-chart]").forEach((chart) => {
+    const key = chart.dataset.chart as GrowthKey;
+    const { x, y } = chartPoint(s, key, shownPos, chartWidth);
+    chart.querySelector(".tree-chart-clip")?.setAttribute("width", String(x));
+    const cursor = chart.querySelector(".tree-chart-cursor");
+    cursor?.setAttribute("x1", String(x));
+    cursor?.setAttribute("x2", String(x));
+    const dot = chart.querySelector(".tree-chart-dot");
+    dot?.setAttribute("cx", String(x));
+    dot?.setAttribute("cy", String(y));
+    if (!reading) return;
+    chart.querySelector("[data-chart-total]")!.textContent = reading.figures[key].total;
+    chart.querySelector("[data-chart-added]")!.textContent = reading.figures[key].added;
+  });
+  if (!reading) return;
+  document.getElementById("tree-time-label")!.textContent = reading.date;
+  const slider = document.getElementById("tree-time-slider") as HTMLInputElement;
+  slider.value = String(day);
+  slider.setAttribute("aria-valuetext", reading.valueText);
+}
+
+const renderTab = () => (tab === "charts" ? renderCharts() : renderTreeView());
+
+function setTab(next: TreeTab, focus = false) {
+  stopGrowthAnimation();
+  tab = next;
+  document.querySelectorAll<HTMLButtonElement>("[data-tree-tab]").forEach((btn) => {
+    const selected = btn.dataset.treeTab === tab;
+    btn.setAttribute("aria-selected", String(selected));
+    btn.tabIndex = selected ? 0 : -1;
+    if (selected && focus) btn.focus();
+  });
+  for (const id of ["tree-toolbar", "tree-workspace", "tree-repulsion", "tree-stage-pill"]) document.getElementById(id)!.hidden = tab === "charts";
+  document.getElementById("tree-charts")!.hidden = tab === "tree";
+  document.getElementById("tree-growth-bar")!.hidden = false;
+  renderTab();
+}
+
 function getTreeSvgEl(): SVGSVGElement | null {
   const svgHost = document.getElementById("tree-svg-container");
   return svgHost?.querySelector<SVGSVGElement>("svg.radica-tree-svg") ?? null;
@@ -272,6 +347,7 @@ function setScope(nextScope: TreeScope) {
 function startGrowthAnimation() {
   if (growthRaf !== null) {
     stopGrowthAnimation();
+    if (tab === "charts") placeCursor(); // settles on a whole day
     return;
   }
   const playBtn = document.getElementById("tree-play-growth-btn");
@@ -279,17 +355,18 @@ function startGrowthAnimation() {
     playBtn.textContent = t("⏸ Pause");
     playBtn.setAttribute("aria-pressed", "true");
   }
-  if (timeProgress >= 0.99) timeProgress = 0.02;
+  if (timeProgress >= 0.99) timeProgress = tab === "charts" ? 0 : 0.02;
+  if (tab === "charts") renderCharts();
   simByKey.clear();
   const startProgress = timeProgress;
   const durationMs = Math.max(1800, (1 - startProgress) * 7000);
   const startTs = performance.now();
   const isMobileLike =
     window.innerWidth <= 768 || (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
-  const minFrameMs = isMobileLike ? 50 : 0;
+  const minFrameMs = isMobileLike && tab === "tree" ? 50 : 0;
   let lastRenderTs = 0;
 
-  const cachedData = deps
+  const cachedData = deps && tab === "tree"
     ? {
         posts: deps.getPosts(),
         communities: deps.getCommunities(),
@@ -309,14 +386,16 @@ function startGrowthAnimation() {
     timeProgress = Math.min(1, startProgress + (1 - startProgress) * eased);
     if (frac >= 1 || now - lastRenderTs >= minFrameMs) {
       lastRenderTs = now;
-      renderTreeView(cachedData);
+      if (tab === "charts") placeCursor();
+      else renderTreeView(cachedData);
     }
     if (frac < 1) {
       growthRaf = requestAnimationFrame(step);
     } else {
       timeProgress = 1;
       stopGrowthAnimation();
-      renderTreeView();
+      if (tab === "charts") placeCursor();
+      else renderTreeView();
     }
   };
   growthRaf = requestAnimationFrame(step);
@@ -401,9 +480,44 @@ export function initTreePage(nextDeps: TreePageDeps): void {
 
   document.getElementById("tree-time-slider")?.addEventListener("input", (e) => {
     stopGrowthAnimation();
-    timeProgress = Math.max(0, Math.min(1, Number((e.target as HTMLInputElement).value) / 100));
-    renderTreeView();
+    const slider = e.target as HTMLInputElement;
+    timeProgress = Number(slider.value) / Number(slider.max);
+    if (tab === "charts") placeCursor();
+    else renderTreeView();
   });
+
+  const tablist = document.getElementById("tree-tabs");
+  tablist?.addEventListener("click", (e) => {
+    const next = (e.target as HTMLElement).closest<HTMLElement>("[data-tree-tab]")?.dataset.treeTab as TreeTab | undefined;
+    if (next && next !== tab) setTab(next);
+  });
+  tablist?.addEventListener("keydown", (e) => {
+    let next: TreeTab;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") next = tab === "tree" ? "charts" : "tree"; // two tabs: both arrows wrap to the other
+    else if (e.key === "Home") next = "tree";
+    else if (e.key === "End") next = "charts";
+    else return;
+    e.preventDefault();
+    if (next !== tab) setTab(next, true);
+  });
+
+  const charts = document.getElementById("tree-charts");
+  if (charts) {
+    const moveCursorTo = (e: PointerEvent) => {
+      const svg = (e.target as Element).closest(".tree-chart-svg");
+      if (!svg || !chartSeries) return;
+      if (e.type === "pointerdown") stopGrowthAnimation();
+      else if (growthRaf !== null) return;
+      timeProgress = dayAtX(chartSeries, e.clientX - svg.getBoundingClientRect().left, chartWidth) / (chartSeries.days.length - 1);
+      placeCursor();
+    };
+    charts.addEventListener("pointerdown", moveCursorTo);
+    charts.addEventListener("pointermove", moveCursorTo);
+    new ResizeObserver(() => {
+      // 0 while the page or the tab is hidden
+      if (charts.clientWidth && charts.clientWidth !== chartWidth) drawCharts();
+    }).observe(charts);
+  }
 
   document.getElementById("tree-repulsion-slider")?.addEventListener("input", (e) => {
     simRepulsion = Number((e.target as HTMLInputElement).value);
@@ -699,15 +813,15 @@ export async function openTreePage(): Promise<void> {
   const modal = treeModal();
   if (!modal) return;
   modal.style.display = "flex";
-  renderTreeView();
+  setTab("tree");
   if (deps?.refreshNetwork) {
     try {
       await deps.refreshNetwork();
-      if (isTreeOpen()) renderTreeView();
+      if (isTreeOpen()) renderTab();
     } catch {}
   }
 }
 
 export function refreshTreePageIfOpen(): void {
-  if (isTreeOpen()) renderTreeView();
+  if (isTreeOpen()) renderTab();
 }

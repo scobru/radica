@@ -2163,6 +2163,7 @@
           <p><b>Single Post View &amp; Threaded Comments</b>: Click any thread title or <b>Open</b> button in <b>Communities</b>, or click a post's timestamp / <b>Open post</b> menu item in the Feed, to read and reply to that post on its own distraction-free surface with full moderation controls and an optional <b>View in feed</b> jump button. In Feed, Single Post View, and Communities, click <b>Reply</b> on any comment to nest a response directly beneath it (and toggle <b>−</b> / <b>+ N replies</b> to collapse or expand branches).</p>
           <p><b>Markdown Profile Bio</b>: Your bio supports Markdown links, bold/italic formatting, headings, <code>@mentions</code>, <code>#hashtags</code>, and multi-line spacing across your sidebar, Profile page, and public Wall.</p>
           <p><b>Music Bough &amp; Moments Carousel</b>: posts sharing a FreeTunes release or artist grow on their own <b>Music</b> bough of the Living Tree, along with the newest releases published on FreeTunes (tap one, then <b>Play in Music</b>). The Living Tree places the busiest bough (such as <b>Thoughts</b>) at the center crown of the canopy with communities and other categories balanced outward on both sides. In Moments, a post with several photos opens as a carousel (swipe, arrows or ←/→).</p>
+          <p><b>Growth charts</b>: open <b>Tree</b> and choose <b>Charts</b> to see people, posts and replies as lines over time. Move the time bar, press <b>▶ Watch Grow</b> or point at a chart to read any day. The charts use only what this device has loaded, so deleted content does not appear.</p>
           <p><b>Moments Mobile Camera, Video Upload &amp; Clean Exit</b>: On mobile and in the Android app, tapping <b>Photo / Video</b> or <b>Camera</b> in Moments lets you pick or capture photos (auto-compressed) and short videos (scanned on-device before publishing). Closing a video in Moments (including the ✕ button or Back gesture), leaving Reels, closing a single post view, or switching sections immediately stops pending video downloads and silences playback. Panning/pinching the Living Tree uses GPU-composited transforms for smooth 60 FPS interaction.</p>
           <p><b>Long videos</b>: a video in a post can be up to about an hour (61 minutes). The longer it is, the lower its quality: up to about 18 minutes it can stay at 720p, then 480p up to about 31 minutes, 360p up to about 47, and 240p for the longest. Readers can start watching before it has finished loading: the progress shows until the first picture is ready, and a video that cannot stream says it <b>starts once fully downloaded</b>. Preparing a long video is heavy, so post it from a computer if you can. People on an older Radica version may not open long videos until they update.</p>
         </details>
@@ -2517,7 +2518,12 @@
           </div>
         </div>
 
-        <div class="tree-toolbar">
+        <div class="gh-tabs" id="tree-tabs" role="tablist" aria-label="Tree views">
+          <button type="button" role="tab" class="gh-tab" id="tree-tab-tree" data-tree-tab="tree" aria-controls="tree-workspace" aria-selected="true" tabindex="0">Tree</button>
+          <button type="button" role="tab" class="gh-tab" id="tree-tab-charts" data-tree-tab="charts" aria-controls="tree-charts" aria-selected="false" tabindex="-1">Charts</button>
+        </div>
+
+        <div class="tree-toolbar" id="tree-toolbar">
           <div class="tree-pill-group" role="group" aria-label="Tree lens">
             <button type="button" class="tree-filter-btn active" data-tree-mode="full">🌿 Full Tree</button>
             <button type="button" class="tree-filter-btn" data-tree-mode="canopy">🍃 Canopy</button>
@@ -2533,17 +2539,17 @@
           <input type="search" id="tree-search-input" class="tree-search-input" placeholder="Highlight @person, #tag, post…" autocomplete="off" aria-label="Search the Living Tree" />
         </div>
 
-        <div class="tree-growth-bar">
+        <div class="tree-growth-bar" id="tree-growth-bar">
           <button type="button" class="btn-secondary btn-xs" id="tree-play-growth-btn" aria-pressed="false">▶ Watch Grow</button>
           <input type="range" id="tree-time-slider" class="tree-time-slider" min="0" max="100" value="100" aria-label="Network growth timeline" />
           <span class="tree-time-label" id="tree-time-label">Now · 100%</span>
-          <label class="tree-repulsion" title="How hard posts push each other apart. Drag a post to move it.">
+          <label class="tree-repulsion" id="tree-repulsion" title="How hard posts push each other apart. Drag a post to move it.">
             <span>Node repulsion</span>
             <input type="range" id="tree-repulsion-slider" min="0" max="4" step="0.1" value="1" aria-label="Node repulsion" />
           </label>
         </div>
 
-        <div class="tree-workspace">
+        <div class="tree-workspace" id="tree-workspace" role="tabpanel" aria-labelledby="tree-tab-tree">
           <div class="tree-canvas-wrap" id="tree-canvas-wrap">
             <div class="tree-zoom-controls">
               <button type="button" class="btn-secondary btn-xs" id="tree-zoom-in-btn" title="Zoom in" aria-label="Zoom in">+</button>
@@ -2554,6 +2560,7 @@
           </div>
           <aside class="tree-inspector" id="tree-inspector" aria-label="Node inspector"></aside>
         </div>
+        <div class="tree-charts" id="tree-charts" role="tabpanel" aria-labelledby="tree-tab-charts" hidden></div>
       </div>
     </div>
 
