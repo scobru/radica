@@ -180,6 +180,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-151` | Unjoined active community appears under Joined after sorting | 🟢 DONE (2026-12-28) | Medium | [`tasks/151-unjoined-community-shown-under-joined.md`](tasks/151-unjoined-community-shown-under-joined.md) |
 | `TASK-152` | Switch FreeTunes directory reader to hardened contract | 🟢 DONE (2026-12-28) | High | [`tasks/152-freetunes-hardened-directory.md`](tasks/152-freetunes-hardened-directory.md) |
 | `TASK-155` | Articles whose post holds only the link show as "Untitled Article" | 🟢 DONE (2026-12-29) | Medium | [`tasks/155-article-title-from-bare-token.md`](tasks/155-article-title-from-bare-token.md) |
+| `TASK-172` | Online dot on direct messages (optional, mutual follows only) | 🟡 IN_PROGRESS | Medium | [`tasks/172-online-dot.md`](tasks/172-online-dot.md) |
 
 ---
 
