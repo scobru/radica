@@ -771,6 +771,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
   });
 
   freenet.onTyping((roomId, sender) => conversation.remoteTyping(roomId, sender));
+  freenet.onPresenceChange(() => messengerChat.refreshPresence());
 
   // the burn countdown; burning the messages themselves is conversation.sweepBurns()'s job
   setInterval(() => {
