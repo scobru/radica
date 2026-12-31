@@ -75,8 +75,9 @@ publishes `master` as it is. It needs one repository secret (Settings → Secret
 
 ### Mirror to Hive from GitHub Actions
 
-`.github/workflows/hive.yml` sends `master` to Radica's repository on Hive (git on Freenet) after each merge, and every hour
-opens a GitHub issue for each new pull request there. Reading needs no key; the push needs one repository secret:
+`.github/workflows/hive.yml` sends `master` to Radica's repository on Hive (git on Freenet) after each merge, and
+opens a GitHub issue for each new pull request there. It looks after each merge and on an hourly schedule, which GitHub
+can start hours late: **Run workflow** looks at once. Reading needs no key; the push needs one repository secret:
 
 | Secret | Value |
 |---|---|
