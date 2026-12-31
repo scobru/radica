@@ -56,7 +56,7 @@ test("custom domain: a language is offered only with both its key and its pin, a
     assert.deepEqual(node.gets, [IDS.assets]); // the engine, once; no unpinned language asked for
     node.states.set(IDS["lang-it"], containerState({ ...FILES["lang-it"], "registry.json": '{"iten":{}}' }));
     await assert.rejects(t.translateText("ciao", "it", "en"), /^Error: Translation is not available here: files do not match this Radica version$/);
-    assert.deepEqual(t.availableLangs(), ["en", "it"]); // TASK-173: a language that failed stays, to be retried
+    assert.deepEqual(t.availableLangs(), ["en", "it"]); // TASK-174: a language that failed stays, to be retried
   });
 
   // nor does the engine's container failing take the languages away
@@ -176,7 +176,7 @@ test("custom domain: a language is translated from the blob: files of its contai
   });
 });
 
-// TASK-173: the library leaves the request of a worker that cannot start pending for ever
+// TASK-174: the library leaves the request of a worker that cannot start pending for ever
 for (const how of ["event", "initialize"] as const)
   test(`a translation worker that does not start (${how}) rejects every waiting text, and the next Translate starts another`, () =>
     langPage(GW, async (t) => {

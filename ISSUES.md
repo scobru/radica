@@ -111,7 +111,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-169` | Radica images shown in the bridged Telegram group | 🟢 DONE (2026-12-30) | Medium | [`tasks/169-radica-images-to-telegram.md`](tasks/169-radica-images-to-telegram.md) |
 | `TASK-170` | Keep the Hive repository in step with master | 🟡 IN_PROGRESS | Medium | [`tasks/170-hive-mirror.md`](tasks/170-hive-mirror.md) |
 | `TASK-171` | Link the Hive repository beside GitHub | 🟢 DONE (2026-12-30) | Low | [`tasks/171-hive-links.md`](tasks/171-hive-links.md) |
-| `TASK-173` | Retry when the on-device models do not load | 🟢 DONE (2026-12-31) | Medium | [`tasks/173-retry-local-models.md`](tasks/173-retry-local-models.md) |
+| `TASK-174` | Retry when the on-device models do not load | 🟢 DONE (2026-12-31) | Medium | [`tasks/174-retry-local-models.md`](tasks/174-retry-local-models.md) |
 | `TASK-147` | Client & attester security audit fixes (`FDA-R-07`, `FDA-R-01`, `FDA-R-09`) + future WASM fix report | 🟢 DONE (2026-12-26) | High | [`tasks/147-security-audit-client-fixes.md`](tasks/147-security-audit-client-fixes.md) |
 | `TASK-146` | Multi-language UI infrastructure and French, Brazilian Portuguese, Spanish, and German localizations | 🟢 DONE (2026-12-26) | High | [`tasks/146-interface-fr-pt-es-de.md`](tasks/146-interface-fr-pt-es-de.md) |
 | `TASK-145` | Saving the profile erases a name, bio or picture that has not loaded | 🟢 DONE (2026-12-26) | High | [`tasks/145-profile-save-wipes-fields.md`](tasks/145-profile-save-wipes-fields.md) |

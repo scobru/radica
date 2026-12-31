@@ -160,7 +160,7 @@ test("custom domain: getModerator() is null and uploads are blocked when the fil
   }
 });
 
-// ---- TASK-173: Retry loads the scanner again ----
+// ---- TASK-174: Retry loads the scanner again ----
 import { register } from "node:module";
 
 // the package, replaced: `Moderator.load` is what each test sets

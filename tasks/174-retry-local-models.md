@@ -1,4 +1,4 @@
-# TASK-173: Retry when the on-device models do not load
+# TASK-174: Retry when the on-device models do not load
 
 ## Context & Goal
 Maintainer request (2026-12-31): "sometimes the local models do not load; besides showing a warning, put a retry button

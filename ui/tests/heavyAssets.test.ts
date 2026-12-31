@@ -184,7 +184,7 @@ test("a container that does not match its pin is refused: no blob: URL, the reas
     assert.equal(blobs, 0);
     assert.deepEqual(events.at(-1), { container: "filter", state: "failed", reason: "files do not match this Radica version" });
     assert.equal(heavyReason("filter"), "files do not match this Radica version");
-    assert.equal(heavyAvailable("filter"), true); // TASK-173: a failed load can be retried, only a refusal is unavailable
+    assert.equal(heavyAvailable("filter"), true); // TASK-174: a failed load can be retried, only a refusal is unavailable
     assert.equal(heavyAvailable(), true);
     assert.equal(heavyBlobUrl("filter", "moderation/model/moderator.tflite"), undefined);
     assert.equal(heavyUrl("moderation/filter/ModeratorWeb.gz.bin"), "moderation/filter/ModeratorWeb.gz.bin");
@@ -221,7 +221,7 @@ test("every load failure resolves false with the node's reason: missing, closed,
   assert.equal(node.open, 0);
 });
 
-test("TASK-173: clearHeavyFailure lets one new download start, and leaves a running or finished load alone", async () => {
+test("TASK-174: clearHeavyFailure lets one new download start, and leaves a running or finished load alone", async () => {
   fresh();
   const h = await session();
   await inPage(CD, async () => {
