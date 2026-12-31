@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setMaskBadWords } from "../src/caption.ts";
+import { filterVideoReels } from "../src/reels.ts";
 import type { Post } from "../src/types.ts";
 
 const ME = "1".repeat(64);
@@ -29,7 +30,7 @@ const { createTubePage } = await import("../src/tubePage.ts");
 
 function setup(posts: Post[], over: Partial<Record<string, unknown>> = {}) {
   const calls = { watch: [] as Post[], report: [] as string[], hide: [] as string[], composer: 0, showMedia: 0 };
-  const state = { hidden: new Set<string>(), reported: new Set<string>(), media: new Set<string>(), following: new Set<string>(), identity: true };
+  const state = { hidden: new Set<string>(), reported: new Set<string>(), media: new Set<string>(), vertical: new Set<string>(), following: new Set<string>(), identity: true };
   const page = createTubePage({
     getPosts: () => posts,
     getMyPubkey: () => ME,
@@ -37,6 +38,7 @@ function setup(posts: Post[], over: Partial<Record<string, unknown>> = {}) {
     getReportedTargets: () => state.reported,
     getReportedMedia: () => state.media,
     getFollowing: () => state.following,
+    getVerticalVideos: () => state.vertical,
     getCaption: (p) => p.caption,
     getAuthorName: (pk) => ({ [ME]: "Me", [BOB]: "Bob", [EVE]: "Eve" })[pk] ?? "?",
     getAuthorAvatar: (pk) => `avatar:${pk.slice(0, 2)}`,
@@ -98,6 +100,20 @@ test("Tube grid: hidden, reported, AI-held and reported-media videos are dropped
   assert.equal(cards(), 1);
   assert.ok(html.includes(`data-tube-channel="${ME}"`));
   assert.equal(el("tube-count-pill").textContent, "1 video");
+});
+
+test("Tube grid: vertical videos are left to Moments, mine too, in a channel as well", () => {
+  const { page, state } = setup(POSTS);
+  page.open();
+  assert.equal(cards(), 4);
+  state.vertical = new Set([vid("a"), vid("b", true)]);
+  page.render();
+  assert.equal(cards(), 2);
+  assert.equal(el("tube-count-pill").textContent, "2 videos");
+  assert.ok(!el("tube-grid").innerHTML.includes(ME));
+  click("tube-grid", "data-tube-channel", BOB);
+  assert.equal(cards(), 1);
+  assert.equal(filterVideoReels(POSTS).length, 4, "Reels still has every video");
 });
 
 test("Tube grid: Report and Hide author on others' cards only, wired to the deps", () => {
