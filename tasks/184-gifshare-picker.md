@@ -1,5 +1,28 @@
 # TASK-184: GIFs from GIFShare in posts and comments
 
+
+## Reality check (2027-01-01)
+Nothing shipped yet; the spec stands. What the code says, and the requirements it changes:
+- **A GIF is scanned on its first frame only.** `analyzeImageFile` calls `createImageBitmap(blob)`. Harmless while a post's GIF
+  became a still, but requirement 5 would publish frames nobody checked (comments already do). So `analyzeImageFile` must
+  sample a GIF's frames (WebCodecs `ImageDecoder`), worst score wins.
+- **Requirement 5, narrowed.** In a post a GIF stays animated when it is at most 768 KB and the browser has `ImageDecoder`.
+  Otherwise it becomes a still, as today, and a toast says so. Two stock GIFs are over the cap (`confused-travolta`,
+  `cheers-gatsby`). Comments keep today's rule (over 768 KB refused, bytes published as they are); without `ImageDecoder`
+  a comment GIF is still checked on its first frame only, as today.
+- **Requirement 7, "reported media is refused as today": no upload is refused today.** `reportedMedia` hides a post from
+  readers by its media hash (`moderationPolicy.ts`, `postMediaHash`). GIF bytes are published unchanged, so copies of one
+  GIF share a hash and that filter works with no new code. It covers post media, not a picture inside a comment.
+- **A large GIF must not fall back into the feed.** `mediaRefOf` (`freenet.ts`) keeps the data: URI in the post when offline
+  or when the media put fails. Compressed pictures are about 400 KB at most; a 768 KB GIF is 1 MB of base64, over the
+  768 KB `media_uri` limit (`feedVerify.ts`). That must fail the publish, not write an invalid post.
+- **Existing bug on this path**: picking a picture after a video leaves `stagedVideo` set (only `clearImageBtn` and publish
+  reset it), so the video is posted instead. The shared staging function fixes it.
+- `freenet.net` is private: the injected read is `freenet.appContract(instance, false, urgent)`, as `musicPage.ts` does.
+- The render side needs nothing: feed, carousel and lightbox use `mediaAttr` / `mediaUrl`, whose blob: URLs keep animation.
+  The event cover uses the same picker and field, so an event cover can be a GIF too.
+- The GIF button in comments shows only when `heavyAvailable("assets")`. The composer button follows the same rule.
+
 ## Context & Goal
 Maintainer request (2027-01-01): "implement gifshare when I write a comment or a post", with the GIFShare picker guide
 attached, and "put something like *by GIFShare* at the bottom".
@@ -27,7 +50,7 @@ only comments have a GIF button.
 9. Text in every interface language; keyboard and phone usable.
 
 Out of scope, to tell the maintainer: GIFShare videos, items over 768 KB (not listed), view counts and votes,
-categories, sort by views, the Messenger and Moments.
+categories, sort by views, the Messenger, the quick composer in Moments and the r/ thread composer (their GIFs stay stills).
 
 ## Why not the official picker script
 `gifshare-picker.js` calls an HTTP API (`/api?...`). On Freenet that does not exist (404 on the node, checked); GIFShare's
@@ -61,6 +84,133 @@ Radica code to reuse: `freenet.getRaw`-style reads (`network.ts` `getRaw`), `sta
 (`main.ts` ~3053, ~5318), the `postFilePicker` change handler (`main.ts` ~5742), `compressPostImageFile` (`avatar.ts`; the
 still-WebP cause), comment GIF bytes published as they are (`postActions.ts` ~436), `ml-comp-media-btn`
 (`modernLayoutUi.ts`), media contract cap 768 KB.
+
+## Plan
+No contract, signed message or wire format changes: a GIF is a `radica-media:<hash>` like any post picture, so old records
+and old clients read it as before.
+
+### Interface between core and ui
+```ts
+// ui/src/gifshare.ts (new, core). No DOM, no import of freenet.ts.
+/** State of a contract by instance id, null when the network has none. `urgent` false: background queue, 10 s. */
+export type GetContract = (instance: string, urgent?: boolean) => Promise<Uint8Array | null>;
+export interface GifShareItem { id: string; seq: number; title: string; blob: string; size: number }
+export const GIFSHARE_SITE = "gifsKZZ2A8P3KGNRc2KQ1exwEJRJoAbTVqTyePX1131";
+export const gifShareInstances: {                       // instance ids; for the test vectors and the e2e stub
+  root(): string; shard(category: number, index: number): string;
+  blob(sha256: string, size: number): string; preview(sha256: string): string };
+export function listGifShare(get: GetContract): Promise<GifShareItem[]>;             // newest first; throws if unreachable
+export function searchGifShare(items: GifShareItem[], query: string): GifShareItem[]; // title, case-insensitive
+export function gifSharePreview(get: GetContract, item: GifShareItem): Promise<Blob>; // throws if none
+export function gifShareFile(get: GetContract, item: GifShareItem): Promise<File>;    // verified; throws otherwise
+export function previewVerdict(scan: ImageModerationResult): "show" | "blur" | "drop" | "unverified";
+
+// ui/src/avatar.ts (core)
+export const POST_IMAGE_MAX_CHARS = 400_000;                          // existing, now exported
+export function postImageDataUri(file: File): Promise<string>;        // GIF kept as data:image/gif, else compressPostImageFile
+
+// ui/src/gifPicker.ts (ui)
+export function openGifPicker(options: { getContract: GetContract; onSelect: (pick: string | File) => void }): void;
+```
+`onSelect` gets a `File` for a GIFShare item and a string for a stock GIF (`./gifs/...`) or a pasted link, as today.
+
+### Core: `gifshare.ts`, `moderation.ts`, `avatar.ts`, `freenet.ts`
+- Keys: `keyOf(codeHash, utf8(JSON.stringify(params))).encode()`, params in the order given in Findings.
+- `listGifShare`: root, then the last 2 shards of each category (at most 14 reads, in parallel;
+  `shortcut: the newest ~1000 per category, page older shards when GIFShare grows past that`). Check `shardCounts` (7
+  integers, clamped to 0..64). One unreadable shard is skipped; root missing or malformed, or every shard failing, throws.
+  No shards at all is an empty list.
+- Entry kept when: an object, `id` matches `^[\w-]{1,64}$`, `seq` a safe integer >= 0, `blob` 64 lowercase hex, `size` an
+  integer 1..768 KB, no `delete_sig`, no `#video` token (`tokens` may be a string or an array of strings). `title` is a
+  string cut to 120 characters, else `""`. Dedupe by `blob`, sort by `seq` descending.
+- `gifSharePreview`: `get(..., false)`. `GSPV2\0` header: bounds-check the u16 length, take what follows the meta; no magic:
+  the whole state. Empty, missing or not an image: the verified full item. Blob type from magic bytes.
+- `gifShareFile`: length equals `size`, SHA-256 (`@noble/hashes/sha2.js`; `crypto.subtle` is missing on a plain-HTTP node
+  address) equals `blob`, type from magic bytes (GIF, PNG, JPEG, WebP; else throw). File name `GIFShare.<ext>`, never the
+  stranger's title.
+- `previewVerdict`: `unverified`; `>= NSFW_BLOCK` drop; `>= NSFW_SENSITIVE` blur; else show.
+- `analyzeImageFile`: when the Blob's type is `image/gif` and `ImageDecoder` exists, scan up to 6 frames evenly spaced from
+  first to last, return the worst, stop at `NSFW_BLOCK`; close decoder and frames. A decode error stays `unverified`. Export
+  the pure `sampleFrames(count: number, max = 6): number[]`. Keep the literal text `await getModerator()` exactly once in
+  the function: `e2e/moderation.spec.ts` stubs it by text.
+- `postImageDataUri`: type `image/gif`, size <= 768 KB and `typeof ImageDecoder !== "undefined"`: the file read as a data: URL.
+- `mediaRefOf`: when it would return the data: URI (offline or refused) and `uri.length > POST_IMAGE_MAX_CHARS`, throw. The
+  composer's existing catch shows "Could not publish post to Freenet.".
+
+### UI: `gifPicker.ts`, `main.ts`, `index.html`, `modernLayoutUi.ts`, CSS, locales, `updates.ts`
+- **Picker**: tab `GIFShare` (`data-cat="gifshare"`, brand name, no `t()`) first and active; `aria-pressed` on all tabs;
+  `.gif-picker-tabs` wraps on a phone. A pasted link wins over any tab, as today. Loading stock GIFs must not redraw the
+  GIFShare tab.
+- List states: loading (`role="status"`), error with Retry, empty, no results. 12 tiles at a time, then the existing
+  `Show more ({n} left)` button.
+- Tile = `<button class="gif-item" disabled>` with "Checking preview…". Start the batch's downloads together, scan one at a
+  time in order with `analyzeImageFile`, then set the image and enable. Never create the `<img>` before the verdict.
+  `drop` removes the tile, `blur` adds `.gif-item-blur`, download failure shows "Preview unavailable". Unverified: tile stays
+  hidden behind the placeholder, the scan loop stops, and one line under the grid gives the existing "The on-device scanner
+  is unavailable, so this image cannot be verified." with Retry when `scanRetry()` is defined. For failed downloads the line
+  is "Some previews could not be loaded." with Retry.
+- Keep verdict and blob: URL in a module `Map` by `blob`, so reopening does not scan again (never revoked, previews are small).
+- Title: `maskText` (`caption.ts`, follows the reader's setting), then `escapeHtml`; also in `alt` and `title`.
+- Choosing: tile busy ("Downloading…"), `gifShareFile`, then `onSelect(file)` and close. A counter bumped by close, another
+  choice, a tab change and a search drops late results. Failure: toast "This GIF could not be downloaded from GIFShare.",
+  picker stays open.
+- Footer `.gif-picker-footer`, only on the GIFShare tab: one link, `t("by {name}", { name: "GIFShare" })` (existing key), to
+  `${nodeOrigin()}/v1/contract/web/${GIFSHARE_SITE}/`, `target="_blank" rel="noopener"`.
+- **main.ts**: both callers pass `getContract: (id, urgent) => freenet.appContract(id, false, urgent)`. Comment: string ->
+  `stageCommentUrl`, `File` -> `stageCommentFile`.
+- Extract the `postFilePicker` change body into `stageComposerFiles(files: File[])`: same checks, `postImageDataUri` instead
+  of `compressPostImageFile`, and for pictures reset `stagedVideo`, `stagedVideoPoster`, `revokePosterUrl()`. Toast (warning)
+  when a picked `image/gif` did not come back as `data:image/gif`.
+- `#composer-gif-btn` opens the picker. On a pick: if the type is `thought`, click the Moment tab (Event stays: the GIF is the
+  cover). `File` -> `stageComposerFiles([file])`. `./gifs/...` -> `fetch(heavyUrl(pick))`, check `ok`, `File` of type
+  `image/gif`, same function; dropped if `composerMediaSeq` changed meanwhile; failure -> existing "Failed to process
+  image: {error}". Link -> set `postMediaUrl.value`, dispatch `change` (today's path for a pasted link).
+- **index.html**: `<button type="button" class="btn-secondary btn-sm" id="composer-gif-btn" title="Choose a GIF"
+  aria-label="Choose a GIF">GIF</button>` before `#poll-toggle-btn`; `#ml-comp-gif-btn` (`ml-tool-btn`, same title and label,
+  text `GIF`) after `#ml-comp-media-btn`. No new dialog: the 16 popups in `popupFocus.test.ts` stay 16.
+- **modernLayoutUi.ts**: `#ml-comp-gif-btn` clicks `#composer-gif-btn`, like the poll button; call `syncComposerToolbarState`
+  from a click on any `.composer-tab`, since the tab now changes after the pick.
+- **20-modern-layout.css**: hide `#composer-gif-btn` beside `#poll-toggle-btn`. Hide both buttons when
+  `!heavyAvailable("assets")`.
+
+### New strings (`t()`; add to `locales/{de,es,fr,it,pt}/chat.ts`, the last one to `main.ts`)
+| English | Italian |
+|---|---|
+| `Loading GIFs from GIFShare…` | `Caricamento delle GIF da GIFShare…` |
+| `GIFShare could not be reached.` | `Impossibile raggiungere GIFShare.` |
+| `There are no GIFs on GIFShare yet.` | `Su GIFShare non ci sono ancora GIF.` |
+| `Checking preview…` | `Controllo dell'anteprima…` |
+| `Preview unavailable` | `Anteprima non disponibile` |
+| `Some previews could not be loaded.` | `Alcune anteprime non sono state caricate.` |
+| `Downloading…` | `Download in corso…` |
+| `This GIF could not be downloaded from GIFShare.` | `Impossibile scaricare questa GIF da GIFShare.` |
+| `The GIF is posted as a still picture: it is too large, or this browser cannot check its frames.` | `La GIF viene pubblicata come immagine fissa: è troppo grande, o questo browser non può controllarne i fotogrammi.` |
+
+Reused: `Choose a GIF`, `Retry`, `by {name}`, `Show more ({n} left)`, `No matching GIFs found.`, the scanner message.
+Guide: one new `<li>` in "Other Freenet apps in Radica" (`locales/*/guide.ts`): "<b>GIFShare</b>: the <b>GIF</b> button in the
+composer and in comments lists GIFs and pictures from GIFShare. Each preview is checked on your device before it shows, and
+Radica publishes its own copy of the one you choose."
+
+### Moderation, 3 layers
+1. On device: previews scanned before display, the chosen file scanned again by the normal upload path (all sampled frames),
+   titles masked.
+2. Curators / WoT / AI helper: GIFShare uploaders are not Radica authors, so nothing applies in the picker. Once posted, the
+   usual author, post and media-hash filters apply.
+3. Manual: Report and Hide Author on the post or comment; the footer link leads to GIFShare.
+
+## Tasks
+File ownership: core has `gifshare.ts`, `moderation.ts`, `avatar.ts`, `freenet.ts`; ui has every other production file named
+above, including all of `main.ts` and `gifPicker.ts`; test has `ui/tests/`, `ui/e2e/`, `CHANGELOG.md`, `docs/`.
+- [ ] [core] core-1: `ui/src/gifshare.ts` with the interface above (keys, list, search, preview, verified file, verdict)
+- [ ] [core] core-2: `analyzeImageFile` samples GIF frames; `sampleFrames`
+- [ ] [core] core-3: `postImageDataUri` and the exported cap in `avatar.ts`; `mediaRefOf` refuses an oversize inline fallback
+- [ ] [ui] ui-1: GIFShare tab, scanned tiles, states, download, footer in `gifPicker.ts`, with CSS and strings (after: core-1 to run; the interface is enough to start)
+- [ ] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
+- [ ] [ui] ui-3: `updates.ts` entry (2027-01-01) and the `#guide-modal` item with its 5 translations (after: ui-2)
+- [ ] [test] test-1: `tests/gifshare.test.ts`: the 4 key vectors; list order, caps, deleted, video, oversize and malformed entries; one shard failing vs all; preview with magic, without, truncated, empty; file with wrong hash, wrong size, unknown type; verdict thresholds. `sampleFrames` in `moderation.test.ts`; oversize inline fallback throws (after: core-1, core-2, core-3)
+- [ ] [test] test-2: update what the change moves: `i18nBuild.test.ts` key counts (3540 and 313 today), `getContract` in the `openGifPicker` call of `e2e/popup-focus.spec.ts`; a source check that `gifPicker.ts` scans a preview before creating its image (after: ui-3)
+- [ ] [test] test-3: `e2e/gifshare.spec.ts`: stub `freenet.appContract` (as `freetunes-feed.spec.ts`) and the scanner (as `moderation.spec.ts`); list, search, blur, drop, scanner down, unreachable, footer; a pick in a comment and in the composer in both layouts; a GIF after a video; an animated GIF keeps its exact bytes in the post (after: ui-2)
+- [ ] [test] test-4: `npm test`, `npm run build`, e2e; `CHANGELOG.md`, `docs/FEATURES.md`, `docs/ECOSYSTEM.md`; close the spec (after: test-1, test-2, test-3)
 
 ## Status
 🟡 IN_PROGRESS
