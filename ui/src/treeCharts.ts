@@ -80,8 +80,8 @@ export function buildGrowthSeries(
   const countedPosts = radicaPosts.filter((p) => dated(p.timestamp));
   // the deps drop hidden authors from `peers`, but leave their replies in other people's posts
   const countedReplies = radicaPosts
-    .flatMap((p) => Object.values(p.comments))
-    .filter((c) => c.text !== "" && known.has(c.author) && dated(c.timestamp));
+    .flatMap((p) => Object.values(p.comments ?? {}))
+    .filter((c) => c && c.text !== "" && known.has(c.author) && dated(c.timestamp));
   const dates: Record<GrowthKey, number[]> = {
     people: peers.map((p) => p.joinedAt).filter(dated),
     posts: countedPosts.map((p) => p.timestamp),

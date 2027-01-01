@@ -213,3 +213,8 @@ test("headings, the text beside the figure, the slider's text and the note of ea
   assert.match(empty[0], /1 known person/);
   assert.equal(new Set(empty).size, 1, "the empty state is the same in every mode");
 });
+
+test("a post without a comments field does not break the charts", () => {
+  const bare = { ...post("p", at(12, 31, 0)), comments: undefined } as unknown as Post;
+  assert.deepEqual(buildGrowthSeries([bare], [], NOW).values.posts, [0, 1]);
+});
