@@ -95,6 +95,8 @@ import { atCustomDomain } from "./nodeAddress.ts";
 import { ensureHeavy, heavyAvailable, heavyReason, heavyUrl } from "./heavyAssets.ts";
 import { freenet, ProfileUnreadError } from "./freenet";
 import { linfaOf, linfaGreenhouseWeight, stageOf } from "./linfa.ts";
+import { createLivingPosts, isLivingPost, livingUntil } from "./livingPosts.ts";
+import { goneText, isDry, stripHtml, waterButtonHtml, wateredByHtml } from "./livingCard.ts";
 import { linfaPanel } from "./plant.ts";
 import { repostBody, repostCaption, repostCard, repostLink, repostRef, repostText, repostCountsOf, hasUserReposted, type RepostRef } from "./repost.ts";
 import { durable } from "./durable.ts";
@@ -224,7 +226,7 @@ import { createPoll, fillFreepolls, freepollsCard, freepollsLink, type PollNet }
 import { keepMedia, dataUrlBytes, mediaRef, mediaUrl, mediaUris, MEDIA_PREFIX } from "./media.ts";
 import { classifyMomentFile, forgetVideoUrl, playVideo, prepareVideo, publishVideo, videoLoadingText, videoPosterUrl, videoRef } from "./video.ts";
 import { LANGS, readerLang, translatableFrom, translateText, translationRetry } from "./translate.ts";
-import { initPostActions, toggleCommentLikeFromButton, deleteCommentFromCard, modDeleteFromCard, deletePostFromCard, toggleLikeFromCard, toggleDislikeFromCard, submitCommentFromCard, openSharePostModal, reactionsByHtml, editingCommentsOf, collapsedKeysForPost, commentThreadStateOf, commentReplyBannerHtml, commentEditBtnHtml, commentEditorHtml } from "./postActions.ts";
+import { initPostActions, toggleCommentLikeFromButton, deleteCommentFromCard, modDeleteFromCard, deletePostFromCard, toggleLikeFromCard, toggleDislikeFromCard, submitCommentFromCard, waterFromCard, openSharePostModal, reactionsByHtml, editingCommentsOf, collapsedKeysForPost, commentThreadStateOf, commentReplyBannerHtml, commentEditBtnHtml, commentEditorHtml } from "./postActions.ts";
 import { initCommunities, selectCommunity, renderCommunities, populateEventRoomPicker } from "./communities.ts";
 import { initCommunitiesRail, openCommunitiesPage, renderCommunitiesPage } from "./communitiesRail.ts";
 import { initLivingTree } from "./livingTree.ts";
@@ -722,7 +724,61 @@ function getModerationPolicy(knownPosts: Iterable<Post> = timelinePosts): Modera
     logs: freenet,
     knownPosts,
     defaultCurator: DEFAULT_CURATOR,
+    isWithered: living.isGone,
   });
+}
+
+// ---- Living posts (livingPosts.ts, livingCard.ts): they wither after 7 days unless people water them ----
+const living = createLivingPosts({
+  logs: () => freenet.reactionWaterings(),
+  version: () => freenet.reactionsVersion,
+  hasLoaded: (author) => freenet.hasLoadedLog(`reactions/${author}`),
+  wot: getWebOfTrust,
+  hidden: () => getModerationPolicy([]).isAuthorHidden,
+  posts: heldPosts,
+  me: () => currentIdentity?.pubkey ?? "",
+});
+/** My posts: the one list where my own withered posts still show, so I can delete them. */
+const onMyWall = (): boolean => currentFeedScope === "myposts" && !feedAuthor;
+const isGoneHere = (p: Post): boolean => living.isGone(p) && !(onMyWall() && p.author === currentIdentity?.pubkey);
+/** Ask now for the waterings of `author`'s posts, unless they are in, and wait for them. */
+async function loadWaterings(author: string): Promise<void> {
+  const log = `reactions/${author}`;
+  if (!freenet.hasLoadedLog(log)) await freenet.refreshLog(log, true, true);
+}
+/** When each living post was lifted to in "Recent". Kept while I read further down, so the feed does not jump. */
+const feedLifts = new Map<string, number>();
+function feedOrderKey(p: Post): number {
+  if (!isLivingPost(p)) return p.timestamp;
+  const key = `${p.author}:${p.id}`;
+  let at = feedLifts.get(key);
+  if (at === undefined) feedLifts.set(key, (at = living.orderKey(p)));
+  return at;
+}
+setInterval(() => {
+  if (document.hidden || isMessengerMode() || !heldPosts().some(isLivingPost)) return;
+  scheduleRenderTimeline(); // the single post view too
+  if (treePageModP) void treePageModP.then((m) => m.refreshTreePageIfOpen());
+}, 60_000);
+
+/** A living post's parts of its card; null for any other post. */
+function livingParts(post: Post, me: string) {
+  const life = living.life(post);
+  if (!life) return null;
+  const isMine = post.author === me;
+  const dry = isDry(life);
+  const likes = likers(post).length;
+  const note =
+    life.state === "withered" && isMine
+      ? t("Only you still see it, here. Delete it to take it off the network.")
+      : wateredByHtml(life, me, getAuthorDisplayName) || (dry && likes ? tn(likes, "{n} like is not enough: it needs water", "{n} likes are not enough: it needs water") : "");
+  return {
+    dry: dry || life.state !== "alive",
+    // a lift too small to move it among the other posts is not worth a word
+    risen: life.state === "alive" && (feedLifts.get(`${post.author}:${post.id}`) ?? 0) - post.timestamp >= 3_600_000,
+    strip: stripHtml(life, note),
+    button: isMine ? "" : waterButtonHtml(post, life, living.wateredToday() !== null),
+  };
 }
 /** Communities hidden for me: by my own list and by the lists I follow (Radica's moderators included): id -> reason. */
 const hiddenCommunityIds = (): Map<string, string> => getModerationPolicy([]).hiddenCommunities;
@@ -2656,15 +2712,17 @@ for (const graph of [rootsGraph, rootsGraphBig]) {
 /** `fediCount`: the fediverse cards merged into this view, which count as thoughts. */
 function updateCategoryCounts(fediCount: number) {
   renderRoots();
-  let thought = 0, moment = 0, event = 0, poll = 0;
+  let all = 0, thought = 0, moment = 0, event = 0, poll = 0;
   for (const p of timelinePosts) {
+    if (isGoneHere(p)) continue;
+    all++;
     if (p.category === "thought") thought++;
     else if (p.category === "moment") moment++;
     else if (p.category === "event") event++;
     const postCaption = freenet.postEdit(p.author, p.id)?.caption ?? p.caption;
     if (freepollsLink(postCaption)) poll++;
   }
-  countAll.textContent = (timelinePosts.length + fediCount).toString();
+  countAll.textContent = (all + fediCount).toString();
   countThought.textContent = (thought + fediCount).toString();
   countMoment.textContent = moment.toString();
   countEvent.textContent = event.toString();
@@ -2845,7 +2903,7 @@ async function updateMyPostsAndScopeCounts() {
     const myFeed = await freenet.getFeed(currentIdentity.pubkey);
     const myCount = Object.keys(myFeed.posts || {}).length;
     if (scopeMyPostsCount) scopeMyPostsCount.textContent = myCount.toString();
-    document.getElementById("scope-saved-count")!.textContent = String(savedPosts(currentIdentity.pubkey).length);
+    document.getElementById("scope-saved-count")!.textContent = String(savedPosts(currentIdentity.pubkey).filter((p) => !living.isGone(p)).length);
     if (sidebarMyPostsCount) sidebarMyPostsCount.textContent = myCount.toString();
     document.getElementById("pp-posts-count")!.textContent = myCount.toString();
     // measuring re-serializes every post (up to 16 MB) and this runs on each sync pass: getFeed hands back the same object while the stored feed is unchanged
@@ -2864,6 +2922,7 @@ async function updateMyPostsAndScopeCounts() {
 function refreshVisibleReactions(): void {
   const authors = Array.from(new Set(timelinePosts.map((p) => p.author))).slice(0, 5);
   for (const a of authors) void freenet.refreshLog(`reactions/${a}`);
+  if (freenet.isNodeOnline) for (const log of living.logsToRefresh()) void freenet.refreshLog(log);
 }
 
 async function reloadPosts(opts?: { background?: boolean }) {
@@ -3151,6 +3210,7 @@ function buildModerationSets(me: string): ModerationSets {
     logs: freenet,
     knownPosts: timelinePosts,
     defaultCurator: DEFAULT_CURATOR,
+    isWithered: living.isGone,
   });
   const commByRef = new Map<string, Community>();
   for (const c of allCommunities) {
@@ -3238,9 +3298,13 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
     return (mentionSig = mentionText.includes("@") ? mentionsIn(mentionText).map(getAuthorDisplayName).join("|") : "");
   };
 
+  const life = livingParts(post, me);
+  const shared = sharedLiving.get(repostKey(caption));
+  const sharedGone = !!shared && living.isGone(shared);
+
   let sig: unknown[] | undefined;
   if (!singleView) {
-    const cheap = [postSig, likesSig, isLiked, isDisliked, dislikeCount, isWotShielded, isModOrOwner, authorIsMod, authorDisplayName, authorAvatar, timeAgo, authorTrust.tier, authorTrust.label, githubPohKeys.has(post.author), edit?.ts ?? 0, postTranslations.get(`${post.author}:${post.id}`), saved, shownItems.length, mod.globalMod, unproven.length, repostCount, isReposted, anteBitsByKey.get(post.author) ?? 0, googlePohKeys.has(post.author), editingCommentsOf(post.id), commentThreadStateOf(post.id), eventCardSig(post)];
+    const cheap = [postSig, likesSig, isLiked, isDisliked, dislikeCount, isWotShielded, isModOrOwner, authorIsMod, authorDisplayName, authorAvatar, timeAgo, authorTrust.tier, authorTrust.label, githubPohKeys.has(post.author), edit?.ts ?? 0, postTranslations.get(`${post.author}:${post.id}`), saved, shownItems.length, mod.globalMod, unproven.length, repostCount, isReposted, anteBitsByKey.get(post.author) ?? 0, googlePohKeys.has(post.author), editingCommentsOf(post.id), commentThreadStateOf(post.id), eventCardSig(post), life ? `${life.strip}${life.button}${life.risen}` : "", sharedGone];
     const costly = [getCommSig, getMentionSig];
     const hit = cardCache.get(post.id);
     if (hit && cardSigMatches(hit.sig, cheap, costly)) {
@@ -3271,7 +3335,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
   });
 
   const html = `
-      <article class="gram-card${isWotShielded ? " wot-shielded" : ""}" id="${domPrefix}card-${post.id}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}">
+      <article class="gram-card${isWotShielded ? " wot-shielded" : ""}${life?.dry ? " lv-dry" : life?.risen ? " lv-risen" : ""}" id="${domPrefix}card-${post.id}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}"${sharedGone ? ` data-shared-gone="true"` : ""}>
         ${
           isWotShielded
             ? `
@@ -3300,6 +3364,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             </div>
           </div>
           <div class="gram-header-meta">
+            ${life?.risen ? `<span class="lv-up" title="${t("Somebody watered it in the last 24 hours")}"><span aria-hidden="true">↑</span> ${t("Back on top")}</span>` : ""}
             ${
               singleView
                 ? `<span class="gram-time">${formatTimeAgo(post.timestamp)}</span>`
@@ -3374,9 +3439,11 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           })()}
 
           ${eventDetailsHtml(post, caption, "gram-event-details")}
+          ${life?.strip ?? ""}
         </div>
 
         <div class="gram-actions">
+          ${life?.button ?? ""}
           <button class="action-btn like-btn ${isLiked ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${isLiked ? t("Unlike this post") : t("Like this post")}">
             <span>${isLiked ? renderIcon("heartFilled", { className: "icon-sm", ariaLabel: t("Liked") }) : renderIcon("heart", { className: "icon-sm", ariaLabel: t("Like") })}</span>
             <span><span class="action-count">${postLikers.length}</span><span class="action-label"> ${tn(postLikers.length, "Like", "Likes")}</span></span>
@@ -3586,8 +3653,11 @@ function renderSinglePostContent(post: Post): void {
     };
   }
 
-  if (blockedAuthor || reportedPost || deletedInComm) {
-    const reason = blockedAuthor
+  const gone = hiddenReason === "withered" && !isMyPost; // my own still shows, marked, so I can delete it
+  if (blockedAuthor || reportedPost || deletedInComm || gone) {
+    const reason = gone
+      ? goneText(living.life(post)!)
+      : blockedAuthor
       ? t("Posts from this author are hidden on this device.")
       : deletedInComm
         ? t("This post was removed by community moderators.")
@@ -3657,6 +3727,8 @@ async function openSinglePostModal(postId: string, author: string, opts?: { watc
   // Tube: start playing, unless the post is sensitive or shielded (their overlay asks first, as in the feed)
   const show = (post: Post) => {
     renderSinglePostContent(post);
+    if (living.isGone(post))
+      void loadWaterings(author).then(() => activeSinglePost?.id === postId && activeSinglePost.author === author && renderSinglePostContent(post));
     if (!opts?.watch || post.is_nsfw || singlePostBody.querySelector(".gram-card.wot-shielded")) return;
     singlePostBody.querySelector<HTMLButtonElement>(".video-load:not(:disabled)")?.click();
   };
@@ -3825,7 +3897,8 @@ function renderTimeline() {
   const nowMs = Date.now();
   const topWot = getWebOfTrust();
   const visible = timelinePosts.filter((p) => {
-    if (policy.isPostHidden(p, { checkCommunity: true }) !== null) return false;
+    const hidden = policy.isPostHidden(p, { checkCommunity: true });
+    if (hidden !== null && (hidden !== "withered" || isGoneHere(p))) return false;
     if (p.author !== me && isFuture(p, nowMs)) return false;
 
     if (currentFeedScope === "following") {
@@ -3863,6 +3936,11 @@ function renderTimeline() {
     return true;
   });
   // "Top": best-liked of a period (the likes of the post and its dislikes from the reactions log); otherwise as gathered, newest first
+  const pageKey = [currentFeedScope, feedAuthor ?? "", currentFeedSort, activeCommunity?.id, currentCategory, activeTagFilter, searchQuery].join("|");
+  const isFeedSwitch = pageKey !== lastPageKey;
+  if (isFeedSwitch || window.scrollY <= 10) feedLifts.clear();
+  const lifted = currentFeedSort === "recent" && (currentFeedScope === "explore" || currentFeedScope === "following");
+  if (lifted && visible.some((p) => feedOrderKey(p) !== p.timestamp)) visible.sort((a, b) => feedOrderKey(b) - feedOrderKey(a));
   const filtered = currentFeedSort === "recent" || currentFeedScope === "saved" ? visible : sortPosts(visible, currentFeedSort, likers, (p) => freenet.postDislikers(p.author, p.id), nowMs, { like: (k) => topWot.likeWeight(k), dislike: (k) => topWot.dislikeWeight(k) });
 
   // cards have neither a category nor likes: nothing to filter or order in the Fediverse scope
@@ -3915,7 +3993,7 @@ function renderTimeline() {
     community: Boolean(activeCommunity),
     search: searchQuery,
     tag: activeTagFilter,
-  });
+  }, lifted ? feedOrderKey : undefined);
 
   if (timeline.length === 0) {
     if (currentFeedScope === "fediverse" && fediVisible.length === 0) {
@@ -3968,8 +4046,6 @@ function renderTimeline() {
   }
 
   // Page the feed: a long feed is drawn 20 posts at a time. Any change of filter starts again from the first page.
-  const pageKey = [currentFeedScope, feedAuthor ?? "", currentFeedSort, activeCommunity?.id, currentCategory, activeTagFilter, searchQuery].join("|");
-  const isFeedSwitch = pageKey !== lastPageKey;
   if (isFeedSwitch) {
     lastPageKey = pageKey;
     visiblePosts = POSTS_PER_PAGE;
@@ -4628,6 +4704,25 @@ function showMedia(root: ParentNode) {
 
 // ---- Linfa (linfa.ts): the plant on a profile, counted from the posts this node holds ----
 
+/** The posts a Linfa is counted from: the authors' own and everything else this node sees. */
+async function linfaPosts(authors: string[]): Promise<Post[]> {
+  const [seen, feeds] = await Promise.all([
+    freenet.getExploreTimeline(currentIdentity).catch(() => [] as Post[]),
+    Promise.all(authors.map((a) => freenet.getFeed(a).catch(() => null))),
+  ]);
+  const posts = new Map<string, Post>();
+  for (const p of [...seen, ...feeds.flatMap((f) => Object.values(f?.posts ?? {}))]) posts.set(`${p.author}:${p.id}`, p);
+  return [...posts.values()];
+}
+
+/** `pubkey`'s Linfa as their plant shows it to me, from a feed read now; null when it could not be read. */
+async function linfaTotalOf(pubkey: string): Promise<number | null> {
+  if (!(await freenet.refresh(pubkey, true))) return null; // forced: an open chat pauses the feeds
+  const posts = await linfaPosts([pubkey]);
+  const wot = getWebOfTrust();
+  return linfaOf(posts, pubkey, (k) => wot.trustTier(k)).total;
+}
+
 /** Draw `pubkey`'s plant in `box`: their own posts and everything else this node sees, weighed by my web of trust. */
 async function showLinfa(box: HTMLElement | null, pubkey: string) {
   if (!box) return;
@@ -4662,9 +4757,14 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
     const stored = localStorage.getItem(`freenet_feed_${ref.author}`) !== null;
     return GONE_MESSAGE[whyGone(stored ? await freenet.getFeed(ref.author) : null, ref.id)];
   }
+  if (isLivingPost(post)) {
+    sharedLiving.set(`${ref.author}:${ref.id}`, post);
+    if (living.isGone(post)) await loadWaterings(ref.author);
+  }
   const hiddenReason = policy.isPostHidden(post);
   if (hiddenReason === "author") return t("A post by someone hidden on this device.");
   if (hiddenReason === "reported") return t("This post was reported and is hidden.");
+  if (hiddenReason === "withered") return goneText(living.life(post)!);
   const caption = freenet.postEdit(ref.author, ref.id)?.caption ?? post.caption;
   const picture = post.media_uri && !videoRef(post.media_uri) ? mediaUris(post.media_uri)[0] : undefined;
   const inner = repostRef(caption);
@@ -4687,7 +4787,13 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
 }
 
 /** What each repost card last showed, so a card drawn again (a new like, "2m ago") does not blink back to "Loading". */
-const repostSeen = new Map<string, string>();
+const repostSeen = new Map<string, { html: string; gone: boolean }>();
+/** The living posts shared by the repost cards drawn so far, by `<author>:<id>`: they can wither while on screen. */
+const sharedLiving = new Map<string, Post>();
+function repostKey(caption: string): string {
+  const ref = repostRef(caption);
+  return ref ? `${ref.author}:${ref.id}` : "";
+}
 /** Draw the shared post in each repost card under `root`. */
 function fillReposts(root: ParentNode) {
   root.querySelectorAll<HTMLElement>(".repost-card:not([data-state])").forEach((card) => {
@@ -4698,14 +4804,17 @@ function fillReposts(root: ParentNode) {
     };
     const ref = { id: card.dataset.repostId!, author: card.dataset.repostAuthor! };
     const key = `${ref.author}:${ref.id}`;
-    let shown = repostSeen.get(key);
+    const seen = repostSeen.get(key);
+    const livingPost = sharedLiving.get(key);
+    // not what it showed before it withered, or came to be known alive
+    let shown = seen && (!livingPost || living.isGone(livingPost) === seen.gone) ? seen.html : undefined;
     if (shown) {
       card.innerHTML = shown;
       fill();
     }
     void sharedPost(ref).then((v) => {
       const html = repostBody(v);
-      repostSeen.set(key, html);
+      repostSeen.set(key, { html, gone: typeof v === "string" });
       card.dataset.state = typeof v === "string" ? "gone" : "ready";
       if (html === shown) return;
       card.innerHTML = shown = html;
@@ -5110,6 +5219,8 @@ function bindPostCardListeners(container: HTMLElement) {
       el.closest(".gram-card")?.querySelector<HTMLTextAreaElement>("textarea.comment-input")?.focus();
     } else if ((el = hit(".dislike-btn"))) {
       void toggleDislikeFromCard(el);
+    } else if ((el = hit(".lv-water"))) {
+      void waterFromCard(el);
     } else if ((el = hit(".like-btn"))) {
       void toggleLikeFromCard(el);
     } else if ((el = hit("#feed-fedi-setup-btn"))) {
@@ -5234,6 +5345,7 @@ function bindPostCardListeners(container: HTMLElement) {
 
 // Post-card actions (likes, comments, deletes, share modal): ui/src/postActions.ts
 initPostActions({
+  linfaTotalOf,
   state: {
     get activeCommunity() { return activeCommunity; },
     get allCommunities() { return allCommunities; },
@@ -5690,6 +5802,14 @@ document.getElementById("poll-remove-btn")!.addEventListener("click", () => {
   document.getElementById("poll-toggle-btn")!.classList.remove("active");
 });
 
+const livingToggle = document.getElementById("living-toggle-btn") as HTMLButtonElement;
+const composerIsLiving = (): boolean => livingToggle.getAttribute("aria-pressed") === "true";
+function setComposerLiving(on: boolean): void {
+  livingToggle.setAttribute("aria-pressed", String(on));
+  document.getElementById("living-note")!.hidden = !on;
+}
+livingToggle.addEventListener("click", () => setComposerLiving(!composerIsLiving()));
+
 // Composer Tab switching
 document.querySelectorAll(".composer-tab").forEach((tab) => {
   tab.addEventListener("click", (e) => {
@@ -5702,6 +5822,8 @@ document.querySelectorAll(".composer-tab").forEach((tab) => {
     // the Event tab reuses the Moment picker for one cover image (no video, no carousel)
     momentFields.style.display = activeComposerType === "moment" || isEvent ? "flex" : "none";
     eventFields.style.display = isEvent ? "flex" : "none";
+    livingToggle.hidden = isEvent; // an event has its own date
+    if (isEvent) setComposerLiving(false);
     postFilePicker.accept = isEvent ? "image/*" : "image/*,video/*";
     postFilePicker.multiple = !isEvent;
     if (isEvent && (stagedVideo || extraMedia.length)) clearImageBtn.click();
@@ -5919,6 +6041,7 @@ publishBtn.addEventListener("click", async () => {
 
   const markSensitive = currentMediaSensitive && (document.getElementById("nsfw-mark") as HTMLInputElement | null)?.checked !== false;
   // Optimistic post insertion
+  const isLiving = composerIsLiving();
   const tempId = `post_${now}_${Math.random().toString(36).substring(2, 8)}`;
   const optimisticPost: Post = {
     id: tempId,
@@ -5928,7 +6051,7 @@ publishBtn.addEventListener("click", async () => {
     community_id: commId,
     media_uri: mediaUri || undefined,
     location: location || undefined,
-    event_date: eventDate || undefined,
+    event_date: eventDate || (isLiving ? livingUntil(now) : undefined),
     is_nsfw: markSensitive,
     timestamp: now,
     sig: "",
@@ -5949,6 +6072,7 @@ publishBtn.addEventListener("click", async () => {
   timelinePosts.unshift(optimisticPost);
   postCaption.value = "";
   stageRepost(null);
+  setComposerLiving(false);
   safeStorage.removeItem(draftKey(currentIdentity.pubkey));
   postMediaUrl.value = "";
   setExtraMedia([]);
@@ -5981,7 +6105,8 @@ publishBtn.addEventListener("click", async () => {
     commId || undefined,
     markSensitive,
     mediaNsfwScore,
-    powProof
+    powProof,
+    isLiving
   ).then((realPost) => {
     const idx = timelinePosts.findIndex((p) => p.id === tempId);
     if (idx !== -1) {
@@ -6876,7 +7001,7 @@ async function openAuthorWallInFeed(pubkey: string) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" | "moments" | "videos" | "boards" | "comments" | "likes" | "connections" = "posts") {
+async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" | "moments" | "videos" | "boards" | "articles" | "comments" | "likes" | "connections" = "posts") {
   markSeen((n) => n.type === "follow" && n.from === pubkey);
   const isSelf = pubkey === currentIdentity?.pubkey;
   const uviewNameHtml = (displayName: string) => {
@@ -7073,6 +7198,12 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   const rawAuthorPosts = Object.values(feed.posts).sort((a, b) => b.timestamp - a.timestamp);
   const policy = getModerationPolicy([...timelinePosts, ...rawAuthorPosts]);
   const authorPosts = rawAuthorPosts.filter((p) => policy.isPostHidden(p) === null);
+  // past its time by what is stored here: the waterings are asked for, and the profile is drawn again if one is alive
+  const unsure = rawAuthorPosts.filter((p) => living.life(p)?.state === "checking");
+  if (unsure.length)
+    void loadWaterings(pubkey).then(() => {
+      if (uviewKey.textContent === pubkey && isOpen(userProfileModal) && unsure.some((p) => !living.isGone(p))) void openUserProfile(pubkey, shownTab);
+    });
   const videoPosts = authorPosts.filter(isVideoReelPost);
   const postBoards = authorPosts.map((p) => parseBoardPostCaption(captionOf(p))).filter((b): b is CuratedBoard => Boolean(b));
   const localAuthorBoards = loadLocalBoards(pubkey);
@@ -7922,6 +8053,8 @@ initLivingTree({
   },
   closeRailPages, getAuthorDisplayName, getWebOfTrust, hiddenCommunityIds, isHiddenAuthor, networkCounts, openUserProfile,
   renderMilestones, showMyPost, showProfilePage, withPageLoading, milestonesModal, openMusicBtn,
+  lifeOf: living.life,
+  livingParts: (post) => livingParts(post, currentIdentity?.pubkey ?? ""),
 });
 
 // ---- Rail pages, Back, private rooms ----
@@ -8084,7 +8217,7 @@ async function renderNotifs(notifs: NotificationItem[]) {
   // which of my posts a like or comment is about: its first words, or "photo" for a post with only a picture
   const aboutPost = (id?: string): string => {
     const p = id ? (myPosts[id] || freenet.peerCache[id] || timelinePosts.find((x) => x.id === id)) : undefined;
-    if (!p) return "";
+    if (!p || (p.author !== currentIdentity?.pubkey && living.isGone(p))) return "";
     const postCaption = freenet.postEdit(p.author, p.id)?.caption ?? p.caption;
     const words = postCaption.trim().replace(/\s+/g, " ");
     const label = words
@@ -8250,6 +8383,18 @@ async function showMyPost(postId: string, author = currentIdentity?.pubkey, fres
   const index = timelinePosts.findIndex((p) => p.id === postId);
   if (index >= visiblePosts) {
     visiblePosts = index + 1; // the post is on a later page
+    renderTimeline();
+  }
+  const linked = timelinePosts.find((p) => p.id === postId);
+  if (linked && isGoneHere(linked)) {
+    const first = living.life(linked)!;
+    showToast(goneText(first), "info");
+    if (first.state === "withered") return;
+    await loadWaterings(linked.author);
+    if (currentFeedScope !== "myposts" || feedAuthor !== linked.author) return; // went elsewhere meanwhile
+    const now = living.life(linked)!;
+    if (now.state === "withered") showToast(goneText(now), "info");
+    if (now.state !== "alive") return;
     renderTimeline();
   }
   const card = document.getElementById(`card-${postId}`);
@@ -8532,7 +8677,7 @@ function renderTrending() {
   const tags =
     currentFeedScope === "explore" && !activeCommunity
       ? trendingTags(
-          timelinePosts.map((p) => ({
+          timelinePosts.filter((p) => !living.isGone(p)).map((p) => ({
             author: p.author,
             caption: freenet.postEdit(p.author, p.id)?.caption ?? p.caption,
             timestamp: p.timestamp,
@@ -8607,6 +8752,7 @@ initCommunities({
   renderCommunitiesPage,
   renderTimeline,
   requireIdentity,
+  isGonePost: living.isGone,
   setHtmlIfChanged,
   commBannerDesc,
   commExitBtn,
@@ -8711,7 +8857,12 @@ function loadArticlesPage() {
             await freenet.refresh(author, true, true).catch(() => {});
             feed = await freenet.getFeed(author).catch(() => null);
           }
-          return feed?.posts?.[postId] ?? null;
+          const post = feed?.posts?.[postId] ?? null;
+          if (post && living.isGone(post)) {
+            await loadWaterings(author);
+            if (author !== currentIdentity?.pubkey && living.isGone(post)) return null;
+          }
+          return post;
         },
         getFollowing: () => new Set(followingKeys),
         getAuthorName: (pk) => getAuthorDisplayName(pk),
@@ -9023,8 +9174,12 @@ document.addEventListener("click", async (e) => {
   });
 });
 
-/** Every post this node holds (my timeline and the peer cache), once each: what Reels and Tube pick videos from. */
+/** What Reels, Tube, Rooms and the search pick from: no living post that is gone. */
 function knownPosts(): Post[] {
+  return heldPosts().filter((p) => !living.isGone(p));
+}
+/** Every post this node holds (my timeline and the peer cache), once each. */
+function heldPosts(): Post[] {
   const byKey = new Map<string, Post>();
   for (const p of timelinePosts) if (p) byKey.set(`${p.author}:${p.id}`, p);
   for (const p of Object.values(freenet.peerCache || {})) if (p) byKey.set(`${p.author}:${p.id}`, p);

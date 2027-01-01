@@ -147,12 +147,20 @@ English source strings through `t`/`tn`, and entries in all 5 catalogues (`de es
   > - Open: a `reactions/` log nobody ever wrote can time out instead of answering "not found" (`network.ts` `getText`). Its post then stays `checking` (hidden, never called withered) for the session.
   > - Terminal: supporters, GhostKeys and Viso humans I do not follow weigh as strangers; their proofs are not checked there.
   > - `ui/tests/livingPosts.test.ts` holds the builder's self-check, for test-1 to extend.
-- [ ] [ui] ui-1: `livingCard.ts` and CSS: strip with 7 leaves, dry and risen states, water button (Water / Watered / Tomorrow), composer note, withered mark; light and dark themes, phone width.
-- [ ] [ui] ui-2: composer toggle and note in `index.html` and `main.ts`: hidden and off on the Event tab, off again after publishing, marker also on the optimistic post (its `now` is the proof's timestamp). (after: core-3, ui-1)
-- [ ] [ui] ui-3: `main.ts`: create the holder, pass `isWithered` in **both** `buildModerationPolicy` calls (`718`, `3148`), My posts and own single post exception, every **hook** row of the table, messages for withered and checking (single post, repost card without the cached flash, direct link), loading. (after: core-2, core-3, core-4)
-- [ ] [ui] ui-4: card: strip, waterers, button and its action (`postActions.ts`; Linfa explanation, guest, in-flight, failure undone), card signature, single post view, lifted order with the no-jump rule, 60 s timer. (after: ui-1, ui-3)
-- [ ] [ui] ui-5: tree: withered posts out of `getPosts` but still in `getPeers` (Linfa), leaf, flower and droop in `treeGraph.ts` (inside the `data-sim` node so the physics moves them), inspector life line and Water, two legend entries. (after: ui-1, ui-3)
-- [ ] [ui] ui-6: Guide section, `updates.ts` entry, the 5 catalogues. (after: ui-2, ui-4, ui-5)
+- [x] [ui] ui-1: `livingCard.ts` and CSS: strip with 7 leaves, dry and risen states, water button (Water / Watered / Tomorrow), composer note, withered mark; light and dark themes, phone width.
+- [x] [ui] ui-2: composer toggle and note in `index.html` and `main.ts`: hidden and off on the Event tab, off again after publishing, marker also on the optimistic post (its `now` is the proof's timestamp). (after: core-3, ui-1)
+- [x] [ui] ui-3: `main.ts`: create the holder, pass `isWithered` in **both** `buildModerationPolicy` calls (`718`, `3148`), My posts and own single post exception, every **hook** row of the table, messages for withered and checking (single post, repost card without the cached flash, direct link), loading. (after: core-2, core-3, core-4)
+- [x] [ui] ui-4: card: strip, waterers, button and its action (`postActions.ts`; Linfa explanation, guest, in-flight, failure undone), card signature, single post view, lifted order with the no-jump rule, 60 s timer. (after: ui-1, ui-3)
+- [x] [ui] ui-5: tree: withered posts out of `getPosts` but still in `getPeers` (Linfa), leaf, flower and droop in `treeGraph.ts` (inside the `data-sim` node so the physics moves them), inspector life line and Water, two legend entries. (after: ui-1, ui-3)
+- [x] [ui] ui-6: Guide section, `updates.ts` entry, the 5 catalogues. (after: ui-2, ui-4, ui-5)
+  > note (ui, 2027-01-01), where the code differs from the plan:
+  > - Styles are in `ui/src/styles/18-living.css`: `19-fediverse.css` must stay the last one.
+  > - "Tomorrow" and "Watered" use `aria-disabled`, not `disabled`: pressing them says when the next watering is, on phones too.
+  > - My Linfa is read with `linfaTotalOf` (copied as it is from PR 637): it reads my feed from the network first, so without a node watering says that it could not be read.
+  > - "Back on top" shows only when the post rose by an hour or more.
+  > - The strip is hidden while the Web of Trust cover hides the post, like its buttons.
+  > - Open: a curated board keeps the short text of a post it holds, also after the post has withered (`CuratedBoard` items carry no date, so they cannot tell).
+  > - Done early: `ui/tests/livingCard.test.ts` (texts, leaves, button) and the key counts in `i18nBuild.test.ts`.
 - [ ] [test] test-1: `ui/tests/livingPosts.test.ts`: marker (event, edit, absurd timestamp); slot and day mismatch ignored; one a day across logs; order of arrival does not matter; before the post, future, own, late; cap at 7 days; no return; 10 and 1,000 strangers give 1 day; stranger without Linfa; indexed Linfa equals `linfaOf`; hidden waterer; order key falls to `timestamp` at 24 h and never drops on a new watering; `checking` before the log loads, offline, then alive or withered; refresh bound and rotation. (after: core-5)
 - [ ] [test] test-2: extend `logfold`, `moderationPolicy` (order of reasons, own post), `fediFeed` (card order with a risen post), `cliFeed`, `treeGraph`, `cardSig` and i18n tests; a flood case (5,000 stranger waterings, 500 posts) with a counter on Linfa runs, not on time. (after: ui-6)
 - [ ] [test] test-3: `npm test`, `npm run build`, no diff under `contract/`, `log-contract/` or wasm; by hand in two browsers: publish, water, rise, sink, wither (shifted clock), direct link, phone width, dark theme; then `CHANGELOG.md`, `docs/FEATURES.md`, close the spec and `ISSUES.md`. (after: test-2)

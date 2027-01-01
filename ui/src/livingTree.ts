@@ -11,6 +11,8 @@ import { guestPreferKeys } from "./guestMode.ts";
 import type { WebOfTrust } from "./wot.ts";
 import type { Counts } from "./milestones.ts";
 import { t } from "./i18n.ts";
+import type { Life, LivingFields } from "./livingPosts.ts";
+import { waterFromCard } from "./postActions.ts";
 
 /** main.ts state the block reads and writes: live getters/setters, the variables stay in main.ts. */
 export interface LivingTreeState {
@@ -40,6 +42,8 @@ export interface LivingTreeDeps {
   withPageLoading<T>(p: Promise<T>): Promise<T>;
   milestonesModal: HTMLElement;
   openMusicBtn: HTMLButtonElement | null;
+  lifeOf(post: LivingFields): Life | null;
+  livingParts(post: Post): { strip: string; button: string } | null;
 }
 
 let S: LivingTreeState;
@@ -55,12 +59,15 @@ let showMyPost: LivingTreeDeps["showMyPost"];
 let showProfilePage: LivingTreeDeps["showProfilePage"];
 let withPageLoading: LivingTreeDeps["withPageLoading"];
 let milestonesModal: HTMLElement;
+let lifeOf: LivingTreeDeps["lifeOf"];
+let livingParts: LivingTreeDeps["livingParts"];
 let openMusicBtn: HTMLButtonElement | null;
 
 let treeModal: HTMLElement;
 /** FreeTunes directory releases, hung on the tree's Music bough (not post authors: they get no root). */
 let treeReleases: FtReleaseItem[] = [];
 
+/** Withered posts included: people's Linfa still counts them. */
 function collectTreePosts(): Post[] {
   const byKey = new Map<string, Post>();
   const add = (p: Post) => {
@@ -136,7 +143,7 @@ function loadTreePage() {
     S.treePageModP = withPageLoading(import("./treePage.ts")).then((m) => {
       m.initTreePage({
         getPosts: () => {
-          const posts = collectTreePosts();
+          const posts = collectTreePosts().filter((p) => (lifeOf(p)?.state ?? "alive") === "alive");
           return [...posts, ...releaseTreePosts(treeReleases.filter((r) => !isHiddenAuthor(r.owner)), posts)];
         },
         getCommunities: () => {
@@ -144,6 +151,9 @@ function loadTreePage() {
           return S.allCommunities.filter((c) => !hidden.has(c.id));
         },
         getPeers: () => collectTreePeers(collectTreePosts()),
+        lifeOf,
+        livingParts,
+        onWater: waterFromCard,
         getMyPubkey: () => S.currentIdentity?.pubkey ?? "",
         getMyName: () => (S.currentIdentity ? getAuthorDisplayName(S.currentIdentity.pubkey) : t("You")),
         getDisplayName: getAuthorDisplayName,
@@ -187,6 +197,7 @@ export function initLivingTree(deps: LivingTreeDeps) {
   ({
     closeRailPages, getAuthorDisplayName, getWebOfTrust, hiddenCommunityIds, isHiddenAuthor, networkCounts, openUserProfile,
     renderMilestones, showMyPost, showProfilePage, withPageLoading, milestonesModal, openMusicBtn,
+    lifeOf, livingParts,
   } = deps);
 
   treeModal = document.getElementById("tree-modal") as HTMLElement;
