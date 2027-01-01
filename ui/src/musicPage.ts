@@ -50,7 +50,7 @@ export interface MusicPageDeps {
   getFollowing: () => Set<string>;
   shouldMaskBadWords: () => boolean;
   openUserWall: (pubkey: string) => void;
-  toggleFollow: (pubkey: string) => Promise<boolean>;
+  setFollow: (pubkey: string, follow: boolean) => Promise<boolean>;
   shareReleaseToFeed: (release: FtReleaseItem) => void;
   reportRelease?: (owner: string, releaseId: string, title: string) => Promise<void> | void;
   hideAuthor: (pubkey: string) => void;
@@ -840,7 +840,7 @@ export function createMusicPage(deps: MusicPageDeps) {
         if (!owner) return;
         btn.disabled = true;
         try {
-          const nowFollowing = await deps.toggleFollow(owner);
+          const nowFollowing = await deps.setFollow(owner, !btn.classList.contains("is-following"));
           if (onlyFollowing && !nowFollowing) {
             renderReleases();
             return;

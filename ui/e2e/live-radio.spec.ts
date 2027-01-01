@@ -53,6 +53,7 @@ async function follow(page: Page, ...djs: Dj[]) {
       input.value = pk;
       input.form!.requestSubmit(); // off screen on a phone
     }, { pk, profile, dj });
+    if (!keys.length) await page.locator("[data-dialog-ok]").click(); // no node: whether I already follow people cannot be read, so the first follow asks (TASK-182)
     await expect.poll(() => page.evaluate(async (pk) => (await import("/src/freenet.ts")).freenet.peerBios.has(pk), pk)).toBe(true);
     keys.push(pk);
   }

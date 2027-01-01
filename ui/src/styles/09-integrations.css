@@ -1296,4 +1296,10 @@ button.eco-link:hover {
 .edit-post-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
 .edit-post-box textarea { min-height: 90px; resize: vertical; }
 .edit-post-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* One description field per picture, in the composer and in Edit post */
+.image-alts:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+.image-alt { display: flex; align-items: flex-start; gap: 10px; font-size: 0.8rem; color: var(--text-muted); }
+.image-alt img { width: 56px; height: 56px; flex-shrink: 0; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+.image-alt span { flex: 1; min-width: 0; }
+.image-alts .image-alt textarea { display: block; margin-top: 4px; min-height: 56px; padding: 8px; font-size: 0.85rem; }
 

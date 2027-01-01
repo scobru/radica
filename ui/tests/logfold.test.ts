@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_REPORTERS, RADICA_MAINTAINER } from "../src/types.ts";
-import { CHAT_REACTIONS, deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, foldWaterings, utcDay, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
+import { CHAT_REACTIONS, deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldPostAlts, foldEventRsvps, foldWaterings, utcDay, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
 
 let n = 0;
 const entry = (author: string, ts: number, body: object): LogEntry => ({ author, id: `e${n++}`, ts, body: JSON.stringify(body), sig: "" });
@@ -433,6 +433,37 @@ test("foldPostEdits keeps each author's newest edit of their own post", () => {
   assert.deepEqual(edits.get("alice:p1"), { caption: "newest", ts: 30 });
   assert.equal(edits.get("mallory:p1")?.caption, "not her post"); // keyed by its signer: never shown on alice's post
   assert.equal(edits.has("alice:p2"), false);
+});
+
+test("foldPostAlts: the author's newest picture descriptions, whole or not at all (TASK-181)", () => {
+  const e = (author: string, id: string, ts: number, body: object): LogEntry => ({ author, id, ts, body: JSON.stringify(body), sig: "" });
+  const alt = (post: unknown, alts: unknown) => ({ type: "post_alt", post, alts });
+  const log = [
+    e("alice", "1", 10, alt("p1", ["a cat"])),
+    e("alice", "2", 30, alt("p1", ["a black cat", "", "a dog"])),
+    e("alice", "3", 20, alt("p1", ["older, read last"])),
+    e("mallory", "4", 99, alt("p1", ["not her post"])),
+    e("alice", "5", 40, { type: "edit", post: "p1", caption: "new words" }),
+    e("alice", "6", 50, alt("p2", ["x"])),
+    e("alice", "7", 60, alt("p2", [])), // cleared
+    e("alice", "8", 70, alt("p3", ["x".repeat(500), ...Array(9).fill("")])), // at the limits
+  ];
+  const good = foldPostAlts(log);
+  assert.deepEqual(good.get("alice:p1"), ["a black cat", "", "a dog"]);
+  assert.deepEqual(good.get("mallory:p1"), ["not her post"]); // keyed by its signer: never shown on alice's post
+  assert.deepEqual(good.get("alice:p2"), []);
+  assert.equal(good.get("alice:p3")?.length, 10);
+
+  const bad = [alt("p1", "a cat"), alt("p1", null), alt("p1", [1]), alt("p1", ["ok", null]), alt("p1", Array(11).fill("x")), alt("p1", ["ok", "x".repeat(501)]), alt(5, ["x"])];
+  const after = foldPostAlts([...log, ...bad.map((b, i) => e("alice", `b${i}`, 100 + i, b))]);
+  assert.deepEqual([...after], [...good]);
+  assert.deepEqual([...foldPostEdits(log)], [["alice:p1", { caption: "new words", ts: 40 }]]);
+
+  const slots = log.map((x) => ({ ...x, id: stateSlotFor(JSON.parse(x.body)) ?? x.id }));
+  assert.equal(slots[0].id, slots[1].id);
+  assert.notEqual(slots[0].id, slots[5].id);
+  const out = Object.values(compactLog("post-edits", Object.fromEntries(log.map((x) => [`${x.author}:${x.id}`, x]))));
+  assert.deepEqual(out.map((x) => x.id).sort(), ["2", "4", "5", "7", "8"]);
 });
 
 test("logfold: reported media follow the curator's own reports, and a withdrawn report frees them", () => {

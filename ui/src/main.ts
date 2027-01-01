@@ -95,7 +95,8 @@ import {
 } from "./whoiam";
 import { atCustomDomain } from "./nodeAddress.ts";
 import { ensureHeavy, heavyAvailable, heavyReason, heavyUrl } from "./heavyAssets.ts";
-import { freenet, ProfileUnreadError } from "./freenet";
+import { FollowingUnreadError, freenet, ProfileUnreadError } from "./freenet";
+import { MAX_ALT_CHARS, MAX_POST_PICTURES } from "./logfold.ts";
 import { linfaOf, linfaGreenhouseWeight, stageOf } from "./linfa.ts";
 import { createLivingPosts, isLivingPost, livingUntil } from "./livingPosts.ts";
 import { goneText, isDry, stripHtml, waterButtonHtml, wateredByHtml } from "./livingCard.ts";
@@ -268,6 +269,43 @@ let currentCategory: "all" | "poll" | PostCategory = "all"; // "poll" is a forma
 let activeComposerType: PostCategory = "thought";
 let timelinePosts: Post[] = [];
 let followingKeys: string[] = [];
+/** Show `list` as the people I follow. False: they are the same people, in the order already shown. */
+function takeFollows(list: string[]): boolean {
+  const next = new Set(list);
+  if (next.size === followingKeys.length && followingKeys.every((k) => next.has(k))) return false;
+  followingKeys = [...next];
+  return true;
+}
+/** Follow or unfollow `pk` and redraw the lists; true when I follow them now. Problems are told here, never thrown. */
+async function setFollow(pk: string, follow: boolean): Promise<boolean> {
+  const identity = currentIdentity;
+  if (!identity) return false;
+  try {
+    try {
+      await freenet.setFollow(identity, pk, follow);
+    } catch (err) {
+      if (!(err instanceof FollowingUnreadError)) throw err;
+      if (!follow) {
+        showToast(t("Radica could not read the list of people you follow, so nothing was changed. Try again later."), "warning");
+      } else if (
+        await confirmDialog(
+          t("Radica could not read the list of people you follow. If you already follow people, following now replaces that list and they are lost. If you are new, you can follow."),
+          { okLabel: t("Follow anyway") }
+        )
+      ) {
+        await freenet.setFollow(identity, pk, true, true);
+      }
+    }
+    const mine = await freenet.getFeed(identity.pubkey);
+    if (mine.following_sig && takeFollows(mine.following)) {
+      renderFollowingList();
+      renderDiscoveredPeers();
+    }
+  } catch (err) {
+    showToast(t("Could not do that: {error}", { error: (err as Error)?.message || String(err) }), "error");
+  }
+  return followingKeys.includes(pk);
+}
 let activeChatPeer: string | null = null;
 let activeChatPrivateRoom: PrivateRoom | null = null;
 let activeChatSecret = false;
@@ -389,13 +427,23 @@ const imagePreviewContainer = document.getElementById("image-preview-container")
 const imagePreview = document.getElementById("image-preview") as HTMLImageElement;
 const clearImageBtn = document.getElementById("clear-image-btn") as HTMLButtonElement;
 const imagePreviewExtra = document.getElementById("image-preview-extra") as HTMLElement;
-const MAX_CAROUSEL = 10;
 /** The carousel's images after the first (which sits in postMediaUrl), as compressed data: URIs. */
 let extraMedia: string[] = [];
+const imageAlts = document.getElementById("image-alts") as HTMLElement;
 function setExtraMedia(list: string[]) {
   extraMedia = list;
+  renderAltFields(imageAlts, []); // whoever stages pictures fills it
   imagePreviewExtra.innerHTML = list.map((u) => `<img src="${safeUrl(u)}" alt="" style="max-height: 80px; border-radius: 6px; object-fit: cover; border: 1px solid var(--border);" />`).join("");
 }
+/** One description field per picture, in order; no pictures: hidden. */
+function renderAltFields(box: HTMLElement, uris: string[], values: readonly string[] = []) {
+  box.hidden = !uris.length;
+  box.innerHTML = uris
+    .map((u, i) => `<label class="image-alt"><img ${mediaAttr(u)} alt="" /><span>${t("Description of picture {n} for people who cannot see it (optional)", { n: i + 1 })}<textarea class="composer-input" rows="2" maxlength="${MAX_ALT_CHARS}">${escapeHtml(values[i] ?? "")}</textarea></span></label>`)
+    .join("");
+  showMedia(box);
+}
+const readAltFields = (box: HTMLElement): string[] => Array.from(box.querySelectorAll("textarea"), (f) => f.value.trim());
 const moderationStatus = document.getElementById("moderation-status") as HTMLElement;
 const moderationBadgeText = document.getElementById("moderation-badge-text") as HTMLElement;
 const nsfwManualToggle = document.getElementById("nsfw-manual-toggle") as HTMLInputElement | null;
@@ -1814,7 +1862,7 @@ function renderWelcomeSuggestions() {
   const peopleHtml = people
     .map((pk) => {
       const on = followingKeys.includes(pk);
-      return row(escapeHtml(named(pk) ? getAuthorDisplayName(pk) : "Radica"), pk === RADICA_MAINTAINER ? t("Radica's maintainer") : "", `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-follow="${escapeHtml(pk)}">${on ? t("Following##state") : t("Follow")}</button>`);
+      return row(escapeHtml(named(pk) ? getAuthorDisplayName(pk) : "Radica"), pk === RADICA_MAINTAINER ? t("Radica's maintainer") : "", `<button type="button" class="${on ? "btn-secondary" : "btn-primary"} btn-sm" data-welcome-follow="${escapeHtml(pk)}" data-following="${on}">${on ? t("Following##state") : t("Follow")}</button>`);
     })
     .join("");
   const commHtml = comms
@@ -1873,10 +1921,7 @@ document.getElementById("welcome-suggestions")!.addEventListener("click", async 
   btn.disabled = true;
   try {
     if (btn.dataset.welcomeFollow) {
-      const pk = btn.dataset.welcomeFollow;
-      const on = await freenet.toggleFollow(currentIdentity, pk);
-      followingKeys = on ? [...new Set([...followingKeys, pk])] : followingKeys.filter((k) => k !== pk);
-      renderFollowingList();
+      await setFollow(btn.dataset.welcomeFollow, btn.dataset.following !== "true");
     } else {
       await freenet.toggleJoinCommunity(currentIdentity, btn.dataset.welcomeJoin!);
       allCommunities = await loadCommunities();
@@ -1964,13 +2009,23 @@ document.addEventListener("click", (e) => {
   box.setAttribute("aria-label", t("Photo"));
   // a post with several photos opens as a carousel here too (Moments shows only its first one), at the photo clicked
   const uris = post?.media_uri && !videoRef(post.media_uri) ? mediaUris(post.media_uri) : [];
-  const media = uris.length > 1 && post?.media_uri ? postImagesHtml(post.media_uri) : `<img src="${safeUrl(img.src)}" alt="${t("Post media")}" />`;
-  box.innerHTML = `${media}<div class="lightbox-caption">${escapeHtml(caption)}</div>`;
+  const media = uris.length > 1 && post?.media_uri ? postImagesHtml(post.media_uri, freenet.postAlts(post.author, post.id)) : `<img src="${safeUrl(img.src)}" alt="${escapeHtml(img.alt || t("Post media"))}"${img.dataset.described === undefined ? "" : " data-described"} />`;
+  // the alt already says it to a screen reader: shown for everybody else, so that it can be judged and reported
+  box.innerHTML = `${media}<div class="lightbox-alt" aria-hidden="true" hidden></div><div class="lightbox-caption">${escapeHtml(caption)}</div>`;
   const track = box.querySelector<HTMLElement>(".carousel-track");
+  const altEl = box.querySelector<HTMLElement>(".lightbox-alt")!;
+  const showAlt = (at: number) => {
+    const shown = box.querySelectorAll<HTMLImageElement>(":scope > img, .carousel-track > img")[at];
+    altEl.hidden = shown?.dataset.described === undefined;
+    altEl.textContent = altEl.hidden ? "" : t("Image description: {text}", { text: shown.alt });
+  };
+  showAlt(0);
   const count = box.querySelector(".carousel-count");
   const step = (dir: number) => track?.scrollBy({ left: dir * track.clientWidth, behavior: "smooth" });
   track?.addEventListener("scroll", () => {
-    if (count) count.textContent = `${Math.round(track.scrollLeft / track.clientWidth) + 1}/${track.children.length}`;
+    const at = Math.round(track.scrollLeft / track.clientWidth);
+    if (count) count.textContent = `${at + 1}/${track.children.length}`;
+    showAlt(at);
   });
   const close = () => {
     box.remove();
@@ -2768,12 +2823,11 @@ function renderFollowingList() {
   // Following list click handlers
   if (painted) followingList.querySelectorAll(".unfollow-btn").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
-      const pk = (e.currentTarget as HTMLElement).dataset.pubkey!;
+      const btn = e.currentTarget as HTMLButtonElement;
       if (!currentIdentity) return;
-      await freenet.toggleFollow(currentIdentity, pk);
-      followingKeys = followingKeys.filter((k) => k !== pk);
-      renderFollowingList();
-      renderDiscoveredPeers();
+      btn.disabled = true;
+      await setFollow(btn.dataset.pubkey!, false);
+      btn.disabled = false; // still shown when nothing changed
       await reloadPosts();
     });
   });
@@ -2833,7 +2887,7 @@ function renderDiscoveredPeers() {
         </div>
         <div style="display: flex; gap: 4px; align-items: center;">
           <button class="talk-btn action-btn" data-author="${escapeHtml(p.pubkey)}" title="${t("Send Message")}" style="font-size: 0.75rem; padding: 2px 4px;">${renderIcon("chat", { className: "icon-xs" })}</button>
-          <button class="action-btn toggle-follow-peer-btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-icon-text" data-pubkey="${escapeHtml(p.pubkey)}" style="font-size: 0.75rem; padding: 2px 8px;">
+          <button class="action-btn toggle-follow-peer-btn ${isFollowing ? "btn-secondary" : "btn-primary"} btn-icon-text" data-pubkey="${escapeHtml(p.pubkey)}" data-following="${isFollowing}" style="font-size: 0.75rem; padding: 2px 8px;">
             ${isFollowing ? `${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span>` : `${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span>`}
           </button>
         </div>
@@ -2844,16 +2898,11 @@ function renderDiscoveredPeers() {
 
   if (painted) discoveredPeersList.querySelectorAll(".toggle-follow-peer-btn").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
-      const targetPk = (e.currentTarget as HTMLElement).dataset.pubkey!;
+      const btn = e.currentTarget as HTMLButtonElement;
       if (!requireIdentity(t("follow people")) || !currentIdentity) return;
-      const isNowFollowing = await freenet.toggleFollow(currentIdentity, targetPk);
-      if (isNowFollowing) {
-        if (!followingKeys.includes(targetPk)) followingKeys.push(targetPk);
-      } else {
-        followingKeys = followingKeys.filter((k) => k !== targetPk);
-      }
-      renderFollowingList();
-      renderDiscoveredPeers();
+      btn.disabled = true;
+      await setFollow(btn.dataset.pubkey!, btn.dataset.following !== "true");
+      btn.disabled = false; // still shown when nothing changed
       await reloadPosts();
     });
   });
@@ -3289,6 +3338,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
   const edit = freenet.postEdit(post.author, post.id);
   const saved = !!me && isSaved(me, post);
   const caption = edit?.caption ?? post.caption;
+  const alts = freenet.postAlts(post.author, post.id);
 
   const postSig = `${post.sig ?? ""}\x1f${post.caption}\x1f${post.media_uri ?? ""}\x1f${post.is_nsfw ? 1 : 0}\x1f${post.category}\x1f${post.community_id ?? ""}\x1f${post.event_date ?? ""}\x1f${post.location ?? ""}`;
   const likesSig = postLikers.length ? postLikers.map((k) => `${k}:${getAuthorDisplayName(k)}`).join(",") : "";
@@ -3322,7 +3372,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
 
   let sig: unknown[] | undefined;
   if (!singleView) {
-    const cheap = [postSig, likesSig, isLiked, isDisliked, dislikeCount, isWotShielded, isModOrOwner, authorIsMod, authorDisplayName, authorAvatar, timeAgo, authorTrust.tier, authorTrust.label, githubPohKeys.has(post.author), edit?.ts ?? 0, postTranslations.get(trKey), saved, shownItems.length, mod.globalMod, unproven.length, repostCount, isReposted, anteBitsByKey.get(post.author) ?? 0, googlePohKeys.has(post.author), editingCommentsOf(post.id), commentThreadStateOf(post.id), eventCardSig(post), life ? `${life.strip}${life.button}${life.risen}` : "", sharedGone, getUiLayout(), isAutoTranslateEnabled(), trReverted];
+    const cheap = [postSig, likesSig, isLiked, isDisliked, dislikeCount, isWotShielded, isModOrOwner, authorIsMod, authorDisplayName, authorAvatar, timeAgo, authorTrust.tier, authorTrust.label, githubPohKeys.has(post.author), edit?.ts ?? 0, alts.join("\x1f"), postTranslations.get(trKey), saved, shownItems.length, mod.globalMod, unproven.length, repostCount, isReposted, anteBitsByKey.get(post.author) ?? 0, googlePohKeys.has(post.author), editingCommentsOf(post.id), commentThreadStateOf(post.id), eventCardSig(post), life ? `${life.strip}${life.button}${life.risen}` : "", sharedGone, getUiLayout(), isAutoTranslateEnabled(), trReverted];
     const costly = [getCommSig, getMentionSig];
     const hit = cardCache.get(post.id);
     if (hit && cardSigMatches(hit.sig, cheap, costly)) {
@@ -3418,7 +3468,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             ${
               videoRef(post.media_uri)
                 ? `${videoRef(post.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(post.media_uri)}" alt="${t("Video preview")}" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(post.media_uri)}">\u25B6 <span>${t("Play video")}</span></button>`
-                : postImagesHtml(post.media_uri)
+                : postImagesHtml(post.media_uri, alts)
             }
             ${
               post.is_nsfw
@@ -4002,7 +4052,7 @@ function renderTimeline() {
         const isVideo = !!videoRef(p.media_uri);
         const thumbInner = isVideo
           ? `${videoRef(p.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(p.media_uri)}" alt="${t("Video preview")}" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(p.media_uri)}">▶ <span>${t("Play video")}</span></button>`
-          : `<img ${mediaAttr(thumb)} alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover"/>`;
+          : `<img ${mediaAttr(thumb)} ${altAttr(freenet.postAlts(p.author, p.id)[0], "")} loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover"/>`;
         return {
           key: `${p.author}:${p.id}`,
           html: `<div class="gram-card media-item" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(p.author)}">
@@ -4381,7 +4431,9 @@ function renderMediaGrid() {
     thumbWrap.dataset.postId = post.id;
     thumbWrap.dataset.author = post.author;
     const img = document.createElement("img");
-    img.alt = "";
+    const alt = freenet.postAlts(post.author, post.id)[0];
+    img.alt = alt ? maskText(alt) : "";
+    if (alt) img.dataset.described = "";
     img.className = "media-thumb";
     img.loading = "lazy";
     img.decoding = "async";
@@ -4722,10 +4774,12 @@ function startEditPost(postId: string, cardEl?: HTMLElement | null) {
   const box = document.createElement("div");
   box.className = "edit-post-box";
   box.innerHTML = `<textarea class="composer-input edit-post-input" maxlength="4000" aria-label="${t("Edit post")}"></textarea>
+    <div class="image-alts" hidden></div>
     <div class="edit-post-actions"><button type="button" class="btn-secondary btn-sm edit-post-cancel" data-post-id="${escapeHtml(postId)}">${t("Cancel")}</button>
     <button type="button" class="btn-primary btn-sm edit-post-save" data-post-id="${escapeHtml(postId)}">${t("Save")}</button></div>`;
   const input = box.querySelector("textarea")!;
-  input.value = currentCaption;
+  input.defaultValue = currentCaption; // what Save compares with
+  if (post.media_uri && !videoRef(post.media_uri)) renderAltFields(box.querySelector<HTMLElement>(".image-alts")!, mediaUris(post.media_uri), freenet.postAlts(me, postId));
   const shown = content.querySelector(".gram-caption");
   if (shown) shown.replaceWith(box);
   else content.prepend(box);
@@ -4733,13 +4787,20 @@ function startEditPost(postId: string, cardEl?: HTMLElement | null) {
 }
 
 async function saveEditPost(postId: string, cardEl?: HTMLElement | null) {
-  const input = (cardEl ?? document.getElementById(`card-${postId}`))?.querySelector<HTMLTextAreaElement>(".edit-post-input");
+  const box = (cardEl ?? document.getElementById(`card-${postId}`))?.querySelector<HTMLElement>(".edit-post-box");
+  const input = box?.querySelector<HTMLTextAreaElement>(".edit-post-input");
+  if (input?.disabled) return; // already saving
   const text = input?.value.trim();
-  if (!input || !text) return showToast(t("A post cannot be empty: delete it instead."), "warning");
-  if (!(await okToPublish(text))) return;
+  if (!box || !input || !text) return showToast(t("A post cannot be empty: delete it instead."), "warning");
+  const altBox = box.querySelector<HTMLElement>(".image-alts")!;
+  const alts = readAltFields(altBox);
+  const altsChanged = Array.from(altBox.querySelectorAll("textarea")).some((f) => f.value !== f.defaultValue);
+  if (!(await okToPublish([text, ...alts].join("\n")))) return;
   input.disabled = true;
   try {
-    await freenet.editPost(postId, text);
+    if (text !== input.defaultValue.trim()) await freenet.editPost(postId, text);
+    if (altsChanged) await freenet.setPostAlts(postId, alts);
+    if (freenet.hasUnsentLog("post-edits")) showToast(t("Saved locally — syncing to Freenet node when connected."), "warning");
     redrawCard(postId);
   } catch (err: any) {
     input.disabled = false;
@@ -4756,15 +4817,18 @@ function showMorePosts() {
 const HEX64 = /^[0-9a-f]{64}$/;
 const SAFE_ID = /^[\w-]{1,100}$/;
 
-/** The image attribute of a post's media: an image in its own contract is loaded when it nears the screen (showMedia). */
+/** The alt of a post's picture: its author's description, or `plain`. */
+const altAttr = (alt: string | undefined, plain: string): string => (alt ? `alt="${escapeHtml(maskText(alt))}" data-described` : `alt="${plain}"`);
+
 /** A post's image, or a swipeable carousel of its images. */
-function postImagesHtml(uri: string): string {
+function postImagesHtml(uri: string, alts: readonly string[] = []): string {
   const list = mediaUris(uri);
-  const imgs = list.map((u) => `<img ${mediaAttr(u)} alt="${t("Post media")}" loading="lazy" decoding="async" onerror="this.style.display='none'" />`).join("");
+  const imgs = list.map((u, i) => `<img ${mediaAttr(u)} ${altAttr(alts[i], t("Post media"))} loading="lazy" decoding="async" onerror="this.style.display='none'" />`).join("");
   if (list.length < 2) return imgs;
   return `<div class="carousel"><div class="carousel-track">${imgs}</div><button type="button" class="carousel-nav prev" aria-label="${t("Previous photo")}">\u2039</button><button type="button" class="carousel-nav next" aria-label="${t("Next photo")}">\u203A</button><span class="carousel-count">1/${list.length}</span></div>`;
 }
 
+/** The image attribute of a post's media: an image in its own contract is loaded when it nears the screen (showMedia). */
 function mediaAttr(uri: string | undefined): string {
   const h = mediaRef(uri);
   return h ? `data-media="${h}"` : `src="${safeUrl(uri)}"`;
@@ -4865,7 +4929,7 @@ async function sharedPost(ref: RepostRef): Promise<Parameters<typeof repostBody>
         : post.is_nsfw
           ? `<span class="repost-note">${t("Sensitive media: open the post to see it.")}</span>`
           : picture
-            ? `<img ${mediaAttr(picture)} alt="${t("Post media")}" loading="lazy" decoding="async" onerror="this.style.display='none'" />`
+            ? `<img ${mediaAttr(picture)} ${altAttr(freenet.postAlts(ref.author, ref.id)[0], t("Post media"))} loading="lazy" decoding="async" onerror="this.style.display='none'" />`
             : `<span class="repost-note">\u25B6 ${t("Video: open the post to play it.")}</span>`),
   };
 }
@@ -5756,8 +5820,8 @@ postFilePicker.addEventListener("change", async (e) => {
   const seq = composerMediaSeq;
   setExtraMedia([]);
   if (video) return void stageVideo(video);
-  if (images.length > MAX_CAROUSEL) showToast(t("Up to {n} photos per post: the first {n} are kept.", { n: MAX_CAROUSEL }), "warning");
-  const picked = images.slice(0, MAX_CAROUSEL);
+  if (images.length > MAX_POST_PICTURES) showToast(t("Up to {n} photos per post: the first {n} are kept.", { n: MAX_POST_PICTURES }), "warning");
+  const picked = images.slice(0, MAX_POST_PICTURES);
 
   try {
     // Compress and downscale Moment images to lightweight web format (~2-4 KB)
@@ -5766,6 +5830,7 @@ postFilePicker.addEventListener("change", async (e) => {
     postMediaUrl.value = compressed[0];
     imagePreview.src = compressed[0];
     setExtraMedia(compressed.slice(1));
+    renderAltFields(imageAlts, compressed);
     imagePreviewContainer.style.display = "flex";
 
     await scanStaged(picked);
@@ -5829,6 +5894,7 @@ postMediaUrl.addEventListener("change", async () => {
     const compressed = await compressPostImageFile(val);
     if (seq !== composerMediaSeq) return;
     postMediaUrl.value = compressed;
+    renderAltFields(imageAlts, [compressed]);
     imagePreview.src = compressed;
     imagePreviewContainer.style.display = "flex";
 
@@ -6047,7 +6113,8 @@ publishBtn.addEventListener("click", async () => {
   // 5. Personal data (email, phone…) is asked about; bad words are masked by each reader, if they choose
   // the event location is public too
   const location = activeComposerType === "event" ? postLocation.value.trim() : undefined; // read before the dialog: what is checked is what is published
-  if (!(await okToPublish(location !== undefined ? `${ownWords}\n${location}` : ownWords))) return; // not the repost link: its keys look like phone numbers to the check
+  const alts = activeComposerType === "moment" || activeComposerType === "event" ? readAltFields(imageAlts) : []; // no fields for a video
+  if (!(await okToPublish([ownWords, location, ...alts].filter(Boolean).join("\n")))) return; // not the repost link: its keys look like phone numbers to the check
   const finalCaption = withMentionKeys(postCaption, caption); // after the check: a key looks like a phone number to it
 
   // Event: start in the chosen zone becomes a UTC instant (passes isCanonicalPost); end/tz/cap ride in the event line
@@ -6192,11 +6259,19 @@ publishBtn.addEventListener("click", async () => {
     mediaNsfwScore,
     powProof,
     isLiving
-  ).then((realPost) => {
+  ).then(async (realPost) => {
     const idx = timelinePosts.findIndex((p) => p.id === tempId);
     if (idx !== -1) {
       timelinePosts[idx] = realPost;
       scheduleRenderTimeline(); // the card carries the real id: like and comment on it find their post
+    }
+    if (!alts.some(Boolean)) return;
+    try { // its own: the post is out, the catch below would take it off the page
+      await freenet.setPostAlts(realPost.id, alts);
+      if (freenet.hasUnsentLog("post-edits")) showToast(t("Saved locally — syncing to Freenet node when connected."), "warning");
+      scheduleRenderTimeline();
+    } catch (err) {
+      showToast(t("Your post is published, but the picture descriptions were not saved: {error}. Add them again with Edit post.", { error: (err as Error)?.message || String(err) }), "error");
     }
   }).catch((err) => {
     console.error("Error publishing post in background:", err);
@@ -6671,10 +6746,12 @@ followForm.addEventListener("submit", async (e) => {
     return;
   }
 
-  await freenet.toggleFollow(currentIdentity, targetKey);
-  followingKeys.push(targetKey);
+  const btn = e.submitter as HTMLButtonElement | null;
+  if (btn) btn.disabled = true;
+  const nowFollowing = await setFollow(targetKey, true);
+  if (btn) btn.disabled = false;
+  if (!nowFollowing) return; // the key stays in the field, to try again
   followPubkeyInput.value = "";
-  renderFollowingList();
 
   timelinePosts = await freenet.getTimeline(currentIdentity);
   renderTimeline();
@@ -7243,21 +7320,19 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
   };
   drawChannel();
 
-  const isFollowing = followingKeys.includes(pubkey);
-  uviewFollowBtn.innerHTML = isFollowing
-    ? `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`
-    : `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
+  const drawFollow = (on: boolean) => {
+    uviewFollowBtn.disabled = false;
+    uviewFollowBtn.dataset.following = String(on);
+    uviewFollowBtn.innerHTML = on
+      ? `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`
+      : `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
+  };
+  drawFollow(followingKeys.includes(pubkey));
   uviewFollowBtn.onclick = async () => {
     if (!requireIdentity(t("follow people")) || !currentIdentity) return;
-    const nowFollowing = await freenet.toggleFollow(currentIdentity, pubkey);
-    if (nowFollowing) {
-      followingKeys.push(pubkey);
-      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userCheck", { className: "icon-xs" })} <span>${t("Following##state")}</span></span>`;
-    } else {
-      followingKeys = followingKeys.filter((k) => k !== pubkey);
-      uviewFollowBtn.innerHTML = `<span class="btn-icon-text">${renderIcon("userPlus", { className: "icon-xs" })} <span>${t("Follow")}</span></span>`;
-    }
-    renderFollowingList();
+    uviewFollowBtn.disabled = true;
+    const nowFollowing = await setFollow(pubkey, uviewFollowBtn.dataset.following !== "true");
+    if (uviewKey.textContent === pubkey) drawFollow(nowFollowing); // another profile may be open by now
     timelinePosts = await freenet.getTimeline(currentIdentity);
     renderTimeline();
   };
@@ -7421,7 +7496,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             </div>
             <div class="uview-post-body">
               ${art ? renderArticleFeedCardHtml(post, art) : cap ? `<div class="uview-post-text">${renderCaption(cap, getAuthorDisplayName)}</div>` : ""}
-              ${post.media_uri && !videoRef(post.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(post.media_uri)[0])} alt="${t("Post")}" loading="lazy" decoding="async" /></div>` : ""}
+              ${post.media_uri && !videoRef(post.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(post.media_uri)[0])} ${altAttr(freenet.postAlts(post.author, post.id)[0], t("Post"))} loading="lazy" decoding="async" /></div>` : ""}
               <div class="uview-post-meta">
                 <span>♥ ${likes} · 💬 ${comments}</span>
                 <span class="uview-post-actions">${modActions}<span class="uview-post-open">${t("Open post →")}</span></span>
@@ -7622,7 +7697,7 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
               if (bRef) return renderBoardSummaryCardHtml(bRef, shouldMask, false);
               return own ? `<div class="uview-post-text">${renderCaption(own, getAuthorDisplayName)}</div>` : "";
             })()}
-            ${p.media_uri && !videoRef(p.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(p.media_uri)[0])} alt="${t("Post")}" loading="lazy" decoding="async" /></div>` : ""}
+            ${p.media_uri && !videoRef(p.media_uri) ? `<div class="uview-post-thumb"><img ${mediaAttr(mediaUris(p.media_uri)[0])} ${altAttr(freenet.postAlts(p.author, p.id)[0], t("Post"))} loading="lazy" decoding="async" /></div>` : ""}
             ${tab === "reposts" ? repostCard(caption) : ""}
             <div class="uview-post-meta">
               <span>♥ ${likes} · 💬 ${comments}</span>
@@ -8350,7 +8425,11 @@ async function renderNotifs(notifs: NotificationItem[]) {
             isRemoteKey(n.from)
               ? `<span style="font-weight: 700;" data-fedi-slot="from"></span> <span class="fedi-badge">${renderIcon("globe", { className: "icon-xs" })}<span>${t("Fediverse")}</span></span>
           <span data-fedi-slot="text"></span>`
-              : `<span style="font-weight: 700;" title="${escapeHtml(n.from)}">${escapeHtml(getAuthorDisplayName(n.from))}</span>
+              : `${
+                  n.type !== "mail" && HEX64.test(n.from)
+                    ? `<button type="button" class="notif-from" data-notif-act="profile" title="${escapeHtml(n.from)}">${escapeHtml(getAuthorDisplayName(n.from))}</button>`
+                    : `<span style="font-weight: 700;" title="${escapeHtml(n.from)}">${escapeHtml(getAuthorDisplayName(n.from))}</span>`
+                }
           <span>${escapeHtml(notifLabel(n.text))}</span>`
           }
           ${aboutPost(n.linkPostId)}
@@ -8606,6 +8685,10 @@ notifsList.addEventListener("click", (e) => {
   if (!button || !n || !currentIdentity) return;
   const act = button.dataset.notifAct;
   if (act === "open") return void openNotification(n);
+  if (act === "profile") {
+    notifsModal.style.display = "none";
+    return void openUserProfile(n.from);
+  }
   if (act === "read") {
     freenet.markNotificationRead(currentIdentity, n.id);
     n.read = true;
@@ -9086,13 +9169,11 @@ function loadMusicPage() {
         getFollowing: () => new Set(followingKeys),
         shouldMaskBadWords: () => safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0",
         openUserWall: (pk) => void openUserProfile(pk),
-        toggleFollow: async (pk) => {
-          if (!requireIdentity(t("follow artists")) || !currentIdentity) {
-            return followingKeys.includes(pk);
-          }
-          const nowFollowing = await freenet.toggleFollow(currentIdentity, pk);
-          followingKeys = nowFollowing ? [...new Set([...followingKeys, pk])] : followingKeys.filter((k) => k !== pk);
-          renderFollowingList();
+        setFollow: async (pk, follow) => {
+          const was = followingKeys.includes(pk);
+          if (!requireIdentity(t("follow artists")) || !currentIdentity) return was;
+          const nowFollowing = await setFollow(pk, follow);
+          if (nowFollowing === was) return was;
           scheduleRenderTimeline();
           showToast(nowFollowing ? t("Following {name}", { name: getAuthorDisplayName(pk) }) : t("Unfollowed {name}", { name: getAuthorDisplayName(pk) }), "info");
           return nowFollowing;
@@ -10290,6 +10371,8 @@ async function init() {
   }
   await durable.ready; // renderIdentityModal derives & caches the Freenet Mail identity from the saved alias,
   // which lives in durable storage: rendering it before this resolves poisons the cache with the "user_…" fallback
+  const restored = await freenet.getFeed(currentIdentity.pubkey); // the kept follow list is back too
+  if (restored.following_sig && takeFollows(restored.following)) renderFollowingList();
   reapplyDurablePreferences();
   syncSeasonal();
   refreshOpenProfileExtrasUI();
@@ -10359,10 +10442,7 @@ async function init() {
       refreshOpenProfileExtrasUI();
       void refreshSupporters().then(() => renderMyPohBadges()); // the supporters wall or PoH/ante badges may have changed
     }
-    if (mine.following?.length && mine.following.length !== followingKeys.length) {
-      followingKeys = [...new Set([...followingKeys, ...mine.following])];
-      void updateMyPostsAndScopeCounts();
-    }
+    if (mine.following_sig && takeFollows(mine.following)) void updateMyPostsAndScopeCounts(); // no signature: no list read yet
     const chatOpen = chatModal.style.display !== "none"; // feed, lists and posts sit behind the chat: redrawn when it closes
     if (!chatOpen) renderFollowingList(); // names and avatars of the people I follow arrive with their feeds
     await yieldToMain(); // a sync pass is many draws: let a click in between be handled and painted first
