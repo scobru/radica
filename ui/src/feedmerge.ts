@@ -1,9 +1,10 @@
 import type { FeedState } from "./types.ts";
 
+/** Whether signed record A replaces B: the (time, signature) order of contract/src/lib.rs. */
+export const newer = (tsA = 0, sigA = "", tsB = 0, sigB = "") => tsA > tsB || (tsA === tsB && sigA > sigB);
+
 /** Apply `d` (a change the network has not accepted yet) on top of `f`, with the feed contract's merge rules. */
 export function overlayFeed(f: FeedState, d: FeedState): FeedState {
-  // ponytail: inline (ts, sig) tuple tie-break matching contract/src/lib.rs
-  const newer = (tsA = 0, sigA = "", tsB = 0, sigB = "") => tsA > tsB || (tsA === tsB && sigA > sigB);
   if (d.profile && (!f.profile || newer(d.profile.updated_at, d.profile.sig, f.profile.updated_at, f.profile.sig))) f.profile = d.profile;
   if (newer(d.following_updated_at, d.following_sig, f.following_updated_at, f.following_sig)) {
     f.following = d.following;

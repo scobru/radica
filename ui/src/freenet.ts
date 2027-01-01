@@ -56,7 +56,7 @@ import { createVisoLookup } from "./visoLookup.ts";
 import { cleanWallets, type Wallets } from "./wallets.ts";
 import { CURRENT, BEFORE_DM_SPLIT } from "./legacy.ts";
 import { explorePeerKeys } from "./circleMode.ts";
-import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, foldPresenceKeys, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
+import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldPostAlts, MAX_ALT_CHARS, MAX_POST_PICTURES, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, foldPresenceKeys, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
 import { createPresence, PRESENCE_TICK_MS, type Standing } from "./presence.ts";
@@ -215,6 +215,11 @@ const PEEK_MAX_CONTROL = 2_000;
 /** Thrown by `updateProfile`: some fields were left out and the published ones could not be read. */
 export class ProfileUnreadError extends Error {}
 
+/** Thrown by `setFollow`: no following list of mine is known and the published one could not be read. */
+export class FollowingUnreadError extends Error {}
+
+const NO_ALTS: readonly string[] = [];
+
 export class FreenetClient {
   private isConnected = false;
   public connectError = "";
@@ -339,7 +344,10 @@ export class FreenetClient {
       this.notifyListeners();
     },
     onChanged: () => this.notifyListeners(),
+    mayKeepFollowing: () => this.mayKeepFollowing,
   });
+  /** The durable keys of this persona are back (`setIdentity`), so the kept follow list may be written. */
+  private mayKeepFollowing = false;
   /** Online dot (TASK-172): what decides is in presence.ts, its reads and writes are below (`presenceStanding`...). */
   private presence = createPresence({
     store: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
@@ -947,8 +955,12 @@ export class FreenetClient {
     }, () => {});
     this.privateRooms.startRestore();
     this.presenceRestored = false;
+    this.mayKeepFollowing = false;
     const ready = (this.secretReady = durable.start(identity.pubkey).then((complete) => {
-      if (this.secretReady === ready) this.presenceRestored = complete;
+      if (this.secretReady === ready) {
+        this.presenceRestored = this.mayKeepFollowing = complete;
+        if (complete) void this.feeds.followingRestored().catch((e) => console.warn("[Freenet] Could not restore the following list:", e));
+      }
       const notifChanged = this.reconcileLocalNotifications(identity.pubkey);
       this.selfHealInboxWatermarks();
       if (restoreOwnProfileExtras(localStorage, identity.pubkey) || notifChanged) this.notifyListeners();
@@ -1106,6 +1118,19 @@ export class FreenetClient {
   /** Change what my post says: a signed edit everyone's app applies over the original. */
   public editPost(postId: string, caption: string): Promise<void> {
     return this.logAppend("post-edits", { type: "edit", post: postId, caption });
+  }
+
+  /** The descriptions of a post's pictures by its author, in picture order (`""`: none); empty when there are none. */
+  public postAlts(author: string, postId: string): readonly string[] {
+    return this.logs.memo("post-edits", "post-alts", foldPostAlts).get(`${author}:${postId}`) ?? NO_ALTS;
+  }
+
+  /** Describe the pictures of my post, in picture order; no text clears them. Writes nothing when they did not change. */
+  public async setPostAlts(postId: string, alts: string[]): Promise<void> {
+    const next = alts.slice(0, MAX_POST_PICTURES).map((a) => a.trim().slice(0, MAX_ALT_CHARS).trimEnd());
+    while (next.length && !next[next.length - 1]) next.pop();
+    if (JSON.stringify(next) === JSON.stringify(this.postAlts(this.me, postId))) return;
+    await this.logAppend("post-edits", { type: "post_alt", post: postId, alts: next }, { flush: true });
   }
 
   /** Communities folded from the log, recomputed only when the stored log changes (folding replays every entry, and this is read on each sync pass). */
@@ -2738,32 +2763,41 @@ export class FreenetClient {
     return liked;
   }
 
-  // Follow or unfollow a user
-  public async toggleFollow(identity: UserIdentity, targetPubkey: string): Promise<boolean> {
-    const feed = await this.getFeed(identity.pubkey);
-    const index = feed.following.indexOf(targetPubkey);
-    let following = false;
-    if (index >= 0) {
-      feed.following.splice(index, 1);
-      following = false;
-    } else {
-      feed.following.push(targetPubkey);
-      following = true;
+  private followQueue: Promise<unknown> = Promise.resolve();
 
-      // Trigger notification
-      await this.addNotification(targetPubkey, {
-        type: "follow",
-        from: identity.pubkey,
-        text: "started following your persona.",
-      });
-    }
-    feed.following_updated_at = Date.now();
+  /** Follow or unfollow `targetPubkey`; returns `follow`. Changes run one after the other, so two quick clicks both
+   *  count. Throws `FollowingUnreadError`, with nothing signed, when my list could not be read; `force` publishes anyway. */
+  public async setFollow(identity: UserIdentity, targetPubkey: string, follow: boolean, force = false): Promise<boolean> {
+    const run = this.followQueue.then(() => this.changeFollow(identity, targetPubkey, follow, force));
+    this.followQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async changeFollow(identity: UserIdentity, targetPubkey: string, follow: boolean, force: boolean): Promise<boolean> {
+    const pk = identity.pubkey;
+    await this.secretReady; // the kept follow list comes back with the durable package
+    if (!force && !this.feeds.hasRead(pk)) await this.feeds.refresh(pk, true, true);
+    const feed = await this.getFeed(pk);
+    if (!force && !feed.following_sig && !this.feeds.hasRead(pk)) throw new FollowingUnreadError("The published following list could not be read");
+    if (feed.following.includes(targetPubkey) === follow) return follow;
+    feed.following = follow ? [...feed.following, targetPubkey] : feed.following.filter((k) => k !== targetPubkey);
+    // the newest date wins: always later than the list it replaces, even when this device's clock is behind
+    feed.following_updated_at = Math.max(Date.now(), (feed.following_updated_at ?? 0) + 1);
     feed.following_cert = identity.cert;
     feed.following_v = 3;
-    feed.following_sig = await identity.sign(followingMsg3(identity.pubkey, feed.following_updated_at, feed.following));
+    feed.following_sig = await identity.sign(followingMsg3(pk, feed.following_updated_at, feed.following));
     const { following_updated_at, following_sig, following_cert, following_v } = feed;
     await this.saveFeed(feed, { owner: feed.owner, posts: {}, following: [...feed.following], following_updated_at, following_sig, following_cert, following_v });
-    return following;
+    void durable.flush().catch(() => {});
+    if (follow) {
+      // already followed by now: a notification that fails must not look like a failed follow
+      await this.addNotification(targetPubkey, {
+        type: "follow",
+        from: pk,
+        text: "started following your persona.",
+      }).catch((e) => console.warn("[Freenet] follow notification:", e));
+    }
+    return follow;
   }
 
   // Aggregate timeline: own posts + followed users' posts sorted by timestamp

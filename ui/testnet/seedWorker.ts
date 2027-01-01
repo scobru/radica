@@ -149,7 +149,7 @@ async function act(me: UserIdentity, a: SeedAction, out: { posts: PostIds; commu
       const target = pk(a.target);
       if ((await freenet.getFeed(me.pubkey)).following.includes(target)) return false;
       logs.add(`inbox/${target}`);
-      await freenet.toggleFollow(me, target);
+      await freenet.setFollow(me, target, true);
       return true;
     }
     case "comment": {

@@ -521,6 +521,12 @@ const main: Record<string, string> = {
   "Pages": "Páginas",
   "Hashtags": "Hashtags",
   "Could not search. Close and try again.": "No se pudo buscar. Cierra e inténtalo de nuevo.",
+  "Radica could not read the list of people you follow. If you already follow people, following now replaces that list and they are lost. If you are new, you can follow.": "Radica no pudo leer la lista de personas que sigues. Si ya sigues a alguien, seguir ahora reemplaza esa lista y esas personas se pierden. Si eres nuevo, puedes seguir.",
+  "Follow anyway": "Seguir de todos modos",
+  "Radica could not read the list of people you follow, so nothing was changed. Try again later.": "Radica no pudo leer la lista de personas que sigues, así que no se cambió nada. Inténtalo de nuevo más tarde.",
+  "Description of picture {n} for people who cannot see it (optional)": "Descripción de la imagen {n} para quienes no pueden verla (opcional)",
+  "Image description: {text}": "Descripción de la imagen: {text}",
+  "Your post is published, but the picture descriptions were not saved: {error}. Add them again with Edit post.": "Tu post está publicado, pero las descripciones de las imágenes no se guardaron: {error}. Añádelas de nuevo con Editar post.",
 };
 
 export default main;

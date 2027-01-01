@@ -78,7 +78,7 @@ export interface CommunitiesRailDeps {
   openSinglePostModal(postId: string, author: string): Promise<void>;
   openUserProfile(pubkey: string): unknown;
   playVideoFullscreen(uri: string): void;
-  postImagesHtml(uri: string): string;
+  postImagesHtml(uri: string, alts?: readonly string[]): string;
   renderTimeline(): void;
   requireIdentity(action?: string): boolean;
   setHtmlIfChanged(el: Element, html: string): boolean;
@@ -465,7 +465,7 @@ function renderCommunitiesPage() {
               ${
                 videoRef(post.media_uri)
                   ? `${videoRef(post.media_uri)!.posterHash ? `<img class="video-poster" loading="lazy" decoding="async" data-vposter="${escapeHtml(post.media_uri)}" alt="${t("Video preview")}" />` : ""}<button type="button" class="video-load btn-icon-text" data-video="${escapeHtml(post.media_uri)}">▶ <span>${t("Play video")}</span></button>`
-                  : postImagesHtml(post.media_uri)
+                  : postImagesHtml(post.media_uri, freenet.postAlts(post.author, post.id))
               }
               ${
                 post.is_nsfw
