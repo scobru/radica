@@ -678,3 +678,111 @@ test("in Messenger mode the Support page hides the Identity button", async ({ pa
   await expect(page.locator("#support-page")).toBeVisible();
   await expect(page.locator("#support-open-identity-btn")).toBeHidden();
 });
+
+/** The image check, always passing: its model is not loaded here. */
+async function calmScanner(page: Page) {
+  await page.route("**/src/moderation.ts*", async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    const call = "await getModerator()";
+    if (!body.includes(call)) throw new Error("moderation.ts no longer calls getModerator()");
+    await route.fulfill({ response: res, body: body.replace(call, "{ analyze: async () => ({ score: 0.1, isNSFW: false, regions: {} }) }") });
+  });
+}
+
+/** One plain PNG per colour. */
+const pictures = async (page: Page, ...colours: string[]) =>
+  (await page.evaluate((colours) => colours.map((c) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 200 });
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = c;
+    g.fillRect(0, 0, 320, 200);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }), colours)).map((b64, i) => ({ name: `picture-${i}.png`, mimeType: "image/png", buffer: Buffer.from(b64, "base64") }));
+
+test("pictures in a post carry their descriptions: on the card, in the lightbox as text, and changed from Edit post", async ({ page }) => {
+  await calmScanner(page);
+  await signIn(page);
+  const tag = Math.random().toString(36).slice(2, 8).replace(/\d/g, "x");
+  await page.click('.composer-tab[data-type="moment"]');
+  const fields = page.locator("#image-alts textarea");
+  await expect(page.locator("#image-alts")).toBeHidden();
+  await page.setInputFiles("#post-file-picker", await pictures(page, "#c33", "#39c"));
+  await expect(fields).toHaveCount(2);
+  const html = `<img src=x onerror="window.pwned=1"> a "red" wall`;
+  await page.getByLabel("Description of picture 1").fill(html);
+  await page.getByLabel("Description of picture 2").fill("a blue sea");
+  await page.fill("#post-caption", `two pictures ${tag}`);
+  await expect(page.locator("#publish-btn")).toBeEnabled();
+  await page.click("#publish-btn");
+
+  const card = page.locator(".gram-card", { hasText: tag }).first();
+  const imgs = card.locator(".carousel-track > img");
+  await expect(imgs.first()).toHaveAttribute("alt", html, { timeout: 30_000 });
+  await expect(imgs.nth(1)).toHaveAttribute("alt", "a blue sea");
+  await expect(page.locator("#image-alts")).toBeHidden(); // the composer is empty again
+
+  const box = page.locator(".lightbox"), shown = box.locator(".lightbox-alt");
+  await imgs.first().click();
+  await expect(shown).toHaveText(`Image description: ${html}`);
+  await expect(shown.locator("img")).toHaveCount(0);
+  await expect(box.locator("img").first()).toHaveAttribute("alt", html);
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined();
+
+  // Edit post: change one and clear the other; the words are as they were, so the post is not "edited"
+  await card.locator(".edit-post-btn").click();
+  const edit = page.locator(".edit-post-box");
+  await expect(edit.getByLabel("Description of picture 1")).toHaveValue(html);
+  await edit.getByLabel("Description of picture 1").fill("");
+  await edit.getByLabel("Description of picture 2").fill("a calm sea");
+  await edit.locator(".edit-post-save").click();
+  await expect(edit).toHaveCount(0);
+  await expect(imgs.first()).toHaveAttribute("alt", "Post media");
+  await expect(imgs.nth(1)).toHaveAttribute("alt", "a calm sea");
+  await expect(card.locator(".gram-edited")).toHaveCount(0);
+  await imgs.first().click();
+  await expect(box).toBeVisible();
+  await expect(shown).toBeHidden(); // no description: nothing under the picture
+  await page.keyboard.press("Escape");
+
+  // from Moments the whole post opens, and the text follows the picture on screen
+  await page.evaluate(() => document.getElementById("open-media-btn")!.click());
+  await page.locator("#media-grid-container img.media-thumb").first().click();
+  await expect(shown).toBeHidden();
+  await page.keyboard.press("ArrowRight");
+  await expect(shown).toHaveText("Image description: a calm sea");
+});
+
+test("the people I follow: a cancelled question changes nothing, and somebody unfollowed on another device leaves the list", async ({ page }) => {
+  await signIn(page);
+  const [ada, bea] = [1, 2].map((n) => bytesToHex(ed25519.getPublicKey(new Uint8Array(32).fill(n))));
+  const row = (pk: string) => page.locator(`#following-list .unfollow-btn[data-pubkey="${pk}"]`);
+  const follow = (pk: string) => page.evaluate((pk) => {
+    const input = document.querySelector<HTMLInputElement>("#follow-pubkey-input")!;
+    input.value = pk;
+    input.form!.requestSubmit();
+  }, pk);
+  await follow(ada);
+  await page.locator("[data-dialog-cancel]").click(); // no node: my list could not be read
+  await expect(page.locator("#follow-pubkey-input")).toHaveValue(ada);
+  await expect(row(ada)).toHaveCount(0);
+  await follow(ada);
+  await page.locator("[data-dialog-ok]").click();
+  await expect(row(ada)).toHaveCount(1);
+  await follow(bea); // a list is known now: no question
+  await expect(row(bea)).toHaveCount(1);
+
+  await page.evaluate(async (bea) => {
+    const { freenet } = await import("/src/freenet.ts");
+    const { getIdentity, followingMsg3 } = await import("/src/crypto.ts");
+    const me = (await getIdentity())!;
+    const ts = Date.now() + 1000;
+    const following_sig = await me.sign(followingMsg3(me.pubkey, ts, [bea]));
+    const f = freenet as any;
+    await f.feeds.takeFeed(me.pubkey, JSON.stringify({ owner: me.pubkey, posts: {}, following: [bea], following_updated_at: ts, following_sig, following_v: 3 }));
+  }, bea);
+  await expect(row(ada)).toHaveCount(0, { timeout: 20_000 });
+  await expect(row(bea)).toHaveCount(1);
+});

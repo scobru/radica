@@ -3,8 +3,8 @@
 
 import { formatLogEntryMessage, logMsg2, verifyAuthorSignature } from "./crypto.ts";
 import { dmPeerOf, READ_MARKS_KEY } from "./conversationState.ts";
-import { overlayFeed } from "./feedmerge.ts";
-import { sanitizeFeedState, verifyFeedProfile, type FeedVerifyFn } from "./feedVerify.ts";
+import { newer as newerSigned, overlayFeed } from "./feedmerge.ts";
+import { sanitizeFeedState, verifyFeedFollowing, verifyFeedProfile, type FeedVerifyFn } from "./feedVerify.ts";
 import { compactLog, dedupeChat, type LogEntry } from "./logfold.ts";
 import { FORBIDDEN_PROTO_KEYS, isDurableStorageKey } from "./storageKeys.ts";
 import { sanitizeLegacyLogEntries } from "../../shared/legacyFilter.js";
@@ -185,6 +185,12 @@ export async function importStateBackup(
     if (k === `radica_profile_${me}`) {
       if (!(await verifyFeedProfile(me, inc, verify))) throw new Error("unverified profile");
       return old && (old.updated_at ?? 0) >= inc.updated_at ? null : raw;
+    }
+    if (k === `radica_following_${me}`) {
+      // one signed record: the newer of the two whole, never a mix of their fields
+      if (!(await verifyFeedFollowing(me, inc, verify))) throw new Error("unverified following list");
+      const keep = (await verifyFeedFollowing(me, old, verify)) && !newerSigned(inc.following_updated_at, inc.following_sig, old.following_updated_at, old.following_sig);
+      return keep ? null : raw;
     }
     if (k === `freenet_dm_history_${me}`) return JSON.stringify(unionEntries(old, await verifiedEntries(`inbox/${me}`, inc, verify)));
     if (k.startsWith("freenet_log_")) {

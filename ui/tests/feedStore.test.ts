@@ -17,7 +17,9 @@ import {
   profileMsg4,
 } from "../src/crypto.ts";
 import { WORKER_SRC, lightFeedAsync, lightFeedOf, type LightFeed } from "../src/feedlight.ts";
+import { overlayFeed } from "../src/feedmerge.ts";
 import { FeedStore, type FeedNetworkAdapter, type FeedStorageLike } from "../src/feedStore.ts";
+import { verifyFeedFollowing } from "../src/feedVerify.ts";
 import type { Comment, FeedState, Post, ProfileInfo, UserIdentity } from "../src/types.ts";
 import type { SnapshotPosts } from "../src/legacySnapshot.ts";
 import { oldComment, oldLike } from "./legacyFixtures.ts";
@@ -283,7 +285,10 @@ describe("FeedStore", () => {
       storage,
       net: {
         getText: async () => JSON.stringify(remoteState),
-        push: async (_id, d) => void pushedDeltas.push(d as FeedState),
+        push: async (_id, d) => {
+          pushedDeltas.push(d as FeedState);
+          overlayFeed(remoteState, structuredClone(d as FeedState)); // the network keeps it, as the contract does
+        },
         liveAge: () => null,
         liveIds: () => [],
       },
@@ -307,6 +312,8 @@ describe("FeedStore", () => {
     const migrated = await store.getFeed(me.pubkey);
     assert.equal(migrated.profile?.enc_pub, me.encPub);
     assert.equal(migrated.posts.p1.v, 3);
+    assert.deepEqual([migrated.following, migrated.following_v, migrated.following_updated_at], [["f1"], 3, 5000], "an old list is signed again");
+    assert.ok(await verifyFeedFollowing(me.pubkey, migrated));
     assert.ok(await ed.verifyAsync(Buffer.from(migrated.posts.p1.sig, "hex"), enc.encode(postMsg3(migrated.posts.p1)), Buffer.from(me.pubkey, "hex")));
     assert.ok(await ed.verifyAsync(Buffer.from(migrated.profile!.sig, "hex"), enc.encode(profileMsg4(me.pubkey, migrated.profile!)), Buffer.from(me.pubkey, "hex")));
     // Let saveFeed's background refresh settle before mutating storage out-of-band for requeueLostDeletions.
@@ -333,6 +340,27 @@ describe("FeedStore", () => {
     const afterTake = JSON.parse(storage.getItem(`freenet_feed_${me.pubkey}`)!);
     assert.equal(afterTake.posts.p1, undefined);
     assert.equal(afterTake.deleted.p1.sig, validDelSig);
+  });
+
+  it("a kept following list signed by an earlier app key of my Viso persona is accepted (TASK-182)", async () => {
+    const [before, now] = [await makeVisoIdentity(5, 51), await makeVisoIdentity(5, 52)];
+    assert.notDeepEqual(before.cert, now.cert);
+    const storage = makeStorage();
+    const following = ["a", "b"];
+    const list = { following, following_updated_at: 20, following_sig: await before.sign(followingMsg3(now.pubkey, 20, following)), following_cert: before.cert, following_v: 3 };
+    storage.setItem(`radica_following_${now.pubkey}`, JSON.stringify(list));
+    const pushed: FeedState[] = [];
+    const store = new FeedStore({
+      storage,
+      net: { getText: async () => null, push: async (_id, d) => void pushed.push(d as FeedState), liveAge: () => null, liveIds: () => [] },
+      isConnected: () => true,
+      me: () => now.pubkey,
+      onPeerProfile: () => {},
+      onChanged: () => {},
+    });
+    assert.deepEqual((await store.getFeed(now.pubkey)).following, following);
+    await store.refresh(now.pubkey, true);
+    assert.deepEqual([pushed[0].following, pushed[0].following_cert], [following, before.cert]);
   });
 
   it("emits onPeerProfile when reading stored feeds via getFeed and peerPosts", async () => {

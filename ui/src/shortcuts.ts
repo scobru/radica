@@ -762,6 +762,8 @@ export function handleKeyboardShortcut(e: KeyboardEvent): boolean {
         e.preventDefault();
         return !!navigateNotifications("prev");
       }
+      // a focused button, link or "Others" heading of the panel: the browser presses it
+      if (e.key === "Enter" && (e.target as Element | null)?.closest?.("#notifs-modal :is(button, a, summary)")) return false;
       if (e.key === "Enter" || e.key === "o") {
         e.preventDefault();
         return triggerSelectedNotification();

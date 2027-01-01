@@ -388,6 +388,19 @@ test("shortcuts: notifications view allows j/k stepping, Enter activation, and g
   assert.equal(handleKeyboardShortcut(evEnter), true);
   assert.equal(notificationClicked, true);
 
+  // a focused button of the panel (a name, the arrow): the browser presses it (TASK-180)
+  notificationClicked = false;
+  let prevented = 0;
+  const on = (key: string, hit: boolean) => ({
+    key,
+    target: { tagName: hit ? "BUTTON" : "DIV", closest: (sel: string) => (hit && /^#notifs-modal .*button.*\ba\b.*summary/.test(sel) ? {} : null) },
+    preventDefault: () => prevented++,
+  }) as unknown as KeyboardEvent;
+  assert.equal(handleKeyboardShortcut(on("Enter", true)), false);
+  assert.deepEqual([notificationClicked, prevented], [false, 0]);
+  assert.equal(handleKeyboardShortcut(on("Enter", false)), true); // the row itself
+  assert.deepEqual([notificationClicked, prevented], [true, 1]);
+
   // 3. Press 'g' to start goto sequence while in notifications
   const evG = {
     key: "g",

@@ -161,11 +161,11 @@ describe("readers", () => {
     const following = [bytesToHex(ed.getPublicKey(other))];
     return { owner: persona, posts: { [id]: post }, profile, following, following_updated_at: 900, following_cert: me.cert, following_v: 3, following_sig: await me.sign(followingMsg3(persona, 900, following)) };
   }
-  function feeds(s: ReturnType<typeof setup>, me: string, remote: { text: string | null }) {
+  function feeds(s: ReturnType<typeof setup>, me: string, remote: { text: string | null }, storage = memory()) {
     const pushed: FeedState[] = [];
     const names: string[] = [];
     const store = new FeedStore({
-      storage: memory(), revocations: s.r, isConnected: () => true, me: () => me, onChanged: () => {}, yieldToMain: async () => {}, schedule: () => {},
+      storage, revocations: s.r, isConnected: () => true, mayKeepFollowing: () => true, me: () => me, onChanged: () => {}, yieldToMain: async () => {}, schedule: () => {},
       onPeerProfile: (_o, p) => names.push(p.display_name),
       net: { getText: async () => remote.text, push: async (_id, d) => void pushed.push(d as FeedState), liveAge: () => null, liveIds: () => [] },
     });
@@ -212,11 +212,33 @@ describe("readers", () => {
     assert.equal(pushed.length, 0, "not with a revoked session");
     await store.resignVoided(session(600));
     await settle();
-    assert.equal(pushed.length, 1);
+    // this network keeps answering with the old list, so the new one is sent again (TASK-182), and nothing else
+    assert.ok(pushed.length >= 1);
+    for (const again of pushed.slice(1)) assert.deepEqual([again.following_sig, again.profile, again.posts], [pushed[0].following_sig, undefined, {}]);
     assert.equal(pushed[0].profile?.cert?.ts, 600);
     assert.equal(pushed[0].following_cert?.ts, 600);
     assert.equal(pushed[0].following.length, 1);
     assert.deepEqual(pushed[0].posts, {});
+  });
+
+  it("the kept follow list is signed again too, and dated after the void one when this clock is behind", async () => {
+    const s = revokedAt(500);
+    const { following, ...rest } = await feedBy(session(400), "p1");
+    const at = Date.now() + 60_000;
+    const list = { following, following_updated_at: at, following_cert: session(400).cert, following_v: 3, following_sig: await session(400).sign(followingMsg3(persona, at, following)) };
+    const storage = memory({ [`radica_following_${persona}`]: JSON.stringify(list) });
+    const { store, pushed } = feeds(s, persona, { text: JSON.stringify({ ...rest, following: [], following_updated_at: 0, following_sig: "", following_cert: undefined }) }, storage);
+    await store.refresh(persona, true);
+    await store.getFeed(persona);
+    await settle();
+    await store.resignVoided(session(600));
+    await settle();
+    const last = pushed.at(-1)!;
+    assert.equal(last.following_cert?.ts, 600);
+    assert.deepEqual(last.following, following);
+    assert.equal(last.following_updated_at, at + 1);
+    const kept = JSON.parse(storage.map.get(`radica_following_${persona}`)!);
+    assert.equal(kept.following_cert.ts, 600, "the void copy must not come back");
   });
 
   it("does not sign again when the network cannot be read", async () => {

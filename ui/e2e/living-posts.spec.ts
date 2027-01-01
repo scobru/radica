@@ -74,6 +74,7 @@ const openHash = (page: Page, hash: string) =>
 async function follow(page: Page, pubkey: string) {
   await openHash(page, `#user=${pubkey}`);
   await page.click("#uview-follow-btn");
+  await page.locator("[data-dialog-ok]").click(); // no node: whether I already follow people cannot be read (TASK-182)
   await expect(page.locator("#uview-follow-btn")).toContainText("Following");
   await page.keyboard.press("Escape");
   await expect(page.locator("#user-profile-modal")).toBeHidden();

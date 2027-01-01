@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
-import { logMsg2 } from "../src/crypto.ts";
+import { followingMsg3, logMsg2 } from "../src/crypto.ts";
 import { compactLog, foldMigrationNotice, type LogEntry } from "../src/logfold.ts";
 import { RADICA_MAINTAINER } from "../src/types.ts";
 import {
@@ -246,4 +246,22 @@ test("backup: message requests keep this device's level and the highest pass of 
   await restore(fresh, { [key]: { min: 2, passed: { junk: 1 } }, [`radica_dm_filter_${PEER}`]: { min: 4, passed: {} } });
   assert.deepEqual(fresh.json(key), { min: 2, passed: {} });
   assert.equal(fresh.getItem(`radica_dm_filter_${PEER}`), null, "another persona's stays out");
+});
+
+test("backup: of two signed following lists the newer is kept whole, an unsigned one is refused (TASK-182)", async () => {
+  const KEY = `radica_following_${ME}`;
+  const list = async (ts: number, following: string[], extra: object = {}) => ({
+    following, following_updated_at: ts, following_v: 3, ...extra,
+    following_sig: ed.etc.bytesToHex(await ed.signAsync(new TextEncoder().encode(followingMsg3(ME, ts, following)), sk)),
+  });
+  const older = await list(1, [GONE], { note: "only in the older" }), newer = await list(2, [PEER]);
+  for (const [local, backup] of [[newer, older], [older, newer], [{ ...older, following_updated_at: 9 }, newer], [null, newer]]) {
+    const store = mem(local ? { [KEY]: local } : {});
+    await restore(store, { [KEY]: backup });
+    assert.deepEqual(store.json(KEY), newer);
+  }
+  const store = mem({ [KEY]: older });
+  const res = await restore(store, { [KEY]: { ...newer, following: [PEER, GONE] } });
+  assert.deepEqual([store.json(KEY), res.skipped], [older, 1]);
+  assert.deepEqual(Object.keys(exportStateBackup(store, ME, 5).storage), [KEY]);
 });

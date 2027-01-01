@@ -245,7 +245,7 @@ test("a stranger leaves Requests by level once people I follow have answered the
     f.refresh = async (pk: string) => (pk === stranger && w.reads++, w.reachable);
     f.getFeed = async (pk: string) => {
       const feed = await getFeed(pk);
-      if (pk === f.me) return { ...feed, following: [...feed.following, friend] };
+      if (pk === f.me) return { ...feed, following: [...feed.following, friend], following_sig: "00" }; // the page takes only a signed list (TASK-182)
       if (pk !== stranger) return feed;
       const posts = Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`p${i}`, {
         id: `p${i}`, author: stranger, category: "thought", caption: `post ${i}`, timestamp: ts + i, sig: "", likes: {},

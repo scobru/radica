@@ -124,6 +124,49 @@ test("a stranger's notifications sit under Others and do not light the bell", as
   await expect(page.locator(".notif-others .notif-item")).toHaveCount(1);
 });
 
+test("the name in a notification opens that person's profile by click and by Enter; a fediverse or mail sender is only text", async ({ page }) => {
+  await signIn(page);
+  const sender = hex();
+  await page.evaluate(async (sender) => {
+    const { freenet } = await import("/src/freenet.ts");
+    const f = freenet as any;
+    const n = (id: string, type: string, from: string) => f.recordLocalNotification(f.me, { id, type, from, text: "commented: \"hi\"", timestamp: Date.now() - 1000, read: false });
+    n("n_person", "comment", sender);
+    n("n_fedi", "comment", "fedi:marta@example.social");
+    n("n_mail", "mail", "marta@example.org");
+  }, sender);
+  const activity = page.locator("#notifs-modal"), profile = page.locator("#user-profile-modal");
+  const row = (id: string) => page.locator(`[data-notif-id="${id}"]`);
+  const open = async () => {
+    await page.click("#open-notifs-btn");
+    const others = page.locator(".notif-others");
+    if (!(await others.evaluate((d: HTMLDetailsElement) => d.open))) await others.locator("summary").click();
+    await expect(row("n_person")).toBeVisible();
+  };
+  const openedProfile = async () => {
+    await expect(profile).toBeVisible();
+    await expect(page.locator("#uview-key")).toHaveText(sender);
+    await expect(activity).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(profile).toBeHidden();
+  };
+
+  await open();
+  for (const id of ["n_fedi", "n_mail"]) {
+    await expect(row(id)).toBeVisible();
+    await expect(row(id).locator(".notif-from")).toHaveCount(0);
+  }
+  const name = row("n_person").locator("button.notif-from");
+  await name.click();
+  await openedProfile();
+
+  await open();
+  await expect(row("n_person")).toHaveClass(/\bunread\b/);
+  await name.focus();
+  await page.keyboard.press("Enter");
+  await openedProfile();
+});
+
 test("a newcomer's comment without the anti-bot proof waits behind a show button instead of vanishing", async ({ page }) => {
   const ts = Date.UTC(2026, 10, 8, 12); // the proof is checked from here
   await page.clock.setFixedTime(ts + 60_000);

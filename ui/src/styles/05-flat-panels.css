@@ -167,6 +167,25 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* the sender's name: a button that reads as text */
+.notif-from {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.notif-from:hover,
+.notif-from:focus-visible {
+  text-decoration: underline;
+}
+
 .notif-time {
   font-size: 0.75rem;
   color: var(--text-muted);
@@ -364,10 +383,11 @@ body:has(> .lightbox) {
 .lightbox .carousel-track {
   touch-action: pan-x;
 }
-.lightbox .lightbox-caption {
+.lightbox .lightbox-caption,
+.lightbox .lightbox-alt {
   margin-top: 14px;
   font-size: 0.85rem;
-  color: var(--text-main);
+  color: #fff; /* the backdrop is dark in both themes */
   text-align: center;
   max-width: calc(60vw / var(--ui-zoom, 1));
   padding: 8px 14px;
@@ -377,9 +397,14 @@ body:has(> .lightbox) {
   display: inline-block;
 }
 
+.lightbox .lightbox-alt { max-height: 20vh; overflow-y: auto; }
+.lightbox .lightbox-alt[hidden],
+.lightbox .lightbox-caption:empty { display: none; }
+
 /* Lightbox caption at the bottom, readable on mobile */
 @media (max-width: 480px) {
-  .lightbox .lightbox-caption {
+  .lightbox .lightbox-caption,
+  .lightbox .lightbox-alt {
     margin-top: 10px;
     max-width: calc(90vw / var(--ui-zoom, 1));
     padding: 6px 10px;
