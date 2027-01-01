@@ -295,6 +295,7 @@ const feed: Record<string, string> = {
   "Could not translate: {error}": "Impossibile tradurre: {error}",
   "the {lang} models could not be loaded from the Freenet node. Try again in a moment.": "i modelli per la lingua {lang} non si sono caricati dal nodo Freenet. Riprova tra poco.",
   "Translation is not available here: {reason}": "La traduzione non è disponibile qui: {reason}",
+  "the translation engine could not be loaded": "non è stato possibile caricare il motore di traduzione",
 
   // reels
   "No video reels available yet. Share a video post or Moment to start!": "Ancora nessun video nei Reels. Condividi un post o un Moment con un video per iniziare!",

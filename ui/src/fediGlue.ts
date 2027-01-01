@@ -49,7 +49,7 @@ import {
 } from "./fediFeed.ts";
 import { fediCardDomId, fediCardHtml, fillFediCard, fediActorLabel, paintFediAvatar, paintFediPicture, type FediCardView, type FediPictureView } from "./fediCard.ts";
 import { isFediKey } from "./fediKeys.ts";
-import { analyzeImageFile, analyzeTextContent, maskProfanity } from "./moderation.ts";
+import { analyzeImageFile, analyzeTextContent, maskProfanity, retryModerator, scanRetry } from "./moderation.ts";
 import { setHiddenUser, submitContentReport, type ReportExtra } from "./moderationPolicy.ts";
 import { MASK_BAD_WORDS_KEY } from "./preferences.ts";
 import { safeStorage } from "./storage.ts";
@@ -103,6 +103,8 @@ interface Picture {
   status: "loading" | "done";
   score: number | null;
   src: string | null;
+  /** The scanner did not load: Retry may help. */
+  retry?: boolean;
 }
 const pictures = new Map<string, Picture>();
 const MAX_PICTURES = 300;
@@ -460,7 +462,7 @@ function pictureView(url: string, o: { sensitive: boolean; cw: boolean; revealKe
   if ((v === "shown" || v === "blurred") && !p.src) return { state: "unverified" };
   if (v === "shown") return { state: "shown", src: p.src! };
   if (v === "blurred") return o.revealKey && revealed.has(o.revealKey) ? { state: "revealed", src: p.src! } : { state: "blurred", src: p.src! };
-  return { state: v };
+  return v === "unverified" ? { state: v, retry: p.retry } : { state: v };
 }
 
 /** The bridge's copy of a picture, from the reader's own node. */
@@ -479,6 +481,7 @@ async function loadPicture(url: string, contract: string | null = null): Promise
   repaintPicture(key);
   let score: number | null = null;
   let src: string | null = null;
+  let retry = false;
   try {
     let blob: Blob | null;
     if (contract) blob = await fetchCopy(contract);
@@ -489,18 +492,35 @@ async function loadPicture(url: string, contract: string | null = null): Promise
     if (blob) {
       const scan = await analyzeImageFile(new File([blob], "fediverse-picture", { type: blob.type }));
       score = scan.unverified ? null : scan.score;
+      retry = !!scan.unverified && !!scanRetry();
       if (score !== null && fediMediaVerdict({ score }) !== "blocked") src = URL.createObjectURL(blob);
     }
   } catch {
     score = null;
   }
-  pictures.set(key, { status: "done", score, src });
+  pictures.set(key, { status: "done", score, src, retry });
   while (pictures.size > MAX_PICTURES) {
     const [oldUrl, old] = pictures.entries().next().value as [string, Picture];
     if (old.src) URL.revokeObjectURL(old.src);
     pictures.delete(oldUrl);
   }
   repaintPicture(key);
+}
+
+/** Load the scanner again, then this picture; the others it left unchecked go back to a tap. */
+async function retryPicture(url: string, contract: string | null): Promise<void> {
+  const key = contract ?? url;
+  pictures.set(key, { status: "loading", score: null, src: null });
+  repaintPicture(key);
+  if (await retryModerator()) {
+    for (const [k, p] of pictures) {
+      if (!p.retry) continue;
+      pictures.delete(k);
+      repaintPicture(k);
+    }
+  }
+  pictures.delete(key);
+  await loadPicture(url, contract);
 }
 
 /** Repaint every slot and avatar showing picture `url` (a `pictureKey` or an avatar's URL; cards stay; only the picture part changes). */
@@ -544,6 +564,12 @@ async function onCardClick(e: Event): Promise<void> {
       const i = Number(btn.closest<HTMLElement>("[data-fedi-media]")?.dataset.fediMedia);
       const att: FediAttachment | undefined = item.attachments[i];
       if (att && att.kind === "image") void loadPicture(att.url, att.contract);
+      return;
+    }
+    case "retry-media": {
+      const i = Number(btn.closest<HTMLElement>("[data-fedi-media]")?.dataset.fediMedia);
+      const att: FediAttachment | undefined = item.attachments[i];
+      if (att && att.kind === "image") void retryPicture(att.url, att.contract);
       return;
     }
     case "reveal-media": {

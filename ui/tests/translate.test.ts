@@ -40,7 +40,7 @@ test("detectLang reads everyday Brazilian Portuguese, and does not take its neig
 
 // TASK-124 test-2: at a custom domain each language is a container fetched over the node's WebSocket on Translate.
 // This build: it is published and pinned, es and de published only, fr pinned only, pt neither.
-test("custom domain: a language is offered only with both its key and its pin, and while it and the engine load", async () => {
+test("custom domain: a language is offered only with both its key and its pin, and stays offered when a load failed", async () => {
   const nav = globalThis.navigator as { deviceMemory?: number };
   await inPage(CD, async () => {
     const t: typeof import("../src/translate.ts") = await pageSession("translate.ts");
@@ -56,27 +56,35 @@ test("custom domain: a language is offered only with both its key and its pin, a
     assert.deepEqual(node.gets, [IDS.assets]); // the engine, once; no unpinned language asked for
     node.states.set(IDS["lang-it"], containerState({ ...FILES["lang-it"], "registry.json": '{"iten":{}}' }));
     await assert.rejects(t.translateText("ciao", "it", "en"), /^Error: Translation is not available here: files do not match this Radica version$/);
-    assert.deepEqual(t.availableLangs(), ["en"]); // a language that failed is no longer offered
+    assert.deepEqual(t.availableLangs(), ["en", "it"]); // TASK-174: a language that failed stays, to be retried
   });
 
-  // the engine's container failing takes every language away
+  // nor does the engine's container failing take the languages away
   node.reset();
   await inPage(CD, async () => {
     const t: typeof import("../src/translate.ts") = await pageSession("translate.ts");
     await assert.rejects(t.translateText("ciao", "it", "en"), /Translation is not available here: client error: missing contract/);
-    assert.deepEqual(t.availableLangs(), ["en"]);
+    assert.deepEqual(t.availableLangs(), ["en", "it"]);
   });
   assert.deepEqual(node.gets, [IDS.assets]);
 });
 
 // TASK-139: the library reads window.Worker when imported and drops the integrity hashes only without a window.
 const g = globalThis as Record<string, any>;
+let broken: "event" | "initialize" | null = null; // how the next workers fail to start
+let workers = 0;
 g.Worker = class {
   answer!: (ev: unknown) => void;
+  constructor() {
+    workers++;
+  }
   addEventListener(type: string, f: (ev: unknown) => void) {
     if (type === "message") this.answer = f;
+    if (type === "error" && broken === "event") setTimeout(() => f({ type: "error" }), 1); // a script that did not load: no message
   }
   postMessage({ id, name, args }: { id: number; name: string; args: any[] }) {
+    if (broken === "event") return; // a dead worker never answers
+    if (broken === "initialize" && name === "initialize") return void setTimeout(() => this.answer({ data: { id, error: { message: "no wasm" } } }), 1);
     const result = name === "translate" ? args[0].texts.map((t: { text: string }) => ({ target: { text: `T:${t.text}` } })) : name === "hasTranslationModel" ? false : undefined;
     setTimeout(() => this.answer({ data: { id, result } }), 1);
   }
@@ -165,5 +173,48 @@ test("custom domain: a language is translated from the blob: files of its contai
   await inPage(CD, async () => {
     const t: typeof import("../src/translate.ts") = await pageSession("translate.ts");
     assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+  });
+});
+
+// TASK-174: the library leaves the request of a worker that cannot start pending for ever
+for (const how of ["event", "initialize"] as const)
+  test(`a translation worker that does not start (${how}) rejects every waiting text, and the next Translate starts another`, () =>
+    langPage(GW, async (t) => {
+      const warn = console.warn;
+      console.warn = () => {};
+      try {
+        broken = how;
+        workers = 0;
+        for (let i = 0; i < 2; i++) {
+          const both = await Promise.allSettled([t.translateText("ciao", "it", "en"), t.translateText("mare", "it", "en")]);
+          assert.deepEqual(both.map((r) => String((r as PromiseRejectedResult).reason)), Array(2).fill("Error: the translation engine could not be loaded"));
+        }
+        const before = workers;
+        broken = null;
+        assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+        assert.equal(workers, before + 1);
+        await new Promise((r) => setTimeout(r, 20)); // a late error of a dead worker does not drop the new engine
+        assert.equal(await t.translateText("mare", "it", "en"), "T:mare");
+        assert.equal(workers, before + 1);
+      } finally {
+        broken = null;
+        console.warn = warn;
+      }
+    }));
+
+test("custom domain: translationRetry downloads again what failed and nothing else; refused languages get none", async () => {
+  node.reset();
+  node.states.set(IDS.assets, STATES.assets);
+  await inPage(CD, async () => {
+    const t: typeof import("../src/translate.ts") = await pageSession("translate.ts");
+    await assert.rejects(t.translateText("ciao", "it", "en"), /missing contract/);
+    node.states.set(IDS["lang-it"], STATES["lang-it"]);
+    await assert.rejects(t.translateText("ciao", "it", "en"), /missing contract/); // without Retry: no new download
+    assert.deepEqual(node.gets, [IDS.assets, IDS["lang-it"]]);
+    await t.translationRetry("it", "en")!();
+    assert.equal(await t.translateText("ciao", "it", "en"), "T:ciao");
+    assert.deepEqual(node.gets, [IDS.assets, IDS["lang-it"], IDS["lang-it"]]);
+    assert.equal(t.translationRetry("en", "fr"), undefined); // not published
+    assert.equal(t.translationRetry("es", "it"), undefined); // es is not pinned
   });
 });

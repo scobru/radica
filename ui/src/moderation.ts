@@ -1,5 +1,5 @@
 import type { Moderator, Moderation } from "@desert-ant-labs/moderator";
-import { ensureHeavy, heavyBlobUrl, heavyUrl, type HeavyContainer } from "./heavyAssets.ts";
+import { clearHeavyFailure, ensureHeavy, heavyAvailable, heavyBlobUrl, heavyUrl, type HeavyContainer } from "./heavyAssets.ts";
 import { atCustomDomain } from "./nodeAddress.ts";
 import { filterWasmResponse } from "./filterWasm.ts";
 import { msg, t } from "./i18n.ts";
@@ -9,6 +9,18 @@ import { msg, t } from "./i18n.ts";
 
 let moderatorInstance: Moderator | null = null;
 let loadPromise: Promise<Moderator | null> | null = null;
+let loadFailed = false;
+let moderatorModule: typeof import("@desert-ant-labs/moderator") | null = null;
+
+/** The package keeps a rejected LiteRT load for the page session. A good one must stay: LiteRT refuses to load twice. */
+async function resetLiteRt(): Promise<void> {
+  const state = (globalThis as Record<symbol, unknown>)[Symbol.for("ai.desertant.litert.state")] as { ready?: Promise<unknown> } | undefined;
+  try {
+    await state?.ready;
+  } catch {
+    state!.ready = undefined;
+  }
+}
 
 /**
  * Lazily loads the on-device Desert Ant Moderator model via WebAssembly & LiteRT.
@@ -29,10 +41,17 @@ export async function getModerator(): Promise<Moderator | null> {
       const here = (p: string) => new URL(heavyUrl(p), document.baseURI).href;
       const blob = (c: HeavyContainer, p: string): string => heavyBlobUrl(c, p) ?? missing(p);
       const socket = atCustomDomain();
-      // the build swaps the package's own wasm fetch for this (vite.config.ts, moderatorWasmPlugin)
-      (globalThis as { __radicaFilterWasm?: () => Promise<Response> }).__radicaFilterWasm = () =>
-        filterWasmResponse(socket ? blob("filter", "moderation/filter/ModeratorWeb.gz.bin") : here("moderation/filter/ModeratorWeb.gz.bin"));
-      const { Moderator } = await import("@desert-ant-labs/moderator");
+      if (!moderatorModule) {
+        // the build swaps the package's own wasm fetch for this (vite.config.ts, moderatorWasmPlugin). Fetched before the
+        // import: a module whose top-level await failed stays failed. The dev server has no such file.
+        if ((import.meta as { env?: { PROD?: boolean } }).env?.PROD) {
+          const wasm = await filterWasmResponse(socket ? blob("filter", "moderation/filter/ModeratorWeb.gz.bin") : here("moderation/filter/ModeratorWeb.gz.bin"));
+          (globalThis as { __radicaFilterWasm?: () => Promise<Response> }).__radicaFilterWasm = async () => wasm;
+        }
+        moderatorModule = await import("@desert-ant-labs/moderator");
+      }
+      const { Moderator } = moderatorModule;
+      await resetLiteRt();
       if (socket) {
         // blob: URLs are no directories. shortcut: the model is fetched as `${base}/moderator.tflite`, and a blob: URL
         // ignores its fragment, so `<model blob>#` works while the moderator asks for that one file and no sidecars
@@ -50,18 +69,37 @@ export async function getModerator(): Promise<Moderator | null> {
         moderatorInstance = await Moderator.load({
           litertWasmDir: here("moderation/litert/"),
           modelBaseUrl: here("moderation/model/"),
-        }).catch(() => Moderator.load());
+        }).catch(async () => {
+          await resetLiteRt();
+          return Moderator.load();
+        });
       }
       console.log("[Moderation] Desert Ant Moderator loaded successfully on-device.");
       return moderatorInstance;
     } catch (err) {
       console.warn("[Moderation] Could not initialize @desert-ant-labs/moderator:", err);
+      loadFailed = true;
       return null;
     }
   })();
 
   return loadPromise;
 }
+
+/** Loads the scanner again after a failure (a running or finished load is shared); resolves whether it is ready. */
+export function retryModerator(): Promise<boolean> {
+  if (loadFailed) {
+    loadFailed = false;
+    loadPromise = null;
+  }
+  clearHeavyFailure("filter");
+  clearHeavyFailure("litert");
+  return getModerator().then((m) => !!m);
+}
+
+/** What a Retry button runs after an unverified scan, or undefined when the scanner can never load here. */
+export const scanRetry = (): (() => Promise<boolean>) | undefined =>
+  heavyAvailable("filter") && heavyAvailable("litert") ? retryModerator : undefined;
 
 const missing = (path: string): never => {
   throw new Error(`${path} missing from its container`);
@@ -136,13 +174,14 @@ export const NSFW_SENSITIVE_VIDEO = 0.6;
 /** True when a post's media is marked sensitive by default (`video`: the score is a video's worst frame). */
 export const isSensitiveScore = (score: number, video = false): boolean => score >= (video ? NSFW_SENSITIVE_VIDEO : NSFW_SENSITIVE);
 
-/** Upload image gate. `block` null = the image may be uploaded; otherwise the toast text explaining why not. Fails closed. */
+/** Upload image gate. `block` null = the image may be uploaded; otherwise the toast text explaining why not. Fails closed.
+ * `retry` (only when the scan did not run): loads the scanner again; the image must then be checked again. */
 export async function checkUploadImage(
   file: Blob,
   scan: (f: Blob) => Promise<ImageModerationResult> = analyzeImageFile,
-): Promise<{ block: string | null; score: number }> {
+): Promise<{ block: string | null; score: number; retry?: () => Promise<boolean> }> {
   const res = await scan(file).catch(() => null);
-  if (!res || res.unverified) return { block: t("The on-device scanner is unavailable, so this image cannot be verified."), score: 0 };
+  if (!res || res.unverified) return { block: t("The on-device scanner is unavailable, so this image cannot be verified."), score: 0, retry: scanRetry() };
   if (res.score >= NSFW_BLOCK) return { block: t("Image flagged for adult content."), score: res.score };
   return { block: null, score: res.score };
 }

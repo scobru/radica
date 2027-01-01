@@ -241,6 +241,7 @@ const feed: Record<string, string> = {
   "This already reads as {lang}.": "Ce texte est déjà en {lang}.",
   "the {lang} models could not be loaded from the Freenet node. Try again in a moment.": "les modèles {lang} n'ont pas pu être chargés depuis le nœud Freenet. Réessaie dans un instant.",
   "Translation is not available here: {reason}": "La traduction n'est pas disponible ici : {reason}",
+  "the translation engine could not be loaded": "le moteur de traduction n'a pas pu être chargé",
   "No video reels available yet. Share a video post or Moment to start!": "Aucun Reel vidéo pour l'instant. Partage un post vidéo ou un Moment pour commencer !",
   "Moment Video": "Vidéo Moment",
   "Loading video from Freenet…": "Chargement de la vidéo depuis Freenet…",

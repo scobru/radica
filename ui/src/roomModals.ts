@@ -2,7 +2,7 @@
 // Moved out of main.ts (TASK-042); initRoomModals runs where the block was.
 import { freenet } from "./freenet";
 import { withBusy } from "./busy.ts";
-import { showToast } from "./dialogs.ts";
+import { showRetryToast, showToast } from "./dialogs.ts";
 import { checkUploadImage } from "./moderation.ts";
 import { compressAvatarFile } from "./avatar";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
@@ -65,6 +65,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
   const privroomAvatarInput = document.getElementById("privroom-avatar-input") as HTMLInputElement | null;
   const privroomAvatarRemoveBtn = document.getElementById("privroom-avatar-remove-btn") as HTMLButtonElement | null;
   let privroomAvatarData: string | null = null;
+  let avatarPick: File | null = null; // the file being checked; null once the image is removed
 
   // Invite Private Room Modal Elements
   const invitePrivroomModal = document.getElementById("invite-privroom-modal") as HTMLElement | null;
@@ -101,6 +102,7 @@ export function initRoomModals(deps: RoomModalsDeps) {
 
   function resetPrivroomAvatarUI() {
     privroomAvatarData = null;
+    avatarPick = null;
     if (privroomAvatarInput) privroomAvatarInput.value = "";
     if (privroomAvatarPreview) {
       privroomAvatarPreview.innerHTML = "📷";
@@ -114,20 +116,30 @@ export function initRoomModals(deps: RoomModalsDeps) {
       privroomAvatarInput.click();
     });
 
-    privroomAvatarInput.addEventListener("change", async () => {
+    privroomAvatarInput.addEventListener("change", () => {
       const file = privroomAvatarInput.files?.[0];
       if (!file) return;
-      const { block } = await checkUploadImage(file);
-      if (block) { showToast(block, "error"); privroomAvatarInput.value = ""; return; }
-      try {
-        const dataUrl = await compressAvatarFile(file, 96, 0.6);
-        privroomAvatarData = dataUrl;
-        privroomAvatarPreview.innerHTML = `<img src="${safeUrl(dataUrl)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />`;
-        privroomAvatarPreview.style.border = "2px solid var(--primary)";
-        if (privroomAvatarRemoveBtn) privroomAvatarRemoveBtn.style.display = "inline-block";
-      } catch (err: any) {
-        showToast(t("Could not process image: {error}", { error: err.message || err }), "error");
-      }
+      avatarPick = file;
+      const run = async () => {
+        if (avatarPick !== file) return;
+        const { block, retry } = await checkUploadImage(file);
+        if (avatarPick !== file) return;
+        if (block) {
+          privroomAvatarInput.value = "";
+          return showRetryToast(block, retry, () => void run());
+        }
+        try {
+          const dataUrl = await compressAvatarFile(file, 96, 0.6);
+          if (avatarPick !== file) return;
+          privroomAvatarData = dataUrl;
+          privroomAvatarPreview.innerHTML = `<img src="${safeUrl(dataUrl)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />`;
+          privroomAvatarPreview.style.border = "2px solid var(--primary)";
+          if (privroomAvatarRemoveBtn) privroomAvatarRemoveBtn.style.display = "inline-block";
+        } catch (err: any) {
+          showToast(t("Could not process image: {error}", { error: err.message || err }), "error");
+        }
+      };
+      void run();
     });
   }
 
