@@ -162,6 +162,7 @@ Terms the code and its reviews use. Keep them exact.
 - **Ring** — growth past the last level, so there is no maximum: one per 1,000 Linfa past Forest on a plant, one per doubling of the score past Ancient Yggdrasil (15,000) on the Living Tree.
 - **Fresh growth** — the leaves that appeared in the last seven days, drawn lighter.
 - **Living Tree** — the network-wide botanical graph (`treeGraph.ts`, `treePage.ts`, `#tree-modal`): underground roots are known personas arranged by Web-of-Trust tier, upper boughs are communities (`r/slug`) and post categories, branches are posts, and leaves are replies. Its vitality stage (`Seed` to `Ancient Yggdrasil`, then rings) is counted locally from what this node holds, never stored.
+- **Growth charts** — the **Charts** tab of the Living Tree page (`treeCharts.ts` pure, `treePage.ts` controller): people, posts and replies by local day, as running totals (**Totals**) or as active people, new posts and new replies in that day (**Per day**) or in the 7 days ending that day (**Per week**, rolling), rebuilt from the dates of what this device holds, never stored. In **Totals** a person counts from their first visible post or reply; an **active person** is a distinct author of a counted post or reply in the period. FreeTunes stand-ins, hidden authors (their replies too) and undated or future records are left out. The time bar is shared with the tree, but the tree also spreads posts by rank, so counts at one slider position can differ.
 
 ## Greenhouse
 
