@@ -236,6 +236,12 @@ const messenger: Record<string, string> = {
   "Disappearing messages set to {ttl}": "Verschwindende Nachrichten auf {ttl} eingestellt",
   "Signal Crisp palette enabled": "Farbpalette „Signal Crisp“ aktiviert",
   "Radici Warm palette enabled": "Farbpalette „Radici Warm“ aktiviert",
+
+  // Online dot (TASK-172)
+  "Online": "Online",
+  "Show when I'm online": "Zeigen, wenn ich online bin",
+  "Only people who follow you back and have a chat with you see it. You see theirs only while this is on.": "Das sehen nur Personen, die dir folgen, denen du folgst und mit denen du einen Chat hast. Andere siehst du nur, solange es an ist.",
+  "Could not save: {error}": "Speichern fehlgeschlagen: {error}",
 };
 
 export default messenger;

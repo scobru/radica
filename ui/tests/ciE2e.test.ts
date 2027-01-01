@@ -65,6 +65,7 @@ test("STEPS: the planned order, ids unique, kinds and timeouts", () => {
     "e2e-close-b",
     "e2e-fedi-nobridge",
     "e2e-dm-first-contact",
+    "e2e-presence",
     "e2e-call",
     "e2e-call-matrix",
     "e2e-call-video",
@@ -91,7 +92,7 @@ test("STEPS: the planned order, ids unique, kinds and timeouts", () => {
 
 test("STEPS: harness steps run the headless harness on existing e2e scripts, the first one fresh", () => {
   const harness = STEPS.filter((s) => s.harness);
-  assert.deepEqual(harness.map((s) => s.id), ["e2e-signin", "e2e-signout", "e2e-two-users", "e2e-close-b", "e2e-fedi-nobridge", "e2e-dm-first-contact", "e2e-call", "e2e-call-matrix", "e2e-call-video", "e2e-call-devices", "e2e-call-hangup", "e2e-call-first-contact", "e2e-fedlink"]);
+  assert.deepEqual(harness.map((s) => s.id), ["e2e-signin", "e2e-signout", "e2e-two-users", "e2e-close-b", "e2e-fedi-nobridge", "e2e-dm-first-contact", "e2e-presence", "e2e-call", "e2e-call-matrix", "e2e-call-video", "e2e-call-devices", "e2e-call-hangup", "e2e-call-first-contact", "e2e-fedlink"]);
   for (const s of harness) {
     assert.deepEqual(s.cmd.slice(0, 3), ["node", "ui/scripts/testnet-headless.mjs", "run"]);
     assert.equal(s.cmd.at(-1), s.script);
@@ -144,7 +145,15 @@ test("STEPS: harness steps run the headless harness on existing e2e scripts, the
   assert.ok(!("tools" in dfc) && !("env" in dfc));
   assert.ok(!CALL_STEPS.includes("e2e-dm-first-contact"), "not a call step: required whatever RADICA_E2E_CALL_REQUIRED says");
   assert.equal(IDS.indexOf("e2e-dm-first-contact"), IDS.indexOf("e2e-fedi-nobridge") + 1, "right after e2e-fedi-nobridge");
-  assert.equal(IDS.indexOf("e2e-call"), IDS.indexOf("e2e-dm-first-contact") + 1, "before e2e-call");
+  // TASK-172: the online dot, required, right after it (Alice and Bob; e2e-call signs in the same two)
+  const dot = STEPS.find((s) => s.id === "e2e-presence");
+  assert.deepEqual(dot.cmd, ["node", "ui/scripts/testnet-headless.mjs", "run", "--no-fedlink", "--b", "--script", "ui/testnet/e2e/presence.mjs"]);
+  assert.equal(dot.script, "ui/testnet/e2e/presence.mjs");
+  assert.equal(dot.kind, "required");
+  assert.deepEqual(dot.needs, ["build", "tools", "desktop-build"]);
+  assert.ok(!CALL_STEPS.includes("e2e-presence"));
+  assert.equal(IDS.indexOf("e2e-presence"), IDS.indexOf("e2e-dm-first-contact") + 1);
+  assert.equal(IDS.indexOf("e2e-call"), IDS.indexOf("e2e-presence") + 1, "before e2e-call");
   // the Matrix bridge e2e starts its testnet with --no-fedlink and never passes RADICA_TESTNET_FEDLINK on
   const mx = fs.readFileSync(path.join(ROOT, "ui/scripts/matrix-bridge-e2e.mjs"), "utf8");
   assert.match(mx, /testnet\.mjs"\), "--no-app", "--no-fedlink"/);

@@ -294,6 +294,41 @@ describe("LogStore stateful engine", () => {
     store.dispose();
   });
 
+  it("counts a log as loaded only once what came is applied, from a read or a change (TASK-172)", async () => {
+    const storage = makeMemoryStorage();
+    const block = entry("alice", "b", 10, "{}");
+    let answer: { entries: Record<string, LogEntry> } | Error = new Error("timeout");
+    const early: string[] = [];
+    const store: LogStore = new LogStore({
+      storage,
+      net: {
+        get: async () => {
+          if (answer instanceof Error) throw answer;
+          return answer as never;
+        },
+        push: async () => {},
+        liveAge: () => null,
+      },
+      isConnected: () => true,
+      identity: () => null,
+      onApplied: (n) => void (store.hasLoaded(n) && early.push(n)),
+      onChanged: () => {},
+      verify: async () => {
+        for (const n of ["read", "state", "delta"]) if (store.hasLoaded(n) && !store.entries(n).length) early.push(n);
+        return true;
+      },
+    });
+    await store.refresh("read", true);
+    assert.equal(store.hasLoaded("read"), false, "a timeout is no answer");
+    answer = { entries: { "alice:b": block } };
+    await store.refresh("read", true);
+    const change = JSON.stringify(answer);
+    await store.applyChange("state", { state: change });
+    await store.applyChange("delta", { delta: change });
+    for (const n of ["read", "state", "delta"]) assert.deepEqual([store.hasLoaded(n), store.entries(n).length], [true, 1], n);
+    assert.deepEqual(early, []);
+  });
+
   it("applies delta/state changes, backs off on transient refresh failure, and honors shouldFetch", async () => {
     const storage = makeMemoryStorage();
     let now = 100_000;

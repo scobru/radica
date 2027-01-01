@@ -166,3 +166,15 @@ test("push after the lookup timed out PUTs (the node merges)", async () => {
   await within(net.push("log:room/privroom_slow", entry("m1")));
   assert.deepEqual(log, [{ op: "put", keys: [`${A}:m1`] }]);
 });
+
+test("a presence log (TASK-172) is asked for under the current contract only, and leaves no mark", async () => {
+  const id = `log:presence/${A}` as const;
+  const { net, log, asked } = node(gens.map(() => entry("old")));
+  await within(net.get(id)).catch(() => {}); // not there yet
+  await within(net.push(id, entry("beat")));
+  await tick();
+  assert.equal(new Set(asked).size, 1);
+  assert.ok(!gens.includes(asked[0]));
+  assert.deepEqual(log, [{ op: "put", keys: [`${A}:beat`] }]);
+  assert.ok(!marked(id));
+});

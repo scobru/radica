@@ -41,3 +41,8 @@ test("legacy: logs born under log v3 probe v3 and later only", () => {
   assert.deepEqual(legacyFor("log:dm/a:b"), LEGACY.log); // others unchanged
   assert.deepEqual(legacyFor("feed:a"), LEGACY.feed);
 });
+
+test("legacy: online beats (TASK-172) are looked up in no earlier generation", () => {
+  assert.deepEqual(legacyFor(`log:presence/${"a".repeat(64)}`), []);
+  assert.deepEqual(legacyFor("log:presencex/a"), LEGACY.log); // only that log
+});

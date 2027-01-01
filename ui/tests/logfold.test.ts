@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_REPORTERS, RADICA_MAINTAINER } from "../src/types.ts";
-import { deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
+import { deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
 
 let n = 0;
 const entry = (author: string, ts: number, body: object): LogEntry => ({ author, id: `e${n++}`, ts, body: JSON.stringify(body), sig: "" });
@@ -962,4 +962,24 @@ test("logfold: foldInboxUpTo, foldReadNotifs, and compactLog prune covered notif
   assert.equal(keptIds.includes("me:notif_read_id:n_fresh"), true);
   assert.equal(keptIds.includes("me:notif_read_id:n_nots"), true);
   assert.equal(keptIds.includes("other:notif_read_id:n_spoof"), true);
+});
+
+test("logfold: presence keys (TASK-172): the newest 3 devices per person, never mine or an unsealed one; a new key takes its device's slot", () => {
+  const me = "a".repeat(64), bob = "b".repeat(64), carl = "c".repeat(64);
+  const e = (author: string, slot: string, ts: number, text = `e2e:${slot}:${ts}`): LogEntry => {
+    const body = { type: "presence_key", slot, text };
+    return { author, id: stateSlotFor(body)!, ts, body: JSON.stringify(body), sig: `${slot}${ts}` };
+  };
+  const log = [e(bob, "d2", 20), e(bob, "d4", 40), e(me, "d1", 99), e(bob, "d1", 10), e(carl, "d1", 5), e(bob, "d3", 30), e(carl, "d2", 50, "in the clear")];
+  const got = foldPresenceKeys(log, me);
+  assert.deepEqual([...got.keys()].sort(), [bob, carl]);
+  assert.deepEqual(got.get(bob)!.map((x) => x.b.slot), ["d4", "d3", "d2"]);
+  assert.deepEqual(got.get(carl)!.map((x) => x.b.slot), ["d1"]);
+  assert.deepEqual(foldPresenceKeys([{ ...log[0], body: "{" }, { ...log[0], id: "n", body: "null" }], me).size, 0);
+
+  assert.equal(e(bob, "d1", 1).id, e(bob, "d1", 2).id);
+  assert.notEqual(e(bob, "d1", 1).id, e(bob, "d2", 1).id);
+  assert.equal(stateSlotFor({ type: "presence", on: true }), stateSlotFor({ type: "presence", on: false }));
+  const kept = compactLog(`inbox/${me}`, { old: e(bob, "d1", 1), new: e(bob, "d1", 2), other: e(bob, "d2", 1), carl: e(carl, "d1", 1) });
+  assert.deepEqual(Object.keys(kept).sort(), ["carl", "new", "other"]);
 });
