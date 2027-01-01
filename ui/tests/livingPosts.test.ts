@@ -137,3 +137,103 @@ test("holder: logs to refresh are bounded, rotate, and a silent log waits its tu
   s.now += 60_000;
   assert.equal(h.logsToRefresh().length, 11);
 });
+
+test("life: a person's own day is spent even on a post where it gives nothing, and arrival order never matters", () => {
+  // the earliest of the day went to a post by themself: the later one, to somebody else, does not count either
+  const at = T0 + 3 * DAY_MS;
+  const got = countWaterings([["friend", [w("friend", at, "own")]], ["a", [w("friend", at + H)]]], at + DAY_MS);
+  assert.equal(got.get("a:p"), undefined);
+  const list = [w("friend", at), w("fof", at + H), w("s1", at + 2 * H), w("friend2", at + DAY_MS), w("s2", T0 + 8 * DAY_MS)];
+  const end = lifeOf(P, list, trust, yes).end;
+  for (let i = 0; i < list.length; i++) assert.equal(lifeOf(P, [...list.slice(i), ...list.slice(0, i)].reverse(), trust, yes).end, end);
+});
+
+test("life: never more than 7 days ahead and never shorter, whatever is added", () => {
+  let end = T0 + LIFE_MS;
+  const list: Watering[] = [];
+  for (let d = 0; d < 40; d++) {
+    const ts = T0 + d * DAY_MS + H;
+    list.push(w("friend", ts), w("s" + d, ts + 1));
+    const next = lifeOf(P, list, trust, yes).end;
+    assert.ok(next >= end && next <= ts + 1 + LIFE_MS, `day ${d}`);
+    end = next;
+  }
+});
+
+// Known limit (spec): `ts` is the signer's. One friend can sign a whole chain of past days at once.
+test("backdating: days nobody used can be filled later, one a day each, and never past 7 days from the last date", () => {
+  const now = T0 + 30 * DAY_MS;
+  const chain = Array.from({ length: 30 }, (_, d) => w("friend", T0 + d * DAY_MS + H));
+  assert.equal(lifeOf(P, [], trust, yes).end < now, true);
+  assert.ok(lifeOf(P, chain, trust, yes).end <= chain.at(-1)!.ts + LIFE_MS);
+  // a stranger's chain is worth one day in all, so it cannot bring the post back
+  assert.equal(lifeOf(P, chain.map((x) => ({ ...x, by: "s1" })), trust, yes).end <= T0 + LIFE_MS + DAY_MS, true);
+});
+
+test("order key: a crowd of friends stays under the watering's own time, a fresh post is not pushed down, an old watering is no lift", () => {
+  const at = T0 + 3 * DAY_MS;
+  const crowd = Array.from({ length: 200 }, (_, i) => w(`friend${i}`, at));
+  assert.ok(orderKey(P, lifeOf(P, crowd, trust, yes), at) < at);
+  assert.equal(orderKey(P, lifeOf(P, [w("friend", T0 + H)], trust, yes), T0 + H), T0);
+  assert.equal(orderKey(P, lifeOf(P, [w("friend", at)], trust, yes), at + 5 * DAY_MS), T0);
+});
+
+test("holder: offline a post past its end stays unknown, and a new web of trust or a hidden waterer changes the life", () => {
+  const { s, h } = holder();
+  const p = living("a", "p");
+  s.logs = [["a", [w("x", T0 + 3 * DAY_MS)]]];
+  s.now = T0 + LIFE_MS + 12 * H;
+  for (let i = 0; i < 5; i++, s.now += H) assert.equal(h.life(p)?.state, "checking"); // the log never loads
+  s.now = T0 + LIFE_MS + 12 * H;
+  s.loaded.add("a");
+  assert.equal(h.life(p)?.state, "withered");
+  s.wot = { trustTier: (k) => (k === "x" ? 1 : 0) };
+  assert.equal(h.life(p)?.state, "alive");
+});
+
+test("holder: loaded logs are asked again for at most 50 authors, hidden authors never", () => {
+  const { s, h } = holder();
+  s.posts = [...Array.from({ length: 80 }, (_, i) => living(`s${i}`, "p", T0 + i)), living("friendHidden", "p"), post("normal", "n", T0)];
+  for (const p of s.posts) s.loaded.add(p.author);
+  const got = h.logsToRefresh();
+  assert.equal(got.length, 50);
+  assert.ok(!got.includes("reactions/friendHidden") && !got.includes("reactions/normal"));
+});
+
+/** A holder that counts how often the held posts and logs are read. */
+function floodHolder(waterings: Watering[], posts: Post[]) {
+  const runs = { posts: 0, logs: 0 };
+  const { s, h } = holder({
+    posts: () => (runs.posts++, s.posts),
+    logs: () => (runs.logs++, s.logs),
+  });
+  s.posts = posts;
+  s.logs = [["a", waterings]];
+  return { s, h, runs };
+}
+
+test("flood: 5,000 strangers without Linfa over 500 living posts: one index, one fold, a day at most", () => {
+  const at = T0 + 3 * DAY_MS;
+  const posts = Array.from({ length: 500 }, (_, i) => living("a", `p${i}`, T0 + i));
+  const { s, h, runs } = floodHolder(Array.from({ length: 5000 }, (_, i) => w(`s${i}`, at + i, `p${i % 500}`)), posts);
+  s.now = at + H;
+  for (let redraw = 0; redraw < 10; redraw++) for (const p of posts) assert.deepEqual(h.life(p)?.waterers, []);
+  assert.deepEqual({ posts: runs.posts, logs: runs.logs }, { posts: 1, logs: 1 });
+});
+
+test("flood: strangers with Linfa are asked only until their day is spent", () => {
+  const at = T0 + 3 * DAY_MS;
+  let asked = 0;
+  const list = Array.from({ length: 5000 }, (_, i) => w(`s${i}`, at + i));
+  const span = lifeOf(P, list, trust, () => (asked++, true));
+  assert.equal(span.end, T0 + LIFE_MS + DAY_MS);
+  assert.equal(asked, 10);
+  assert.equal(span.counted.length, 10);
+});
+
+test("flood: strangers on a post whose 7 days are still full spend their day too", () => {
+  let asked = 0;
+  const span = lifeOf(P, Array.from({ length: 5000 }, (_, i) => w(`s${i}`, T0 + i)), trust, () => (asked++, true));
+  assert.ok(span.end - T0 - LIFE_MS < 5000);
+  assert.deepEqual([asked, span.counted.length], [10, 10]);
+});

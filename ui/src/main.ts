@@ -758,7 +758,8 @@ function feedOrderKey(p: Post): number {
 setInterval(() => {
   if (document.hidden || isMessengerMode() || !heldPosts().some(isLivingPost)) return;
   scheduleRenderTimeline(); // the single post view too
-  if (treePageModP) void treePageModP.then((m) => m.refreshTreePageIfOpen());
+  // a redraw would take the keyboard focus from the tree
+  if (treePageModP && !document.activeElement?.closest("#tree-modal")) void treePageModP.then((m) => m.refreshTreePageIfOpen());
 }, 60_000);
 
 /** A living post's parts of its card; null for any other post. */

@@ -29,3 +29,12 @@ test("living card: water button states, and names escaped", () => {
   const by = wateredByHtml(life(D, { waterers: ["x", "me", "y", "z"] }), "me", () => "<b>");
   assert.ok(by.startsWith("Watered by you, ") && by.endsWith(" and 1 more") && !by.includes("<b>"));
 });
+
+test("living card: what the card cache compares changes with the time left, a watering and the day spent", () => {
+  const post = { id: "p", author: "a" };
+  const sig = (l: Life, spent = false) => stripHtml(l, wateredByHtml(l, "me", (k) => k)) + waterButtonHtml(post, l, spent);
+  const base = life(5 * H);
+  const seen = [base, life(5 * H - 1), life(30 * H), { ...base, waterers: ["x"] }, { ...base, mine: true }, { ...base, state: "withered" as const, left: 0 }].map((l) => sig(l));
+  assert.equal(new Set([...seen, sig(base, true)]).size, 7);
+  assert.equal(sig(life(5 * H + 1)), sig(base), "and not with every millisecond");
+});

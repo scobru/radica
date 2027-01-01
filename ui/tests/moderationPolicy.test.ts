@@ -187,3 +187,18 @@ test("moderationPolicy: reportRecipients and submitContentReport route notificat
   assert.deepEqual(calls[0].args, [ALICE, "p9", "spam link", HASH1, false]);
   assert.equal(calls.filter((c) => c.kind === "notif").length, 3);
 });
+
+test("moderationPolicy: a withered living post is the last reason asked, and the only one for my own", () => {
+  const asked: string[] = [];
+  const logs = makeLogs({ reported: { [RADICA_MAINTAINER]: [`${ALICE}:reported`] }, hiddenComms: { [RADICA_MAINTAINER]: { c_spam: "spam" } } });
+  const store = memStore({ [HIDDEN_USERS_KEY]: JSON.stringify([BOB]) });
+  const policy = buildModerationPolicy({ me: ME, store, logs, isWithered: (p) => (asked.push(p.id), p.id !== "alive") });
+  assert.equal(policy.isPostHidden(makePost({ id: "a", author: BOB })), "author");
+  assert.equal(policy.isPostHidden(makePost({ id: "reported", author: ALICE })), "reported");
+  assert.equal(policy.isPostHidden(makePost({ id: "b", author: ALICE, community_id: "c_spam" }), { checkCommunity: true }), "community");
+  assert.deepEqual(asked, [], "another reason comes first: a blocked post never says it withered");
+  assert.equal(policy.isPostHidden(makePost({ id: "c", author: ALICE })), "withered");
+  assert.equal(policy.isPostHidden(makePost({ id: "d", author: ME })), "withered");
+  assert.equal(policy.isPostHidden(makePost({ id: "alive", author: ME })), null);
+  assert.equal(policy.isPostHidden(makePost({ id: "alive", author: ALICE })), null);
+});

@@ -69,12 +69,9 @@ export function lifeOf(post: Pick<Post, "author" | "timestamp">, waterings: read
     if (ts < post.timestamp || by === post.author) continue;
     const tier = trust(by);
     if (tier === 0 && (strangers <= 0 || !grown(by))) continue;
-    let gain = Math.max(0, Math.min(end + Math.round(WATER_WEIGHT[tier] * DAY_MS), ts + LIFE_MS) - end);
-    if (tier === 0) {
-      gain = Math.min(gain, strangers);
-      strangers -= gain;
-    }
-    end += gain;
+    const water = Math.round(WATER_WEIGHT[tier] * DAY_MS);
+    if (tier === 0) strangers -= water; // spent even when the reserve is full, or a flood on a new post would never stop
+    end = Math.max(end, Math.min(end + water, ts + LIFE_MS));
     counted.push({ by, ts, tier });
   }
   return { end, counted };
@@ -196,8 +193,7 @@ export function createLivingPosts(deps: LivingPostsDeps): LivingPosts {
     return (built = { version, wot, me, at: now, waterings, mine, spans: new Map(), hidden: deps.hidden(), grown });
   }
 
-  function spanOf(post: LivingFields, now: number): LifeSpan {
-    const b = current(now);
+  function spanOf(post: LivingFields, b: Built): LifeSpan {
     const key = `${post.author}:${post.id}`;
     let span = b.spans.get(key);
     if (!span) {
@@ -215,14 +211,15 @@ export function createLivingPosts(deps: LivingPostsDeps): LivingPosts {
   function life(post: LivingFields): Life | null {
     if (!isLivingPost(post)) return null;
     const now = clock();
-    const { end, counted } = spanOf(post, now);
+    const b = current(now);
+    const { end, counted } = spanOf(post, b);
     return {
       state: now <= end ? "alive" : deps.hasLoaded(post.author) ? "withered" : "checking",
       end,
       left: Math.max(0, end - now),
       waterers: [...new Set(counted.map((w) => w.by).reverse())],
       wateredAt: counted.at(-1)?.ts ?? null,
-      mine: wateredToday() === `${post.author}:${post.id}`,
+      mine: b.mine.get(utcDay(now)) === `${post.author}:${post.id}`,
     };
   }
 
@@ -254,7 +251,7 @@ export function createLivingPosts(deps: LivingPostsDeps): LivingPosts {
     orderKey: (post) => {
       if (!isLivingPost(post)) return post.timestamp;
       const now = clock();
-      return orderKey(post, spanOf(post, now), now);
+      return orderKey(post, spanOf(post, current(now)), now);
     },
     logsToRefresh,
   };

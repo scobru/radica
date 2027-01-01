@@ -29,7 +29,7 @@ The approved look, drawn over the real interface: see the mock-up code path give
 - A feed read keeps its newest 60 posts (`PEER_POSTS`): an older living post of a very active author is not shown.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2027-01-01)
 
 ## Reality check (2027-01-01)
 Nothing of this has shipped. **No contract change is needed**: feed v5 takes any `event_date` up to 4,000 bytes on any category, and `reactions/<key>` takes any body. Where this section differs from the Requirements above, this section wins.
@@ -87,7 +87,7 @@ Not changed on purpose: Linfa, milestones and root activity still count a wither
 ### `ui/src/livingPosts.ts` (new, pure: no DOM, no texts)
 - Constants, `isLivingPost`, `livingUntil(ts)`.
 - `countWaterings(logs, now)`: drops future ones (`isFuture` slack), then one per (person, UTC day) over all logs, the earliest `ts` (ties: log owner, then post id), then groups by `<author>:<postId>`. Dedupe comes before every other check.
-- `lifeOf(post, waterings, weight)`: the fold of requirement 5. The stranger budget is 1 day per post and is spent only by time really gained. Integer milliseconds, no fractions of a day.
+- `lifeOf(post, waterings, weight)`: the fold of requirement 5. The stranger budget is 1 day per post and is spent by every stranger counted, also when the reserve is full (10 strangers at most). Integer milliseconds, no fractions of a day.
 - `orderKey(post, life, now)`, requirement 8. For each counted watering *i* by someone not a stranger and not the author, `W_i` = sum of the weights (1 or 0.5) of the different such people who watered in the 24 h up to `ts_i`, and `x_i = (now - ts_i) / 24 h`:
 
   `key = timestamp + max over i of max(0, ts_i - 3 h / W_i - timestamp) * max(0, 1 - x_i²)`
@@ -161,8 +161,9 @@ English source strings through `t`/`tn`, and entries in all 5 catalogues (`de es
   > - The strip is hidden while the Web of Trust cover hides the post, like its buttons.
   > - Open: a curated board keeps the short text of a post it holds, also after the post has withered (`CuratedBoard` items carry no date, so they cannot tell).
   > - Done early: `ui/tests/livingCard.test.ts` (texts, leaves, button) and the key counts in `i18nBuild.test.ts`.
-- [ ] [test] test-1: `ui/tests/livingPosts.test.ts`: marker (event, edit, absurd timestamp); slot and day mismatch ignored; one a day across logs; order of arrival does not matter; before the post, future, own, late; cap at 7 days; no return; 10 and 1,000 strangers give 1 day; stranger without Linfa; indexed Linfa equals `linfaOf`; hidden waterer; order key falls to `timestamp` at 24 h and never drops on a new watering; `checking` before the log loads, offline, then alive or withered; refresh bound and rotation. (after: core-5)
-- [ ] [test] test-2: extend `logfold`, `moderationPolicy` (order of reasons, own post), `fediFeed` (card order with a risen post), `cliFeed`, `treeGraph`, `cardSig` and i18n tests; a flood case (5,000 stranger waterings, 500 posts) with a counter on Linfa runs, not on time. (after: ui-6)
-- [ ] [test] test-3: `npm test`, `npm run build`, no diff under `contract/`, `log-contract/` or wasm; by hand in two browsers: publish, water, rise, sink, wither (shifted clock), direct link, phone width, dark theme; then `CHANGELOG.md`, `docs/FEATURES.md`, close the spec and `ISSUES.md`. (after: test-2)
+- [x] [test] test-1: `ui/tests/livingPosts.test.ts`: marker (event, edit, absurd timestamp); slot and day mismatch ignored; one a day across logs; order of arrival does not matter; before the post, future, own, late; cap at 7 days; no return; 10 and 1,000 strangers give 1 day; stranger without Linfa; indexed Linfa equals `linfaOf`; hidden waterer; order key falls to `timestamp` at 24 h and never drops on a new watering; `checking` before the log loads, offline, then alive or withered; refresh bound and rotation. (after: core-5)
+- [x] [test] test-2: extend `logfold`, `moderationPolicy` (order of reasons, own post), `fediFeed` (card order with a risen post), `cliFeed`, `treeGraph`, `cardSig` and i18n tests; a flood case (5,000 stranger waterings, 500 posts) with a counter on Linfa runs, not on time. (after: ui-6)
+- [x] [test] test-3: `npm test`, `npm run build`, no diff under `contract/`, `log-contract/` or wasm; by hand in two browsers: publish, water, rise, sink, wither (shifted clock), direct link, phone width, dark theme; then `CHANGELOG.md`, `docs/FEATURES.md`, close the spec and `ISSUES.md`. (after: test-2)
+  > note (tester, 2027-01-01): all checks pass (2171 unit tests, build, 142 browser tests, two identities on a local Freenet 0.2.177 node), the docs are written. The two failures found in core-2 and core-3 were fixed afterwards, with tests.
 
 Outside this repository: the Liliput one-line fix above, released first.

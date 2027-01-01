@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_REPORTERS, RADICA_MAINTAINER } from "../src/types.ts";
-import { CHAT_REACTIONS, deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
+import { CHAT_REACTIONS, deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, foldWaterings, utcDay, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
 
 let n = 0;
 const entry = (author: string, ts: number, body: object): LogEntry => ({ author, id: `e${n++}`, ts, body: JSON.stringify(body), sig: "" });
@@ -1004,4 +1004,28 @@ test("logfold: presence keys (TASK-172): the newest 3 devices per person, never 
   assert.equal(stateSlotFor({ type: "presence", on: true }), stateSlotFor({ type: "presence", on: false }));
   const kept = compactLog(`inbox/${me}`, { old: e(bob, "d1", 1), new: e(bob, "d1", 2), other: e(bob, "d2", 1), carl: e(carl, "d1", 1) });
   assert.deepEqual(Object.keys(kept).sort(), ["carl", "new", "other"]);
+});
+
+test("logfold: waterings count only in the slot of their own signed UTC day; the slot and compactLog keep one a day (TASK-178)", () => {
+  const DAY = 86_400_000;
+  const water = (author: string, ts: number, postId: unknown, day: unknown = utcDay(ts)): LogEntry => {
+    const body = { type: "post_water", postId, day };
+    return { author, id: stateSlotFor(body)!, ts, body: JSON.stringify(body), sig: String(ts) };
+  };
+  const t = 20_000 * DAY;
+  const good = [water(user, t, "p1"), water(mallory, t + DAY - 1, "p1"), water(user, t + DAY, "p2")];
+  const bad = [
+    water(mallory, t, "p1", 20_001), // names another day
+    water(mallory, t, "p1", "20000"), // not a number
+    water(mallory, t, 7), // no post
+    { ...water(mallory, t, "p1"), id: "free" }, // not in a slot: it would allow many a day
+    { ...water(mallory, t, "p1"), body: "{" },
+    entry(mallory, t, { type: "post_dislike", postId: "p1", disliked: true }),
+  ];
+  assert.deepEqual(foldWaterings([...bad, ...good]), good.map((e) => ({ by: e.author, postId: JSON.parse(e.body).postId, ts: e.ts })));
+  // two on one day share the key the contract keeps the newest of; another day has its own
+  assert.equal(water(user, t, "p1").id, water(user, t + 5, "p2").id);
+  assert.notEqual(good[0].id, good[2].id);
+  const log = Object.fromEntries(good.map((e) => [`${e.author}:${e.id}`, e]));
+  assert.deepEqual(compactLog(`reactions/${owner}`, log), log);
 });

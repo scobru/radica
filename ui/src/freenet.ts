@@ -1960,12 +1960,16 @@ export class FreenetClient {
   /** Water a living post: one post a day (UTC), for good. False, and nothing sent, for my own post, when I already
    *  watered today or while another watering is under way; throws when it cannot be signed. */
   public async waterPost(postAuthor: string, postId: string): Promise<boolean> {
-    const today = utcDay(Date.now());
     if (this.watering || postAuthor === this.me) return false;
-    if (this.reactionWaterings().some(([, list]) => list.some((w) => w.by === this.me && utcDay(w.ts) === today))) return false;
     this.watering = true;
     try {
-      await this.logAppend(`${REACTIONS}${postAuthor}`, { type: "post_water", postId, day: today });
+      const log = `${REACTIONS}${postAuthor}`;
+      // what I watered on another device today is in this log, and a second entry would replace it. A log nobody ever
+      // wrote can take 45 s to say so: then there is nothing to lose, so not waited for
+      if (this.isConnected && !this.hasLoadedLog(log)) await Promise.race([this.refreshLog(log, true, true), new Promise((r) => setTimeout(r, 10_000))]);
+      const today = utcDay(Date.now());
+      if (this.reactionWaterings().some(([, list]) => list.some((w) => w.by === this.me && utcDay(w.ts) === today))) return false;
+      await this.logAppend(log, { type: "post_water", postId, day: today });
     } finally {
       this.watering = false;
     }
