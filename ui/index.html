@@ -410,7 +410,15 @@
             <button type="button" class="btn-secondary btn-sm" id="poll-remove-btn" title="Leave the poll out of this post">✕ Remove poll</button>
           </div>
 
+          <!-- A living post: what the author should know before publishing it (livingPosts.ts) -->
+          <div class="lv-note" id="living-note" role="status" hidden>
+            <div class="lv-note-title"><svg class="lv-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20C4 10 10 4 20 4C20 14 14 20 5 20Z"/><path class="vein" d="M3.5 21.5L14 10"/></svg><span>This post withers in 7 days</span></div>
+            <p>It stays alive only if people water it: each watering gives it up to one more day. Likes do not give it time, and you cannot water your own posts.</p>
+            <p>When it withers it disappears from Radica, but copies may remain on Freenet or the fediverse: do not use it for secrets.</p>
+          </div>
+
           <div class="composer-actions">
+            <button type="button" class="btn-secondary btn-sm btn-icon-text" id="living-toggle-btn" aria-pressed="false" aria-controls="living-note" title="It withers in 7 days unless people water it"><svg class="lv-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20C4 10 10 4 20 4C20 14 14 20 5 20Z"/><path class="vein" d="M3.5 21.5L14 10"/></svg><span>Living post</span></button>
             <button type="button" class="btn-secondary btn-sm" id="poll-toggle-btn" title="Add a FreePolls poll: the post text is the question">▤ Poll</button>
             <button class="btn-primary" id="publish-btn">Plant post</button>
           </div>
@@ -1900,6 +1908,18 @@
             <li><b>Ages</b>: seed, seedling, sapling, young tree, tree, elder tree, millennial tree, grove, forest, then a ring for every 1,000 Linfa more, without end. Lighter leaves are what grew in the last week. Once your plant reaches <b>sapling</b> (with replies or likes from your network), you can also plant and vote in the <b>🌱 Greenhouse</b> without a supporter badge.</li>
           </ul>
           <p><b>Repost</b> (under a post) shares it on your feed, with your own words if you add any. The author is told, and your reposts have their own tab on your profile. If the post shares a FreeTunes track, press <b>▶</b> inside the quote to play it.</p>
+        </details>
+
+        <details><summary>🍃 Living posts</summary>
+          <p>A <b>living post</b> withers 7 days after you publish it, unless people <b>water</b> it. A like says “I like it”, a watering says “this should stay”. To publish one, press <b>Living post</b> under the text of a thought, a moment or a poll. Normal posts never wither.</p>
+          <ul>
+            <li><b>You can water one post a day</b>, and a new day starts at midnight UTC. You cannot water your own posts or take a watering back. Your plant must be at least a <b>seedling</b> (1 Linfa).</li>
+            <li><b>A watering gives time</b>: a day if it comes from you or someone you follow, half a day from their friends, a little from strangers, who give one day at most all together. A post never has more than 7 days left. Everyone counts with their own network, so two people can see a different time.</li>
+            <li><b>It comes back up</b>: in <b>Recent</b>, a watered post rises, then sinks again within 24 hours.</li>
+            <li><b>Withered means gone from Radica</b>: its link and its reposts only say that it has withered. Yours stays in <b>My Posts</b>, marked <b>Withered</b>: delete it there to take it off the network.</li>
+            <li><b>Not for secrets</b>: copies may remain on Freenet, in older versions of Radica and in other apps. If your posts are also sent to the fediverse, the copy there does not wither.</li>
+            <li>On the <b>Tree</b>, a living post is a large leaf: yellow in its last day, with a flower if it was just watered.</li>
+          </ul>
         </details>
 
         <details><summary>📨 Message requests</summary>

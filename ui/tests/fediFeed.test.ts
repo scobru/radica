@@ -749,3 +749,11 @@ test("fediActor: names cut and cleaned, the key lowercased", () => {
   assert.equal(a.name.length, 200);
   assert.equal(a.url, "https://gts.example/Users/Gerda");
 });
+
+test("mergeTimeline: an old post lifted to the top does not pull the cards above it (TASK-178)", () => {
+  const posts = [{ id: "risen", timestamp: 1000 }, { id: "p2", timestamp: 2000 }];
+  const key = (p: { id: string; timestamp: number }) => (p.id === "risen" ? 3500 : p.timestamp);
+  const ids = (k?: typeof key) => mergeTimeline(posts, [card("c4", 4000), card("c3", 3000), card("c1", 1500)], F(), k).map((e) => (e.kind === "post" ? e.post.id : e.item.entryId));
+  assert.deepEqual(ids(key), ["c4", "risen", "c3", "p2", "c1"]);
+  assert.deepEqual(ids(), ["c4", "c3", "c1", "risen", "p2"]);
+});

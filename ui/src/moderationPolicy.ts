@@ -2,6 +2,7 @@
 // reported posts/media, AI holds, hidden communities, and DOM-free report dispatch.
 // Zero DOM or WASM dependencies so both the web app and Terminal chat (`ui/cli`) share one source of truth.
 import { fediReportMeta, isFediKey, type FediReportMeta } from "./fediKeys.ts";
+import type { LivingFields } from "./livingPosts.ts";
 import { mediaRef, mediaUris } from "./media.ts";
 import { parseBlobVideoRef, videoRef } from "./videoRefs.ts";
 import { RADICA_MAINTAINER, type Comment, type Community, type Post } from "./types.ts";
@@ -38,7 +39,10 @@ export interface ModerationActionSink {
   ): Promise<void>;
 }
 
-export type HiddenReason = "author" | "reported" | "community" | null;
+export type HiddenReason = "author" | "reported" | "community" | "withered" | null;
+
+/** What a decision about a post needs: who and what it is, and whether it is a living one (`isWithered`). */
+type PolicyPost = LivingFields & Pick<Post, "media_uri" | "caption" | "community_id">;
 
 export interface ModerationPolicy {
   me: string;
@@ -51,7 +55,7 @@ export interface ModerationPolicy {
   isAuthorHidden(pubkey: string): boolean;
   isTargetReported(target: string): boolean;
   isPostHidden(
-    post: Pick<Post, "id" | "author" | "media_uri" | "caption" | "community_id">,
+    post: PolicyPost,
     opts?: { checkCommunity?: boolean },
   ): HiddenReason;
   isCommentHidden(comment: Pick<Comment, "id" | "author">): boolean;
@@ -126,6 +130,8 @@ export function buildModerationPolicy(opts: {
   logs: ModerationLogSource;
   knownPosts?: Iterable<Post>;
   defaultCurator?: string;
+  /** A living post nobody kept alive (`LivingPosts.isGone`): the last reason asked, and the only one for my own posts. */
+  isWithered?: (post: LivingFields) => boolean;
 }): ModerationPolicy {
   const me = opts.me || "";
   const defaultCurator = opts.defaultCurator ?? RADICA_MAINTAINER;
@@ -157,10 +163,11 @@ export function buildModerationPolicy(opts: {
   const isTargetReported = (target: string): boolean => reportedTargets.has(target);
 
   const isPostHidden = (
-    post: Pick<Post, "id" | "author" | "media_uri" | "caption" | "community_id">,
+    post: PolicyPost,
     checkOpts?: { checkCommunity?: boolean },
   ): HiddenReason => {
-    if (me && post.author === me) return null;
+    const withered = () => (opts.isWithered?.(post) ? "withered" : null);
+    if (me && post.author === me) return withered();
     if (hiddenAuthors.has(post.author)) return "author";
     if (checkOpts?.checkCommunity && post.community_id && hiddenCommunities.has(post.community_id)) return "community";
     if (reportedTargets.has(`${post.author}:${post.id}`)) return "reported";
@@ -168,7 +175,7 @@ export function buildModerationPolicy(opts: {
       const mh = postMediaHash(post);
       if (mh && reportedMedia.has(mh)) return "reported";
     }
-    return null;
+    return withered();
   };
 
   const isCommentHidden = (comment: Pick<Comment, "id" | "author">): boolean => {

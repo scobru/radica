@@ -1,4 +1,5 @@
 // The feed in the terminal chat: which posts to show, and how a post reads in a line. Pure, so a test can drive it.
+import type { LifeState } from "../src/livingPosts.ts";
 import type { Comment, Post } from "../src/types.ts";
 
 /** What decides whether I see a post: my own list, the lists I trust (Radica's default among them), the AI helper's holds. */
@@ -10,12 +11,16 @@ export interface FeedFilter {
   blocked: (pubkey: string) => boolean;
   /** `<author>:<post id>` reported by me or by a trusted curator, or held by the AI helper. */
   reported: Set<string>;
+  /** The state of a living post, null for a normal one. */
+  life?: (post: Post) => LifeState | null;
 }
 
 /** Newest first, without hidden or blocked authors, reported or held posts, and sensitive (NSFW) ones: a terminal shows no
- *  media. My own posts always stay: an author sees their own, as in the app. */
-export function visiblePosts(posts: Post[], f: FeedFilter): Post[] {
+ *  media. My own posts always stay: an author sees their own, as in the app. A withered living post is gone, mine too;
+ *  `keepGone` (/feed me) lists it. */
+export function visiblePosts(posts: Post[], f: FeedFilter, keepGone = false): Post[] {
   return posts
+    .filter((p) => keepGone || (f.life?.(p) ?? "alive") === "alive")
     .filter((p) => p.author === f.me || (!f.hidden.has(p.author) && !f.blocked(p.author) && !f.reported.has(`${p.author}:${p.id}`) && !p.is_nsfw))
     .sort((a, z) => z.timestamp - a.timestamp);
 }
@@ -33,7 +38,8 @@ const stamp = (ts: number) => new Date(ts).toISOString().slice(0, 16).replace("T
 export function postItem(n: number, p: Post, who: string, caption: string, mask: (t: string) => string, f: FeedFilter, max = 600) {
   const text = mask(caption).replace(/\s+/g, " ").trim();
   const comments = visibleComments(p, f).length;
-  const extras = [p.media_uri ? "media" : "", comments ? `${comments} comments` : ""].filter(Boolean);
+  const life = f.life?.(p);
+  const extras = [life === "withered" ? "withered" : life === "checking" ? "past its 7 days, waterings not read yet" : "", p.media_uri ? "media" : "", comments ? `${comments} comments` : ""].filter(Boolean);
   return { time: `${n}. ${stamp(p.timestamp)}`, who, mine: p.author === f.me, text: text.length > max ? `${text.slice(0, max)}…` : text, note: extras.join(", ") || undefined };
 }
 

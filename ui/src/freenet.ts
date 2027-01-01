@@ -56,7 +56,7 @@ import { createVisoLookup } from "./visoLookup.ts";
 import { cleanWallets, type Wallets } from "./wallets.ts";
 import { CURRENT, BEFORE_DM_SPLIT } from "./legacy.ts";
 import { explorePeerKeys } from "./circleMode.ts";
-import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldPostAlts, MAX_ALT_CHARS, MAX_POST_PICTURES, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, foldPresenceKeys, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
+import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, foldWaterings, utcDay, type Watering, type RsvpStatus, foldPostEdits, foldPostAlts, MAX_ALT_CHARS, MAX_POST_PICTURES, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, foldPresenceKeys, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
 import { createPresence, PRESENCE_TICK_MS, type Standing } from "./presence.ts";
@@ -67,6 +67,7 @@ import { assertNoLinkCode, PrivateRoomManager } from "./privateRooms.ts";
 import { BRIDGE_BADGES_LOG, bridgeAccounts, trustedLinks, verifiedBridgeBadges, type BridgeAccount, type BridgeBadges, type BridgeNet } from "./bridge.ts";
 import { isRoomControlEntry } from "./publicRooms.ts";
 import { shouldRefreshKeys } from "./chatSend.ts";
+import { livingUntil } from "./livingPosts.ts";
 import { shouldFetch, ownInboxPollDue, LIVE_RECHECK_MS, REFRESH_EVERY_MS, type Change } from "./refresh.ts";
 import { lightFeedAsync } from "./feedlight.ts";
 import { parseSite, resolveSiteCode, siteKey, type DeltaSite } from "./delta.ts";
@@ -174,6 +175,7 @@ import {
 } from "./secretChatTransport.ts";
 
 const localStorage = safeStorage;
+const REACTIONS = "reactions/";
 
 /** TASK-118: the phone book, one `hello` per author (a state slot). It replaces `directory`, which kept every hello and
  *  grew past what a fresh node validates in 5 s; `directory` is still read where a node can, never written. */
@@ -292,7 +294,8 @@ export class FreenetClient {
       this.applyLog(name);
       this.notifyListeners();
     },
-    onLoaded: (name) => {
+    onLoaded: (name, first) => {
+      if (first && name.startsWith(REACTIONS)) this.notifyListeners(); // a living post may wait for it, even when it changed nothing
       // an inbox that loaded empty never reaches applyLog: it still counts as seeded, so a later first dm_ref forces its dm/ read
       if (this.me && name === `inbox/${this.me}`) {
         this.dmRefSeeded = true;
@@ -1961,6 +1964,44 @@ export class FreenetClient {
     return disliked;
   }
 
+  private reactionsChanges = 0;
+  /** Goes up whenever a held `reactions/` log changes. */
+  public get reactionsVersion(): number {
+    return this.reactionsChanges;
+  }
+
+  /** The waterings in every held `reactions/` log, as `[post author, waterings]`; only changed logs are read again. */
+  public reactionWaterings(): [string, Watering[]][] {
+    return localStorage
+      .keys()
+      .filter((k) => k.startsWith(`freenet_log_${REACTIONS}`))
+      .map((k) => {
+        const author = k.slice(`freenet_log_${REACTIONS}`.length);
+        return [author, this.logs.memo(`${REACTIONS}${author}`, `water:${author}`, foldWaterings)];
+      });
+  }
+
+  private watering = false;
+  /** Water a living post: one post a day (UTC), for good. False, and nothing sent, for my own post, when I already
+   *  watered today or while another watering is under way; throws when it cannot be signed. */
+  public async waterPost(postAuthor: string, postId: string): Promise<boolean> {
+    if (this.watering || postAuthor === this.me) return false;
+    this.watering = true;
+    try {
+      const log = `${REACTIONS}${postAuthor}`;
+      // what I watered on another device today is in this log, and a second entry would replace it. A log nobody ever
+      // wrote can take 45 s to say so: then there is nothing to lose, so not waited for
+      if (this.isConnected && !this.hasLoadedLog(log)) await Promise.race([this.refreshLog(log, true, true), new Promise((r) => setTimeout(r, 10_000))]);
+      const today = utcDay(Date.now());
+      if (this.reactionWaterings().some(([, list]) => list.some((w) => w.by === this.me && utcDay(w.ts) === today))) return false;
+      await this.logAppend(log, { type: "post_water", postId, day: today });
+    } finally {
+      this.watering = false;
+    }
+    this.notifyListeners();
+    return true;
+  }
+
   /** Like or unlike a comment on Freenet via the post author's reactions log. */
   public async toggleCommentLike(
     identity: UserIdentity,
@@ -2018,6 +2059,7 @@ export class FreenetClient {
 
   /** Rebuild the local chat lists, notifications and rooms a log feeds. Communities are folded on read. */
   private applyLog(name: string): void {
+    if (name.startsWith(REACTIONS)) this.reactionsChanges++;
     const entries = this.logEntries(name);
     if (name === `inbox/${this.me}`) {
       const inboxNotif = this.inboxNotifState();
@@ -2444,7 +2486,9 @@ export class FreenetClient {
     communityId?: string,
     isNsfw?: boolean,
     nsfwScore?: number,
-    powProof?: PoWProof
+    powProof?: PoWProof,
+    /** A living post (TASK-178), marked by its `event_date`; not for events. */
+    living = false
   ): Promise<Post> {
     // the proof was ground against its own timestamp, which the post must then carry
     const timestamp = powProof ? Number(powProof.challenge.split(":").pop()) : Date.now();
@@ -2457,7 +2501,7 @@ export class FreenetClient {
       community_id: communityId,
       media_uri: mediaUri && (await Promise.all(mediaUris(mediaUri).map((u) => this.mediaRefOf(u)))).join(" "),
       location,
-      event_date: eventDate,
+      event_date: living && category !== "event" ? livingUntil(timestamp) : eventDate,
       is_nsfw: !!isNsfw,
       timestamp,
       sig: "",

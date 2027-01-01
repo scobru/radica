@@ -535,3 +535,25 @@ test("treeGraph: posts from overflow communities beyond MAX_BOUGHS fall back to 
   assert.equal(dropped1?.boughId, comms[0].id, "9th community post falls back to busiest bough");
   assert.equal(dropped2?.boughId, comms[0].id, "10th community post falls back to busiest bough");
 });
+
+test("treeGraph: a living post is a large leaf in its draggable node, yellow in its last day, with a flower when just watered (TASK-178)", () => {
+  const life = (left: number, wateredAt: number | null): Life => ({ state: "alive", end: NOW + left, left, waterers: [], wateredAt, mine: false });
+  const lives: Record<string, Life> = { p1: life(50 * HOUR, NOW - HOUR), p2: life(5 * HOUR, NOW - 30 * HOUR) };
+  const model = buildTreeGraph({ posts: POSTS, communities: [COMM], peers: PEERS, myPubkey: ME, myName: "You", now: NOW, lifeOf: (p) => lives[p.id] ?? null });
+  assert.deepEqual(Object.fromEntries(model.posts.map((p) => [p.id, p.life])), { p1: { dry: false, bloom: true }, p2: { dry: true, bloom: false }, p3: null });
+  const svg = renderTreeSvg(model, null);
+  const node = (id: string) => svg.match(new RegExp(`<g data-sim="\\d+"[^>]*data-node-type="post" data-post-id="${id}".*?<title>`, "s"))![0];
+  assert.match(node("p1"), /tree-life-leaf"/);
+  assert.match(node("p1"), /tree-life-flower/);
+  assert.match(node("p1"), /tree-post-count[^>]*>2</);
+  assert.match(node("p2"), /tree-life-leaf dry"/);
+  assert.doesNotMatch(node("p2"), /tree-life-flower|tree-post-bud/);
+  assert.match(node("p3"), /tree-post-bud/);
+  assert.doesNotMatch(svg, /NaN|undefined/);
+
+  const parts = (button: string) => () => ({ strip: "<i>strip</i>", button });
+  const insp = (button: string) => renderTreeInspectorHtml(model, { type: "post", postId: "p1", author: ALICE }, POSTS, [COMM], (k) => k, parts(button));
+  assert.match(insp("<button>Water</button>"), /<i>strip<\/i>.*<button>Water<\/button>.*btn-secondary btn-sm" data-tree-open-post/s);
+  assert.match(insp('<button aria-disabled="true">Tomorrow</button>'), /btn-primary btn-sm" data-tree-open-post/);
+  assert.match(renderTreeInspectorHtml(model, null, POSTS, [COMM], (k) => k), /Large leaf: a living post.*Yellow leaf/s);
+});

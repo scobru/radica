@@ -12,9 +12,11 @@ import { contactCardText, parseContactCard } from "../src/contactCard.ts";
 import { fromBase58 } from "../src/base58.ts";
 import { resolveLocalSeedInput } from "../src/nostrImport.ts";
 import { maskProfanity, personalDataIn } from "../src/moderation.ts";
-import { buildModerationPolicy, resolveModerationCurators, setHiddenUser } from "../src/moderationPolicy.ts";
+import { buildModerationPolicy, readTrustedCurators, resolveModerationCurators, setHiddenUser } from "../src/moderationPolicy.ts";
 import { solvePoW, POST_POW_BITS } from "../src/pow.ts";
 import { OTHER_DEVICE, UNREADABLE } from "../src/secretChatTransport.ts";
+import { createLivingPosts } from "../src/livingPosts.ts";
+import { WebOfTrust } from "../src/wot.ts";
 import { type ChatMessage, type Post, type UserIdentity } from "../src/types.ts";
 import { startTui, type TuiMsg, type TuiState } from "./tui.ts";
 import { postDetail, postItem, postLine, visiblePosts, type FeedFilter } from "./feed.ts";
@@ -176,6 +178,29 @@ async function feedFilter(): Promise<FeedFilter> {
     reported: policy.reportedTargets,
   };
 }
+
+// one for the whole run, so a log that never answers does not take a place in every /feed
+const livingIn = { posts: [] as Post[], wot: new WebOfTrust("", []), blocked: (_pk: string): boolean => false };
+const living = createLivingPosts({
+  logs: () => freenet.reactionWaterings(),
+  version: () => freenet.reactionsVersion,
+  hasLoaded: (pk) => freenet.hasLoadedLog(`reactions/${pk}`),
+  wot: () => livingIn.wot,
+  hidden: () => livingIn.blocked,
+  posts: () => livingIn.posts,
+  me: () => me?.pubkey ?? "",
+});
+/** The state of the living posts among `posts`, after one bounded read of their authors' `reactions/` logs. */
+async function livingStates(posts: Post[], f: FeedFilter): Promise<FeedFilter["life"]> {
+  const { following } = await freenet.getFeed(f.me);
+  livingIn.posts = posts;
+  livingIn.blocked = f.blocked;
+  // shortcut: supporters, GhostKeys and Viso humans outside my follows weigh as strangers here, until the terminal checks their proofs
+  livingIn.wot = new WebOfTrust(f.me, following, readTrustedCurators(safeStorage), (pk) => freenet.followingOf(pk));
+  const reads = Promise.allSettled(living.logsToRefresh().map((l) => freenet.refreshLog(l)));
+  if (posts.some((p) => living.life(p)?.state === "checking")) await settle(reads, 15000); // the others show already
+  return (p) => living.life(p)?.state ?? null;
+}
 const settle = (p: Promise<unknown>, ms: number) => Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
 
 async function showFeed(what: string): Promise<void> {
@@ -204,8 +229,9 @@ async function showFeed(what: string): Promise<void> {
     await freenet.refresh(pk, true, true);
     posts = Object.values((await freenet.getFeed(pk)).posts);
   }
+  f.life = await livingStates(posts, f);
   lastFilter = f;
-  allPosts = visiblePosts(posts, f);
+  allPosts = visiblePosts(posts, f, what === "me");
   feedLimit = 30;
   renderFeed();
 }

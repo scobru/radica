@@ -26,7 +26,8 @@ export interface LogStoreDeps {
   identity: () => Pick<UserIdentity, "pubkey" | "sign" | "cert"> | null;
   onApplied: (name: string) => void;
   onChanged: (name: string) => void;
-  onLoaded?: (name: string) => void;
+  /** `name` was read from the network; `first`: for the first time this session. */
+  onLoaded?: (name: string, first: boolean) => void;
   onPostTake?: (name: string) => void;
   /** Every local entry of `name` is on the network (a push went through, or a fetch found nothing missing). */
   onSynced?: (name: string) => void;
@@ -148,6 +149,12 @@ export class LogStore {
     this.loadedLogs.add(name);
   }
 
+  private loaded(name: string): void {
+    const first = !this.loadedLogs.has(name);
+    this.loadedLogs.add(name);
+    this.deps.onLoaded?.(name, first);
+  }
+
   public dispose(): void {
     for (const timer of this.retryTimers.values()) this.cancelRetry(timer);
     this.retryTimers.clear();
@@ -233,8 +240,7 @@ export class LogStore {
     try {
       const remote = (await this.deps.net.get<{ entries: Record<string, LogEntry> }>(`log:${name}`, urgent))?.entries ?? {};
       await this.take(name, remote);
-      this.loadedLogs.add(name);
-      this.deps.onLoaded?.(name);
+      this.loaded(name);
     } catch (e) {
       // Allow quick retry (~5s) after a transient fetch timeout instead of hiding logs for a full minute.
       this.lastRefresh.set(name, this.now() - REFRESH_EVERY_MS + TRANSIENT_RETRY_OFFSET_MS);
@@ -253,8 +259,7 @@ export class LogStore {
       if (remote) {
         this.lastRefresh.set(name, this.now());
         await this.take(name, remote);
-        this.loadedLogs.add(name);
-        this.deps.onLoaded?.(name);
+        this.loaded(name);
         return;
       }
     } catch (e) {
