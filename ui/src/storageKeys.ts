@@ -98,6 +98,7 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_chat_sidebar_w", durable: true },
 
   // Non-secret per-device settings and caches (listed for the record: not sensitive, not durable, not hash-safe)
+  { prefix: "radica_vertical_videos" }, // verticalVideos.ts: media URIs of the videos Tube leaves to Moments
   { prefix: "radica_fedlink_bridge" }, // fedlinkConfig.ts: the chosen fedlink bridge {domain, key}; absent = default
   { prefix: "radica_fedlink_media" },
   { prefix: "radica_radio_in_app" }, // sporeRadio.ts: "1" = Listen in Radica through rtc-node (the IP warning was accepted) // fedlinkConfig.ts: "1" = load fediverse pictures without asking

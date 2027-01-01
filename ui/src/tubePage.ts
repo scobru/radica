@@ -1,4 +1,4 @@
-// Tube page (TASK-122): every post video as a grid, All / Following, and one author's videos (channel).
+// Tube page (TASK-122): the post videos that are not vertical as a grid, All / Following, and one author's videos (channel).
 // Watching opens the single post view in watch mode (main.ts), so player, caption and comments are the feed's own.
 import { escapeHtml as esc } from "./html.ts";
 import { filterVideoReels, videoTitle } from "./reels.ts";
@@ -14,6 +14,7 @@ export interface TubePageDeps {
   getReportedTargets: () => Set<string>;
   getReportedMedia: () => Set<string>;
   getFollowing: () => Set<string>;
+  getVerticalVideos: () => ReadonlySet<string>;
   getCaption: (post: Post) => string;
   getAuthorName: (pubkey: string) => string;
   getAuthorAvatar: (pubkey: string) => string;
@@ -50,6 +51,7 @@ export function createTubePage(deps: TubePageDeps) {
       following: deps.getFollowing(),
       onlyFollowing: !channel && tab === "following",
       author: channel ?? undefined,
+      skip: deps.getVerticalVideos(),
     });
     const rows = list.map((p) => {
       const name = deps.getAuthorName(p.author);
