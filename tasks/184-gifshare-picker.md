@@ -205,12 +205,45 @@ above, including all of `main.ts` and `gifPicker.ts`; test has `ui/tests/`, `ui/
 - [x] [core] core-2: `analyzeImageFile` samples GIF frames; `sampleFrames`
 - [x] [core] core-3: `postImageDataUri` and the exported cap in `avatar.ts`; `mediaRefOf` refuses an oversize inline fallback
 - [x] [ui] ui-1: GIFShare tab, scanned tiles, states, download, footer in `gifPicker.ts`, with CSS and strings (after: core-1 to run; the interface is enough to start)
-- [x] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
+- [ ] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
+  > fail: `e2e/i18n.spec.ts:34` "every fixed text … is translated": `it index.html: GIF` (and de, es, fr, pt). The text of `#composer-gif-btn` and `#ml-comp-gif-btn` is not in the catalogues; passes on master. If a key is added, `i18nBuild.test.ts` goes from 3549 to 3550.
 - [x] [ui] ui-3: `updates.ts` entry (2027-01-01) and the `#guide-modal` item with its 5 translations (after: ui-2)
-- [ ] [test] test-1: `tests/gifshare.test.ts`: the 4 key vectors; list order, caps, deleted, video, oversize and malformed entries; one shard failing vs all; preview with magic, without, truncated, empty; file with wrong hash, wrong size, unknown type; verdict thresholds. `sampleFrames` in `moderation.test.ts`; oversize inline fallback throws (after: core-1, core-2, core-3)
-- [ ] [test] test-2: update what the change moves: `i18nBuild.test.ts` key counts (3540 and 313 today), `getContract` in the `openGifPicker` call of `e2e/popup-focus.spec.ts`; a source check that `gifPicker.ts` scans a preview before creating its image (after: ui-3)
-- [ ] [test] test-3: `e2e/gifshare.spec.ts`: stub `freenet.appContract` (as `freetunes-feed.spec.ts`) and the scanner (as `moderation.spec.ts`); list, search, blur, drop, scanner down, unreachable, footer; a pick in a comment and in the composer in both layouts; a GIF after a video; an animated GIF keeps its exact bytes in the post (after: ui-2)
+- [x] [test] test-1: `tests/gifshare.test.ts`: the 4 key vectors; list order, caps, deleted, video, oversize and malformed entries; one shard failing vs all; preview with magic, without, truncated, empty; file with wrong hash, wrong size, unknown type; verdict thresholds. `sampleFrames` in `moderation.test.ts`; oversize inline fallback throws (after: core-1, core-2, core-3)
+- [x] [test] test-2: update what the change moves: `i18nBuild.test.ts` key counts (3540 and 313 today), `getContract` in the `openGifPicker` call of `e2e/popup-focus.spec.ts`; a source check that `gifPicker.ts` scans a preview before creating its image (after: ui-3)
+- [x] [test] test-3: `e2e/gifshare.spec.ts`: stub `freenet.appContract` (as `freetunes-feed.spec.ts`) and the scanner (as `moderation.spec.ts`); list, search, blur, drop, scanner down, unreachable, footer; a pick in a comment and in the composer in both layouts; a GIF after a video; an animated GIF keeps its exact bytes in the post (after: ui-2)
 - [ ] [test] test-4: `npm test`, `npm run build`, e2e; `CHANGELOG.md`, `docs/FEATURES.md`, `docs/ECOSYSTEM.md`; close the spec (after: test-1, test-2, test-3)
+  > waits for ui-2. Done: docs, changelog, build, `npm test` 2219/2219, e2e 113/115 (the other failure, `communities.spec.ts:176`, also fails on master, 5 of 5).
+
+## Addendum: Messenger and stricter GIFs (2027-01-01)
+Maintainer, 2027-01-01, answered "ok" to: add a **GIF** entry to the Messenger's attach menu in this PR, and refuse GIFs the
+scanner rates 50% or more in chats and comments, which have no blur. Photos keep their thresholds. This replaces
+"the Messenger" in Out of scope.
+
+10. The attach menu (one composer for private chats, groups, community chats and rooms) has **GIF**, which opens the same
+    picker. The choice is staged like a photo and sent encrypted as today (`[radica-cm1:img:image/gif:…]`, no new format).
+11. A GIF stays animated in chat when it is at most `MAX_CHAT_MEDIA_PLAIN` and the browser has `ImageDecoder`, also when
+    picked from the device, pasted or dropped; otherwise it is a still, as today.
+12. In chats and comments a GIF, or any item picked from GIFShare, rated `NSFW_SENSITIVE` or more is refused with "This GIF may
+    be sensitive, and it cannot be blurred here." Radica's own stock GIFs keep the 80% limit: the scanner rates 4 of 12
+    harmless ones over 50%. Posts keep blur as they are.
+
+### Interface
+```ts
+// moderation.ts (core): a 4th toast text when limit <= score < NSFW_BLOCK; default unchanged for every other caller
+checkUploadImage(file, scan?, limit = NSFW_BLOCK)
+// chatMedia.ts (core): GIF bytes kept (requirement 11); default limit is NSFW_SENSITIVE for image/gif, else NSFW_BLOCK
+prepareChatImageFile(file, scan?, limit?)
+```
+UI: `messengerShell.ts` item `data-attach="gif"` after the photo one (hidden when `!heavyAvailable("assets")`), handled in
+`messengerChat.ts`: `openGifPicker` (dependency `getContract`), dropped if the conversation changed while the picker was
+open. `File` -> `stageChatImage` with `NSFW_SENSITIVE`; `./gifs/…` -> fetched as a `File` as in `stageComposerGif` (share the
+helper) with `NSFW_BLOCK`; a link -> added to the message text. `main.ts` `stageCommentFile`: limit `NSFW_SENSITIVE` for
+`image/gif` and for picks from GIFShare. Catalogue keys `GIF` (also fixes the i18n e2e failure), and the new toast. Update
+the `updates.ts` entry and the Guide item, in every language, to name the Messenger and the refusal.
+
+- [ ] [core] core-4: `checkUploadImage` limit, `prepareChatImageFile` keeps GIFs
+- [ ] [ui] ui-4: attach menu GIF, `stageChatImage` limit, comment limit, `GIF` key, texts (after: core-4)
+- [ ] [test] test-5: unit and e2e for requirements 10-12 (private chat and a group or room; animated bytes received unchanged; 50-80% refused in chat and comment, stock GIF and photo at 60% accepted); key counts; i18n e2e; docs and changelog (after: ui-4)
 
 ## Status
 🟡 IN_PROGRESS

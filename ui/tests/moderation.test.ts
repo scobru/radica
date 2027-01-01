@@ -284,3 +284,61 @@ test("retry: not offered on a flagged or passed picture, nor where the scanner c
     delete nav.deviceMemory;
   }
 });
+
+// ---- TASK-184: a GIF is scanned on several frames ----
+test("sampleFrames: first to last, evenly, at most six, no frame twice", async () => {
+  const { sampleFrames } = await import("../src/moderation.ts");
+  assert.deepEqual(sampleFrames(0), []);
+  assert.deepEqual(sampleFrames(1), [0]);
+  assert.deepEqual(sampleFrames(2), [0, 1]);
+  assert.deepEqual(sampleFrames(6), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(sampleFrames(101), [0, 20, 40, 60, 80, 100]);
+  assert.deepEqual(sampleFrames(10, 1), [0]);
+  for (let n = 2; n < 200; n++) {
+    const s = sampleFrames(n);
+    assert.equal(new Set(s).size, Math.min(n, 6), `${n}`);
+    assert.deepEqual([s[0], s.at(-1)], [0, n - 1], `${n}`);
+  }
+});
+
+test("a GIF takes the worst of its frames, stops at a blocked one, and fails closed when it cannot be decoded", async () => {
+  const GIF = new Blob([new Uint8Array([1])], { type: "image/gif" });
+  let scores: number[] = [], seen: number[] = [], open = 0, broken = false;
+  G.ImageDecoder = class {
+    tracks = { ready: Promise.resolve(), selectedTrack: { frameCount: scores.length } };
+    completed = Promise.resolve();
+    constructor() { open++; }
+    async decode({ frameIndex }: { frameIndex: number }) {
+      if (broken) throw new Error("bad frame");
+      open++;
+      return { image: { frameIndex, close: () => open-- } };
+    }
+    close() { open--; }
+  };
+  const analyze = async (f: { frameIndex?: number }) => {
+    if (f.frameIndex !== undefined) seen.push(f.frameIndex);
+    const score = scores[f.frameIndex ?? 0];
+    return { score, isNSFW: score >= 0.5, regions: {} };
+  };
+  try {
+    await scannerPage(DEV, async () => ({ analyze }), async (m) => {
+      const run = async (s: number[], file = GIF) => (scores = s, seen = [], await m.analyzeImageFile(file));
+      assert.equal((await run([0.1, 0.1, 0.6, 0.2])).score, 0.6);
+      assert.deepEqual(seen, [0, 1, 2, 3]);
+      assert.equal((await run([0.1, 0.9, 0.95])).score, 0.9);
+      assert.deepEqual(seen, [0, 1]);
+      assert.match((await m.checkUploadImage(GIF)).block ?? "", /adult content/);
+      assert.equal((await run([])).unverified, true);
+      broken = true;
+      assert.equal((await run([0.1])).unverified, true);
+      assert.match((await m.checkUploadImage(GIF)).block ?? "", /cannot be verified/);
+      assert.equal(open, 0, "decoder and frames are closed");
+      assert.equal((await run([0.3], PIC as Blob)).score, 0.3); // other pictures: one scan, no decoder
+      assert.deepEqual(seen, []);
+      delete G.ImageDecoder;
+      assert.equal((await run([0.2, 0.9])).score, 0.2); // no ImageDecoder: the first frame, as before
+    });
+  } finally {
+    delete G.ImageDecoder;
+  }
+});
