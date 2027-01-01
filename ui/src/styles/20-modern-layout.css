@@ -92,10 +92,7 @@ body.messenger-mode .updates-layout-teaser {
   color: var(--text-main);
 }
 
-/* Reveal Modern-only pieces strictly when active */
-html[data-ui="modern"] body:not(.messenger-mode) .ml-only:not([hidden]) {
-  display: revert !important;
-}
+/* Keep [hidden] authoritative inside Modern mode */
 html[data-ui="modern"] body:not(.messenger-mode) [hidden] {
   display: none !important;
 }
@@ -379,6 +376,17 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
     border-right: 1px solid var(--border);
     padding-right: 20px;
   }
+  html[data-ui="modern"] body:not(.messenger-mode) #feed-view > .feed-head,
+  html[data-ui="modern"] body:not(.messenger-mode) #feed-view > #feed-search-freenet {
+    display: none !important;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-sidebar-top:not([hidden]) {
+    display: flex !important;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
 }
 
 /* Tablet tightening */
@@ -390,8 +398,6 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
 }
 
 /* ---- Idea 1: Sticky scope bar + compact filter popover ---- */
-html[data-ui="modern"] body:not(.messenger-mode) #feed-view > .feed-head,
-html[data-ui="modern"] body:not(.messenger-mode) #feed-view > #feed-search-freenet,
 html[data-ui="modern"] body:not(.messenger-mode) #feed-view > .feed-sort-nav,
 html[data-ui="modern"] body:not(.messenger-mode) #feed-view > .cat-filters,
 html[data-ui="modern"] body:not(.messenger-mode) #feed-view > #trending-tags {
@@ -421,7 +427,7 @@ html[data-ui="modern"] body:not(.messenger-mode) #scope-myposts-btn,
 html[data-ui="modern"] body:not(.messenger-mode) #scope-saved-btn {
   display: none !important;
 }
-html[data-ui="modern"] body:not(.messenger-mode) .ml-scope-more-wrap:not([hidden]),
+html[data-ui="modern"] body:not(.messenger-mode):not(.guest-mode) .ml-scope-more-wrap:not([hidden]),
 html[data-ui="modern"] body:not(.messenger-mode) .ml-filter-wrap:not([hidden]) {
   display: inline-flex !important;
   position: relative;
@@ -632,13 +638,6 @@ html[data-ui="modern"] body:not(.messenger-mode) #ml-compose-modal-body .compose
 /* ---- Idea 4: Discovery right sidebar ---- */
 html[data-ui="modern"] body:not(.messenger-mode) .sidebar > .profile-preview {
   display: none !important;
-}
-html[data-ui="modern"] body:not(.messenger-mode) .ml-sidebar-top:not([hidden]) {
-  display: flex !important;
-  flex-direction: column;
-  gap: 10px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
 }
 html[data-ui="modern"] body:not(.messenger-mode) .ml-search-box {
   position: relative;
@@ -1068,7 +1067,7 @@ html[data-ui="modern"] body:not(.messenger-mode) #ml-dock-input {
   font-size: 0.82rem;
 }
 
-/* Mobile Modern overrides: keep bottom rail clean */
+/* Mobile Modern overrides: keep bottom rail, header, scope bar, popovers, and composer clean */
 @media (max-width: 768px) {
   html[data-ui="modern"] body:not(.messenger-mode) .ml-brand-wordmark,
   html[data-ui="modern"] body:not(.messenger-mode) #ml-rail-home-btn,
@@ -1076,8 +1075,60 @@ html[data-ui="modern"] body:not(.messenger-mode) #ml-dock-input {
   html[data-ui="modern"] body:not(.messenger-mode) #ml-rail-profile-btn,
   html[data-ui="modern"] body:not(.messenger-mode) #ml-more-popover,
   html[data-ui="modern"] body:not(.messenger-mode) #ml-rail-compose-btn,
-  html[data-ui="modern"] body:not(.messenger-mode) .ml-rail-profile-wrap {
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-rail-profile-wrap,
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-chat-dock,
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-sidebar-top {
     display: none !important;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .feed-scope-nav {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 4px;
+    padding: 2px 0 6px;
+    max-width: 100%;
+    overflow: visible;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .feed-scope-nav .scope-btn {
+    padding: 8px 6px;
+    font-size: 0.82rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-scope-plus-btn {
+    width: 28px;
+    height: 28px;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-filter-wrap {
+    margin-left: auto;
+    max-width: 100%;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-filter-btn {
+    padding: 5px 10px;
+    font-size: 0.74rem;
+    max-width: 100%;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-filter-popover:not([hidden]) {
+    width: min(260px, calc(100vw - 24px));
+    right: 0;
+    left: auto;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) #ml-scope-more-popover:not([hidden]) {
+    max-width: calc(100vw - 24px);
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-badge-popover:not([hidden]) {
+    max-width: min(250px, calc(100vw - 32px));
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) #ml-composer-dest-select {
+    max-width: 130px;
+    font-size: 0.75rem;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-tool-btn {
+    width: 32px;
+    height: 32px;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .gram-card:not(.fedi-card) .gram-actions .post-more {
+    top: 8px;
+    right: 0;
   }
 }
 

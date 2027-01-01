@@ -181,6 +181,25 @@ test("modernLayout: index.html, CSS scoping, and dock Layer 3 / IME wiring are i
   assert.match(css, /\.ml-beta-pill\s*\{/);
   assert.match(css, /html\[data-ui="modern"\] body:not\(\.messenger-mode\)/);
 
+  const modernCss = read("../src/styles/20-modern-layout.css");
+  assert.doesNotMatch(
+    modernCss,
+    /\.ml-only:not\(\[hidden\]\)\s*\{\s*display:\s*revert/,
+    "blanket .ml-only revert leaks desktop elements onto mobile/guest views",
+  );
+  const desktopBlock = modernCss.match(/@media\s*\(min-width:\s*769px\)\s*\{[\s\S]*?\n\}/)?.[0] ?? "";
+  assert.ok(
+    desktopBlock.includes("#feed-view > .feed-head"),
+    "mobile must keep .feed-head visible; hide it only inside @media (min-width: 769px)",
+  );
+  const strippedOutsideDesktop = modernCss.replace(/@media\s*\(min-width:\s*769px\)\s*\{[\s\S]*?\n\}/g, "");
+  assert.ok(
+    !strippedOutsideDesktop.includes("#feed-view > .feed-head"),
+    "#feed-view > .feed-head must not be hidden globally outside desktop media query",
+  );
+  const mobileBlock = modernCss.slice(modernCss.lastIndexOf("@media (max-width: 768px)"));
+  assert.match(mobileBlock, /\.feed-scope-nav\s*\{[^}]*flex-wrap:\s*wrap/);
+
   const uiSrc = read("../src/modernLayoutUi.ts");
   assert.match(uiSrc, /imeComposing\(e\)/);
   assert.match(uiSrc, /freenet\.reportPost\(/);
