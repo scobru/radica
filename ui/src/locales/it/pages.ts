@@ -343,6 +343,14 @@ const pages: Record<string, string> = {
   "{date} · People: {people} · Posts: {posts} · Replies: {replies}": "{date} · Persone: {people} · Post: {posts} · Risposte: {replies}",
   "Rebuilt from the dates of what is still on the network and loaded by this device, so deleted content does not appear. A person counts from their first post or reply.": "Ricostruito dalle date di ciò che è ancora in rete e che questo dispositivo ha caricato, quindi i contenuti eliminati non compaiono. Una persona conta dal suo primo post o dalla sua prima risposta.",
   "{n} known person has no dated activity and is not counted.|{n} known people have no dated activity and are not counted.": "{n} persona conosciuta non ha attività con una data e non è contata.|{n} persone conosciute non hanno attività con una data e non sono contate.",
+  "Active people": "Persone attive",
+  "New posts": "Nuovi post",
+  "New replies": "Nuove risposte",
+  "that day": "quel giorno",
+  "in the 7 days to this date": "nei 7 giorni fino a questa data",
+  "{date} · Active people: {people} · New posts: {posts} · New replies: {replies}": "{date} · Persone attive: {people} · Nuovi post: {posts} · Nuove risposte: {replies}",
+  "Each point is one day, and today is still under way. An active person wrote at least one post or reply that day. Rebuilt from the dates of what is still on the network and loaded by this device, so deleted content does not appear.": "Ogni punto è un giorno, e quello di oggi non è ancora finito. Una persona attiva ha scritto almeno un post o una risposta quel giorno. Ricostruito dalle date di ciò che è ancora in rete e che questo dispositivo ha caricato, quindi i contenuti eliminati non compaiono.",
+  "Each point covers the 7 days ending on that date, and the last one includes today, still under way. An active person wrote at least one post or reply in those days. Rebuilt from the dates of what is still on the network and loaded by this device, so deleted content does not appear.": "Ogni punto copre i 7 giorni che finiscono in quella data, e l'ultimo comprende oggi, che non è ancora finito. Una persona attiva ha scritto almeno un post o una risposta in quei giorni. Ricostruito dalle date di ciò che è ancora in rete e che questo dispositivo ha caricato, quindi i contenuti eliminati non compaiono.",
   "Nothing with a date yet. Posts and replies appear here once this device has loaded them.": "Ancora niente con una data. Post e risposte compaiono qui quando questo dispositivo li ha caricati.",
 
   // milestones

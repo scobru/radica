@@ -12,7 +12,7 @@ import {
   type TreeSelection,
   type TreeViewMode,
 } from "./treeGraph.ts";
-import { buildGrowthSeries, chartPoint, dayAtX, readGrowth, renderTreeChartsHtml, type GrowthKey, type GrowthSeries } from "./treeCharts.ts";
+import { buildGrowthSeries, chartPoint, dayAtX, readGrowth, renderTreeChartsHtml, type GrowthKey, type GrowthMode, type GrowthSeries } from "./treeCharts.ts";
 import { escapeHtml } from "./html.ts";
 import { simStep, type SimNode, type SimRect } from "./treeSim.ts";
 import type { Community, Post } from "./types.ts";
@@ -49,6 +49,7 @@ let initialized = false;
 
 type TreeTab = "tree" | "charts";
 let tab: TreeTab = "tree";
+let chartMode: GrowthMode = "totals";
 let chartSeries: GrowthSeries | null = null;
 let chartWidth = 0;
 let chartDay = -1; // the day the headings and the slider show
@@ -245,7 +246,7 @@ function renderTreeView(cachedData?: { posts: Post[]; communities: Community[]; 
 
 function renderCharts() {
   if (!deps) return;
-  chartSeries = buildGrowthSeries(deps.getPosts(), deps.getPeers(), Date.now());
+  chartSeries = buildGrowthSeries(deps.getPosts(), deps.getPeers(), Date.now(), chartMode);
   drawCharts();
 }
 
@@ -253,9 +254,10 @@ function drawCharts() {
   const host = document.getElementById("tree-charts");
   if (!host || !chartSeries) return;
   chartWidth = host.clientWidth;
-  host.innerHTML = renderTreeChartsHtml(chartSeries, chartWidth);
+  document.getElementById("tree-charts-body")!.innerHTML = renderTreeChartsHtml(chartSeries, chartWidth);
   const days = chartSeries.days.length;
   document.getElementById("tree-growth-bar")!.hidden = !days;
+  document.getElementById("tree-chart-modes")!.hidden = !days;
   if (!days) return stopGrowthAnimation();
   (document.getElementById("tree-time-slider") as HTMLInputElement).max = String(days - 1);
   chartDay = -1;
@@ -500,6 +502,18 @@ export function initTreePage(nextDeps: TreePageDeps): void {
     e.preventDefault();
     if (next !== tab) setTab(next, true);
   });
+
+  const modeButtons = document.querySelectorAll<HTMLButtonElement>("[data-chart-mode]");
+  modeButtons.forEach((btn) =>
+    btn.addEventListener("click", () => {
+      chartMode = btn.dataset.chartMode as GrowthMode;
+      modeButtons.forEach((b) => {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      renderCharts();
+    }),
+  );
 
   const charts = document.getElementById("tree-charts");
   if (charts) {

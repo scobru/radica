@@ -20,6 +20,8 @@ Scobru (2026-12-31) wants the growth of Radica (members, posts) as classic XY li
 7. Empty state when nothing is dated. Works with one record only, in both themes, at phone width, with reduced motion, and by keyboard (the slider gives every value: `aria-valuetext` with date and three totals).
 8. All text in every locale; Guide, updates, changelog, docs, CONTEXT; unit tests and one e2e.
 
+9. **Ups and downs** (Scobru, 2026-12-31, same PR: totals can only rise). A choice above the charts, **Totals | Per day | Per week**, Totals by default. In the last two the same three charts show **Active people** (distinct authors of a counted post or reply), **New posts** and **New replies**: that day, or in the 7 days ending that day (rolling, so the current calendar week does not look like a drop). Same days, slider, cursor and Play. Per day, the last point is today so far: the tab says so.
+
 Only totals are shown, no user content: moderation layers 1 and 3 do not apply, layer 2 is the author filter of the existing deps.
 
 Out of scope: likes, per-community charts, date range presets, stored daily snapshots, chart library.
@@ -30,7 +32,7 @@ Out of scope: likes, per-community charts, date range presets, stored daily snap
 - One series per chart: a single accent from the theme variables, 2px line, about 10% area wash, 1px solid gridlines, dot with a surface ring, text in text colours. Readable at 360px wide (SVG text must not shrink: size the viewBox to the real width).
 
 ## Status
-🟢 DONE (2026-12-31)
+🟢 DONE (2027-01-01)
 
 ## Plan
 No contract, storage, signed message or dependency change. No change to `livingTree.ts` or `treeGraph.ts`.
@@ -139,3 +141,63 @@ Only totals are shown. Layers 1 and 3 do not apply. Layer 2: hidden authors' pos
 - [x] [test] test-1 (after: core-1): `ui/tests/treeCharts.test.ts` in a fixed time zone with clock changes: one record; days and totals across a clock change; future, zero and NaN dates; empty-text replies; hidden reply author; `ft:` posts; `undatedPeople`; nothing dated; `yTicks` for 0, 1, 7 and 1234; `chartPoint` between days and `dayAtX` round trip and clamping; HTML with one clip id per chart, the note and the empty state.
 - [x] [test] test-2 (after: ui-2): add `tree-tabs` to the tablists in `a11yQuickFixes.test.ts`; `i18nBuild.test.ts` counts 3413 to 3421 (app) and 290 to 291 (guide). `ui/e2e/tree-charts.spec.ts` (sign in and receive a post as in `global-search.spec.ts`): Tree is the default; arrow key opens Charts and hides the tree controls; slider at the end shows 1 post, ArrowLeft shows 0 and changes `aria-valuetext`; hover moves all three cursors; Play ends on today; back on Tree the slider max is 100; no sideways overflow at 360px.
 - [x] [test] test-3 (after: test-2): `npm test`, `npm run build`, the new e2e plus `i18n.spec.ts` and `popup-focus.spec.ts`; screenshots at 360px and desktop in both themes; `CHANGELOG.md`, `docs/FEATURES.md` (Living Tree section), `docs/DEVELOPMENT.md` (file list); close the spec and its `ISSUES.md` row.
+
+## Plan 2 (requirement 9)
+From the code:
+- `drawCharts()` replaces the whole content of `#tree-charts`, so the mode buttons need a sibling element for the charts.
+- Every window includes today, so the last weekly point can also dip while today is under way (a partial day replaces a full one). The weekly note says so.
+
+### `treeCharts.ts` (core)
+```ts
+export type GrowthMode = "totals" | "day" | "week";
+export interface GrowthSeries {
+  mode: GrowthMode;
+  days: number[];
+  values: Record<GrowthKey, number[]>;                     // was `totals`: what the chart draws at days[i]
+  max: Record<GrowthKey, number>;                          // highest value, 0 when empty; computed once, used by ticksOf
+  undatedPeople: number;
+}
+export function buildGrowthSeries(posts: Post[], peers: TreePeerInput[], now: number, mode: GrowthMode = "totals"): GrowthSeries;
+```
+All other signatures, `GrowthReading` and the chart markup stay as they are.
+- `days` and `undatedPeople` come from the same dates in every mode, so a day index means the same day in all three.
+- Window of day `i`: `day` is `i`; `week` is `max(0, i - 6)` to `i`. Posts and replies: sum of the daily counts. People: distinct authors of counted posts and replies in the window, never a sum of daily people.
+- `figures[key].total` is the value. `figures[key].added` is the text beside it:
+
+| | `totals` | `day` | `week` |
+|---|---|---|---|
+| Headings | `People`, `Posts`, `Replies` | `Active people`, `New posts`, `New replies` | same as `day` |
+| `added` | `+{n} that day` | `that day` | `in the 7 days to this date` |
+| `valueText` | as now | `{date} · Active people: {people} · New posts: {posts} · New replies: {replies}` | same as `day` |
+| Note | as now, with the undated sentence | day note | week note |
+
+- Day note: `Each point is one day, and today is still under way. An active person wrote at least one post or reply that day. Rebuilt from the dates of what is still on the network and loaded by this device, so deleted content does not appear.`
+- Week note: `Each point covers the 7 days ending on that date, and the last one includes today, still under way. An active person wrote at least one post or reply in those days. Rebuilt from the dates of what is still on the network and loaded by this device, so deleted content does not appear.`
+- The undated sentence appears only in `totals` and in the empty state.
+
+### Page (ui)
+`index.html`, inside the existing `#tree-charts` panel:
+```html
+<div class="tree-pill-group" id="tree-chart-modes" role="group" aria-label="What the charts show">
+  <button type="button" class="tree-filter-btn active" data-chart-mode="totals" aria-pressed="true">Totals</button>
+  <button type="button" class="tree-filter-btn" data-chart-mode="day" aria-pressed="false">Per day</button>
+  <button type="button" class="tree-filter-btn" data-chart-mode="week" aria-pressed="false">Per week</button>
+</div>
+<div class="tree-charts" id="tree-charts-body"></div>
+```
+- `13-tree.css`: `#tree-chart-modes { align-self: flex-start; }`. The active pill is white on `--primary`, unreadable in the dark theme: change `.tree-filter-btn.active` to `color: var(--on-primary)`, which also fixes the tree's own pills.
+- `treePage.ts`: `let chartMode: GrowthMode = "totals"`, passed by `renderCharts()`. A click sets it, updates `active` and `aria-pressed`, and calls `renderCharts()`. `timeProgress` is not touched, so the cursor stays on its day and a running Play goes on. The choice lasts until the page is reloaded.
+- `drawCharts()` writes to `#tree-charts-body` and hides `#tree-chart-modes` when there are no days. Width, pointer and `ResizeObserver` stay on `#tree-charts`.
+
+### Texts (five languages)
+- `static.ts` (4): `Totals`, `Per day`, `Per week`, `What the charts show`.
+- `pages.ts` (8): `Active people`, `New posts`, `New replies`, `that day`, `in the 7 days to this date`, the new `valueText`, the day note, the week note.
+- `guide.ts`: replace the key and its translations, no new entry:
+  `<b>Growth charts</b>: open <b>Tree</b> and choose <b>Charts</b> to see people, posts and replies as lines over time. <b>Totals</b> only grow; <b>Per day</b> and <b>Per week</b> show the ups and downs: active people, new posts and new replies. Move the time bar, press <b>▶ Watch Grow</b> or point at a chart to read any day. The charts use only what this device has loaded, so deleted content does not appear.`
+- `updates.ts`: rewrite the existing 2026-12-31 charts entry:
+  `**See Radica grow in charts**: the **Tree** page has a new **Charts** tab with three line charts: people, posts and replies. **Totals** shows how many there are; **Per day** and **Per week** show the ups and downs, with active people, new posts and new replies. Move the time bar, press **▶ Watch Grow** or point at a chart to read any day on all three. The charts are rebuilt from the dates of what is still on the network and loaded by your device, so deleted content does not appear.`
+
+## Tasks 2
+- [x] [core] core-2: `ui/src/treeCharts.ts` as in Plan 2.
+- [x] [ui] ui-3 (build after: core-2): `index.html`, `treePage.ts`, `13-tree.css`, the catalogues and the `updates.ts` entry as in Plan 2; `npm run build`.
+- [x] [test] test-4 (after: core-2, ui-3): `treeCharts.test.ts`: `totals` to `values`; same `days` in all modes; one author with several posts and replies is one active person per day and per week; a record leaves the week on the 8th day; week across a clock change; a peak before the last day stays inside the y axis; headings, `added`, `valueText` and note per mode. `i18nBuild.test.ts` app count 3421 to 3433, guide stays 291. `tree-charts.spec.ts`: the three buttons change headings and `aria-pressed`, the cursor day stays, buttons hidden in the empty state, no overflow at 360px. `npm test`, build, `i18n.spec.ts`, screenshots in both themes; update the existing entries in `CHANGELOG.md` and `docs/FEATURES.md`; close the spec and its `ISSUES.md` row.

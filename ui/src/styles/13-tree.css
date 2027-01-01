@@ -87,7 +87,7 @@
 
 .tree-filter-btn.active {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 .tree-comm-select,
@@ -707,6 +707,9 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+#tree-chart-modes {
+  align-self: flex-start;
 }
 .tree-chart-head {
   display: flex;
