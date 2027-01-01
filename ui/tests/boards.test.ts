@@ -69,7 +69,7 @@ test("boards: filterVisibleBoards respects privacy and moderation", () => {
   assert.deepEqual(forAlice.map((b) => b.id), [pub.id, priv.id]);
 });
 
-// TASK-179: one board at a given time, with items "p0", "p1"… (or the given ids).
+// TASK-183: one board at a given time, with items "p0", "p1"… (or the given ids).
 const boardAt = (updatedAt: number, items: number | string[] = 1, over: Partial<CuratedBoard> = {}): CuratedBoard => ({
   id: "brd_1",
   owner: "me",

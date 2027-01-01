@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "./offline.ts";
 
-// TASK-179: the "Save to a board" window lists every board of mine. How boards are merged: tests/boards.test.ts.
+// TASK-183: the "Save to a board" window lists every board of mine. How boards are merged: tests/boards.test.ts.
 
 const picker = (p: Page) => p.locator("#board-picker-modal");
 const picks = (p: Page) => p.locator("#board-picker-existing .board-pick-btn");

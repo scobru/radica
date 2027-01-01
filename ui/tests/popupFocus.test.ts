@@ -39,7 +39,7 @@ test("documentTitle: standalone Messenger keeps its own name", () => {
 
 test("every popup in index.html is a modal dialog with a name", () => {
   const popups = tagsWithClass(html, "modal-overlay", "article-nl-panel");
-  assert.equal(popups.length, 15); // 14 .modal-overlay and the newsletter panel
+  assert.equal(popups.length, 16); // 15 .modal-overlay (incl. #ml-compose-modal) and the newsletter panel
   for (const tag of popups) assertModalDialog(tag, html);
 });
 
