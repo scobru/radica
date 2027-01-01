@@ -89,6 +89,9 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_seasonal", durable: true, perDevice: true }, // seasonal.ts: "false" = holiday effects off on this device
   { prefix: "radica_lang", durable: true },
   { prefix: "radica_ui_lang", durable: true }, // i18n.ts: interface language ("auto" | "en" | "de" | "es" | "fr" | "it" | "pt")
+  { prefix: "radica_ui_layout", durable: true }, // modernLayout.ts: "classic" (default) | "modern"
+  { prefix: "radica_ui_promo_dismissed", durable: true }, // modernLayout.ts: "1" when the opt-in layout pill is dismissed
+  { prefix: "radica_auto_translate", durable: true }, // modernLayout.ts: "1" = translate visible posts on-device automatically
   { prefix: "radica_walkie_talkie", durable: true },
   { prefix: "radica_apps_pinned_", durable: true },
   { prefix: "radica_dashboard_slots_", durable: true },

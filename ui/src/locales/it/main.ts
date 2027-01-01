@@ -563,6 +563,21 @@ const main: Record<string, string> = {
   "Description of picture {n} for people who cannot see it (optional)": "Descrizione dell'immagine {n} per chi non può vederla (facoltativa)",
   "Image description: {text}": "Descrizione dell'immagine: {text}",
   "Your post is published, but the picture descriptions were not saved: {error}. Add them again with Edit post.": "Il tuo post è pubblicato, ma le descrizioni delle immagini non sono state salvate: {error}. Aggiungile di nuovo con Modifica post.",
+  "Verified proofs": "Prove verificate",
+  "Verified on this device": "Verificato su questo dispositivo",
+  "Translated on your device from {lang}": "Tradotto sul tuo dispositivo da {lang}",
+  "Show original": "Mostra originale",
+  "publish posts": "pubblicare post",
+  "Media & Content": "Media e contenuti",
+  "Network & Ecosystem": "Rete ed ecosistema",
+  "Account & Radica": "Account e Radica",
+  "Direct message": "Messaggio diretto",
+  "No messages yet.": "Ancora nessun messaggio.",
+  "Could not load messages.": "Impossibile caricare i messaggi.",
+  "Report submitted": "Segnalazione inviata",
+  "Could not submit report: {error}": "Impossibile inviare la segnalazione: {error}",
+  "Modern layout (Beta) active — switch back to Classic anytime from Settings, the account menu, or the footer.": "Layout Moderno (Beta) attivo — puoi tornare al Classico in qualsiasi momento da Impostazioni, dal menu account o dal footer.",
+  "Switched back to Classic layout.": "Tornato al layout Classico.",
 };
 
 export default main;

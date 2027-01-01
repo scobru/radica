@@ -57,7 +57,7 @@ test("every popup takes the focus, keeps Tab inside and gives the focus back how
   test.setTimeout(600_000);
   await signIn(page);
   const ids = await page.evaluate(() => [...document.querySelectorAll(".modal-overlay")].map((m) => `#${m.id}`));
-  expect(ids.length).toBe(14);
+  expect(ids.length).toBe(15);
   const opener = page.locator("#open-mail-btn");
   for (const id of ids) {
     await opener.focus();
