@@ -24,6 +24,7 @@ import { initShortcuts } from "./shortcuts";
 import { ARTICLE_PREFIX, fillBareArticle, parseArticleCaption, renderArticleFeedCardHtml } from "./articles.ts";
 import { createReelsPlayer } from "./reelsPlayer.ts";
 import { createTubePage } from "./tubePage.ts";
+import { createVerticalVideos } from "./verticalVideos.ts";
 import { createRoomsPage } from "./roomsPage.ts";
 import { collectSearchItems, type SearchItem } from "./globalSearch.ts";
 import { initGlobalSearch } from "./globalSearchDialog.ts";
@@ -9031,8 +9032,10 @@ function knownPosts(): Post[] {
 }
 
 // ---- Tube (TASK-122): video grid and channels; a video plays in the single post view in watch mode ----
+const verticalVideos = createVerticalVideos(safeStorage);
 const tubePage = createTubePage({
   getPosts: knownPosts,
+  getVerticalVideos: () => verticalVideos.uris,
   getMyPubkey: () => currentIdentity?.pubkey || "",
   getHiddenAuthors: () => getModerationPolicy().hiddenAuthors,
   getReportedTargets: () => getModerationPolicy().reportedTargets,
@@ -9052,6 +9055,15 @@ const tubePage = createTubePage({
   },
   requireIdentity: (action) => requireIdentity(action),
 });
+// Any poster drawn in the app tells its video's shape; `load` does not bubble, so it is caught on the way down.
+let tubeRedraw = 0;
+document.addEventListener("load", (e) => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.vposter) return;
+  if (!verticalVideos.measured(img.dataset.vposter, img.naturalWidth, img.naturalHeight) || !isOpen(tubeModal)) return;
+  clearTimeout(tubeRedraw);
+  tubeRedraw = window.setTimeout(() => tubePage.render(), 100); // posters load in bursts: one redraw for all
+}, true);
 document.getElementById("open-tube-btn")?.addEventListener("click", () => {
   closeRailPages(tubeModal);
   tubeModal.style.display = "flex";
