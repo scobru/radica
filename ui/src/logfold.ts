@@ -774,6 +774,23 @@ export function foldPostEdits(entries: LogEntry[], max = 4000): Map<string, { ca
   return sharedFoldPostEdits(entries, max);
 }
 
+/** Most pictures one post can hold. */
+export const MAX_POST_PICTURES = 10;
+/** Longest description of one picture. */
+export const MAX_ALT_CHARS = 500;
+
+/** The newest picture descriptions of each post (`post_alt`, in picture order), keyed `<author>:<post id>` with the
+ *  entry's signer as author, as `foldPostEdits`. An entry with any invalid description is ignored whole. */
+export function foldPostAlts(entries: LogEntry[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { e, b } of bodies(entries)) {
+    if (b?.type !== "post_alt" || typeof b.post !== "string" || !Array.isArray(b.alts) || b.alts.length > MAX_POST_PICTURES) continue;
+    if (!b.alts.every((a: unknown) => typeof a === "string" && a.length <= MAX_ALT_CHARS)) continue;
+    out.set(`${e.author}:${b.post}`, b.alts);
+  }
+  return out;
+}
+
 /** Entries that only matter as of now, and what each is about: one per author and subject is enough. */
 const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   chat_read: (b) => b.room,
@@ -795,6 +812,7 @@ const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   handle_release: () => "",
   handle_attest: (b) => norm(b.owner),
   event_rsvp: (b) => b.postId,
+  post_alt: (b) => b.post, // TASK-181: a post's picture descriptions, replaced when they change
   post_water: (b) => b.day, // TASK-178: one watering per person and UTC day
   mail_item: (b) => b.slot, // TASK-053: one sealed Mail sync record per slot, newest wins
   bridge_link: (b) => norm(b.bridge), // TASK-162: one link request (or unlink) per member and bridge

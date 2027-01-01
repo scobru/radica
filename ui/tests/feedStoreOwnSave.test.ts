@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import * as ed from "@noble/ed25519";
 import { sha512 } from "@noble/hashes/sha2.js";
-import { bytesToHex, commentMsg3, deleteMsg3, formatPostSignatureMessage, postMsg3 } from "../src/crypto.ts";
+import { bytesToHex, commentMsg3, deleteMsg3, followingMsg3, formatPostSignatureMessage, postMsg3 } from "../src/crypto.ts";
 import { FeedStore, type FeedNetworkAdapter } from "../src/feedStore.ts";
 import type { Comment, FeedState, Post, UserIdentity } from "../src/types.ts";
 
@@ -38,20 +38,21 @@ const feedOf = (owner: string, posts: Record<string, Post>, extra: Partial<FeedS
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** FeedStore over a map, `schedule` captured (never run by itself), every refresh promise tracked so `settle` is exact. */
-function setup(me: UserIdentity, getText: FeedNetworkAdapter["getText"]) {
-  const map = new Map<string, string>();
+function setup(me: UserIdentity, getText: FeedNetworkAdapter["getText"], opts: { init?: Record<string, string>; mayKeep?: () => boolean; refuse?: boolean } = {}) {
+  const map = new Map<string, string>(Object.entries(opts.init ?? {}));
   const storage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) };
   const pushes: FeedState[] = [];
   const scheduled: Array<() => void> = [];
   const store = new FeedStore({
     storage,
-    net: { getText, push: async (_id, d) => void pushes.push(JSON.parse(JSON.stringify(d))), liveAge: () => null, liveIds: () => [] },
+    net: { getText, push: async (_id, d) => { pushes.push(JSON.parse(JSON.stringify(d))); if (opts.refuse) throw new Error("refused"); }, liveAge: () => null, liveIds: () => [] },
     isConnected: () => true,
     me: () => me.pubkey,
     onPeerProfile: () => {},
     onChanged: () => {},
     yieldToMain: async () => {},
     schedule: (fn) => void scheduled.push(fn),
+    mayKeepFollowing: opts.mayKeep,
   });
   const runs: Promise<unknown>[] = [];
   const refresh = store.refresh.bind(store);
@@ -183,5 +184,92 @@ describe("FeedStore own save vs a stale read (TASK-127)", () => {
     assert.equal(p1.v, undefined);
     assert.equal(h.scheduled.length, 0);
     assert.equal(h.pushes.length, 0);
+  });
+});
+
+type List = Pick<FeedState, "following" | "following_updated_at" | "following_sig" | "following_cert" | "following_v">;
+async function signList(id: UserIdentity, ts: number, following: string[]): Promise<List> {
+  return { following, following_updated_at: ts, following_sig: await id.sign(followingMsg3(id.pubkey, ts, following)), following_cert: id.cert, following_v: 3 };
+}
+
+describe("FeedStore keeps my newest following list (TASK-182)", () => {
+  const me = makeIdentity(61);
+  const KEPT = `radica_following_${me.pubkey}`, FEED = `freenet_feed_${me.pubkey}`;
+  const text = (l: Partial<FeedState>) => JSON.stringify(feedOf(me.pubkey, {}, l));
+  const yes = () => true;
+  const kept = (h: ReturnType<typeof setup>): List | null => JSON.parse(h.storage.getItem(KEPT) ?? "null");
+
+  it("a stale read keeps the newest list and sends it again, 3 times at most, also when the network refuses it", async () => {
+    const old = await signList(me, 10, ["a"]), now = await signList(me, 20, ["b", "c"]);
+    for (const [name, init] of Object.entries({ "stored feed": { [FEED]: text(now) }, "kept copy only": { [KEPT]: JSON.stringify(now) } })) {
+      for (const refuse of [false, true]) {
+        const h = setup(me, async () => text(old), { init, mayKeep: yes, refuse });
+        for (let i = 0; i < 6; i++) await h.store.refresh(me.pubkey, true);
+        assert.deepEqual(h.stored().following, ["b", "c"], name);
+        assert.equal(kept(h)?.following_sig, now.following_sig, name);
+        assert.equal(h.pushes.length, 3, `${name}, refused: ${refuse}`);
+        assert.deepEqual([h.pushes[0].following_sig, h.pushes[0].posts, h.scheduled.length], [now.following_sig, {}, 0], "the list only, not through pending");
+      }
+    }
+  });
+
+  it("no such feed on the network: the kept list is stored and sent, and my stored posts stay", async () => {
+    const now = await signList(me, 20, ["b"]);
+    const p1 = await signPost(me, "p1", 100);
+    for (const [init, posts] of [[{}, []], [{ [FEED]: JSON.stringify(feedOf(me.pubkey, { p1 })) }, ["p1"]]] as const) {
+      const h = setup(me, async () => null, { init: { ...init, [KEPT]: JSON.stringify(now) }, mayKeep: yes });
+      await h.store.refresh(me.pubkey, true);
+      assert.deepEqual([h.stored().following, Object.keys(h.stored().posts)], [["b"], posts]);
+      assert.deepEqual(h.pushes.map((d) => d.following), [["b"]]);
+    }
+  });
+
+  it("a newer list on the network wins, also with fewer people", async () => {
+    const mine = await signList(me, 20, ["b", "c"]);
+    const h = setup(me, async () => text(await signList(me, 30, ["c"])), { init: { [FEED]: text(mine), [KEPT]: JSON.stringify(mine) }, mayKeep: yes });
+    await h.store.refresh(me.pubkey, true);
+    assert.deepEqual([(await h.store.getFeed(me.pubkey)).following, kept(h)?.following, h.pushes.length], [["c"], ["c"], 0]);
+  });
+
+  it("the copy is not written before the durable keys are back; then the newer side wins, both ways", async () => {
+    const a = await signList(me, 10, ["a"]), b = await signList(me, 20, ["b"]);
+    let may = false;
+    const stale = setup(me, async () => text(a), { mayKeep: () => may });
+    await stale.store.refresh(me.pubkey, true);
+    assert.equal(kept(stale), null);
+    stale.storage.setItem(KEPT, JSON.stringify(b)); // the node's copy comes back
+    may = true;
+    await stale.store.followingRestored();
+    assert.deepEqual([stale.stored().following, kept(stale)?.following, stale.pushes.map((d) => d.following)], [["b"], ["b"], [["b"]]]);
+
+    may = false;
+    const fresh = setup(me, async () => text(b), { init: { [KEPT]: JSON.stringify(a) }, mayKeep: () => may });
+    await fresh.store.refresh(me.pubkey, true);
+    assert.deepEqual(kept(fresh)?.following, ["a"]);
+    may = true;
+    await fresh.store.followingRestored();
+    assert.deepEqual([kept(fresh)?.following, fresh.pushes.length], [["b"], 0]);
+
+    const never = setup(me, async () => text(b)); // no mayKeepFollowing at all
+    await never.store.refresh(me.pubkey, true);
+    assert.equal(kept(never), null);
+  });
+
+  it("a forged or unreadable copy counts as absent, and is replaced", async () => {
+    const now = await signList(me, 20, ["b"]);
+    for (const bad of [JSON.stringify({ ...now, following_updated_at: 99 }), JSON.stringify({ ...now, following: ["x"], following_updated_at: 99 }), "{nope", "null"]) {
+      const h = setup(me, async () => text(now), { init: { [KEPT]: bad }, mayKeep: yes });
+      await h.store.refresh(me.pubkey, true);
+      assert.deepEqual([h.stored().following, kept(h)?.following_sig, h.pushes.length], [["b"], now.following_sig, 0], bad.slice(0, 20));
+    }
+  });
+
+  it("migrateOwnFeed leaves a v3 list as it is", async () => {
+    const l = await signList(me, 5, ["a"]);
+    const h = setup(me, async () => text(l), { init: { [FEED]: text(l) } });
+    await h.store.migrateOwnFeed(me);
+    await h.settle();
+    const { following, following_updated_at, following_sig, following_v } = h.stored();
+    assert.deepEqual({ following, following_updated_at, following_sig, following_v }, { following: l.following, following_updated_at: 5, following_sig: l.following_sig, following_v: 3 });
   });
 });

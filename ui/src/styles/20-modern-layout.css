@@ -552,7 +552,7 @@ html[data-ui="modern"] body:not(.messenger-mode) .composer-card #poll-toggle-btn
 html[data-ui="modern"] body:not(.messenger-mode) .composer-card #composer-gif-btn {
   display: none !important;
 }
-html[data-ui="modern"] body:not(.messenger-mode) .composer-card .composer-input {
+html[data-ui="modern"] body:not(.messenger-mode) .composer-card .composer-body .composer-input {
   border: 0;
   background: transparent;
   padding: 8px 0;

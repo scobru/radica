@@ -116,6 +116,9 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-178` | Living posts, kept alive by watering | 🟢 DONE (2027-01-01) | Medium | [`tasks/178-living-posts.md`](tasks/178-living-posts.md) |
 | `TASK-176` | Emoji and reactions through the Telegram and Matrix bridges | 🟢 DONE (2027-01-01) | Medium | [`tasks/176-bridge-emoji-reactions.md`](tasks/176-bridge-emoji-reactions.md) |
 | `TASK-177` | Message requests by Linfa level | 🟢 DONE (2027-01-01) | Medium | [`tasks/177-message-requests-linfa.md`](tasks/177-message-requests-linfa.md) |
+| `TASK-180` | A name in Activity opens that person's profile | 🟢 DONE (2027-01-01) | Medium | [`tasks/180-activity-name-opens-profile.md`](tasks/180-activity-name-opens-profile.md) |
+| `TASK-181` | Descriptions (alt text) for pictures in posts | 🟢 DONE (2027-01-01) | Medium | [`tasks/181-image-alt-text.md`](tasks/181-image-alt-text.md) |
+| `TASK-182` | The people I follow (roots) must not disappear | 🟢 DONE (2027-01-01) | High | [`tasks/182-following-list-lost.md`](tasks/182-following-list-lost.md) |
 | `TASK-183` | Boards missing from the "Save to a board" window | 🟢 DONE (2027-01-01) | High | [`tasks/183-boards-missing-in-save-window.md`](tasks/183-boards-missing-in-save-window.md) |
 | `TASK-175` | Charts tab on the Living Tree page | 🟢 DONE (2027-01-01) | Medium | [`tasks/175-tree-charts.md`](tasks/175-tree-charts.md) |
 | `TASK-174` | Retry when the on-device models do not load | 🟢 DONE (2026-12-31) | Medium | [`tasks/174-retry-local-models.md`](tasks/174-retry-local-models.md) |

@@ -390,3 +390,33 @@ test("durable: the message request level and passes are back after a restart, an
   assert.equal(isSensitiveStorageKey(key), true);
   assert.equal(isHashSafeStorageKey(key), false);
 });
+
+test("durable: the kept following list is back after a restart, and a start that could not read the node is reported (TASK-182)", async () => {
+  const key = "radica_following_alice";
+  assert.ok(isDurable(key));
+  assert.equal(isHashSafeStorageKey(key), false);
+  const node = memNode();
+  const before = memStore();
+  const d = createDurable(before, node, 5);
+  await d.start("alice");
+  before.setItem(key, "the newest");
+  await d.flush();
+
+  // sign-in starts it twice: the first read fails, so nothing may be kept yet (it answers false); the second restores
+  const after = memStore();
+  let up = false;
+  const flaky = { ...node, get: async (k: string) => { if (!up) throw new Error("no delegate"); return node.get(k); } };
+  const d2 = createDurable(after, flaky, 5);
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(await d2.start("alice"), false);
+    await d2.flush();
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(JSON.parse(node.entries.get("durable:alice")!)[key], "the newest", "a failed read never ends in an overwrite");
+  up = true;
+  assert.equal(await d2.start("alice"), true);
+  assert.equal(after.getItem(key), "the newest");
+});
