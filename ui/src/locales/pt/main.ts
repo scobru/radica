@@ -522,6 +522,19 @@ const main: Record<string, string> = {
   "Pages": "Páginas",
   "Hashtags": "Hashtags",
   "Could not search. Close and try again.": "Não foi possível buscar. Feche e tente de novo.",
+  "Verified proofs": "Provas verificadas",
+  "Verified on this device": "Verificado neste dispositivo",
+  "Translated on your device from {lang}": "Traduzido neste dispositivo de {lang}",
+  "Show original": "Mostrar original",
+  "publish posts": "publicar posts",
+  "Media & Content": "Mídia e conteúdo",
+  "Network & Ecosystem": "Rede e ecossistema",
+  "Account & Radica": "Conta e Radica",
+  "Direct message": "Mensagem direta",
+  "No messages yet.": "Nenhuma mensagem ainda.",
+  "Could not load messages.": "Não foi possível carregar as mensagens.",
+  "Report submitted": "Denúncia enviada",
+  "Could not submit report: {error}": "Não foi possível enviar a denúncia: {error}",
 };
 
 export default main;

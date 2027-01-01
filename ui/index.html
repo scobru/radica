@@ -53,7 +53,15 @@
       <!-- Left rail: the main places -->
       <nav class="rail" aria-label="Main">
         <!-- The rail holds popups only; the logo takes you home to the timeline -->
-        <button type="button" class="rail-brand" id="rail-home-btn" title="Radica: back to the feed" aria-label="Back to the feed"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 4v12"/><path d="M17 16c0-5 4-8 9-8-1 5-4 8-9 8z"/><path d="M17 16c-4 0-7-3-8-7 4 0 8 3 8 7z"/><path d="M17 16v4M17 20c-3 3-7 4-10 4M17 20c3 3 7 4 10 4M17 20v10"/></svg></button>
+        <button type="button" class="rail-brand" id="rail-home-btn" title="Radica: back to the feed" aria-label="Back to the feed"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 4v12"/><path d="M17 16c0-5 4-8 9-8-1 5-4 8-9 8z"/><path d="M17 16c-4 0-7-3-8-7 4 0 8 3 8 7z"/><path d="M17 16v4M17 20c-3 3-7 4-10 4M17 20c3 3 7 4 10 4M17 20v10"/></svg><span class="ml-only ml-brand-wordmark">Radica</span></button>
+        <button type="button" class="rail-btn ml-only" id="ml-rail-home-btn" title="Home">
+          <svg viewBox="0 0 24 24" class="svg-icon icon-md"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Home</span>
+        </button>
+        <button type="button" class="rail-btn ml-only" id="ml-rail-explore-btn" title="Explore &amp; Search">
+          <svg viewBox="0 0 24 24" class="svg-icon icon-md"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Explore</span>
+        </button>
         <!-- Chat Navbar Button -->
         <button class="rail-btn" id="open-chat-btn" title="Direct Messages">
           <svg viewBox="0 0 24 24" class="svg-icon icon-md"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -158,10 +166,37 @@
             <span id="mobile-theme-label">Theme</span>
           </button>
         </div>
+        <button type="button" class="rail-btn ml-only" id="ml-rail-profile-btn" title="My profile">
+          <svg viewBox="0 0 24 24" class="svg-icon icon-md"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>Profile</span>
+        </button>
         <button class="rail-btn rail-more-btn" id="rail-more-btn" title="More" aria-expanded="false" aria-controls="rail-more-group">
           <svg viewBox="0 0 24 24" class="svg-icon icon-md"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
           <span>More</span>
         </button>
+        <div class="ml-more-popover ml-only" id="ml-more-popover" role="menu" aria-label="More places" hidden></div>
+        <button type="button" class="btn-primary ml-only ml-rail-compose-btn messenger-hide" id="ml-rail-compose-btn" title="Plant post (n)">
+          <svg class="lv-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20C4 10 10 4 20 4C20 14 14 20 5 20Z"/><path class="vein" d="M3.5 21.5L14 10"/></svg>
+          <span>Plant post</span>
+        </button>
+        <div class="ml-rail-profile-wrap ml-only messenger-hide">
+          <button type="button" class="ml-rail-profile-card" id="ml-rail-profile-card" aria-expanded="false" aria-controls="ml-profile-menu" title="Account menu">
+            <img class="avatar" id="ml-rail-avatar" alt="" />
+            <span class="ml-rail-profile-meta">
+              <span class="ml-rail-profile-name" id="ml-rail-name">Anonymous Persona</span>
+              <span class="ml-rail-profile-handle" id="ml-rail-handle">@persona</span>
+            </span>
+            <svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+          </button>
+          <div class="ml-profile-menu" id="ml-profile-menu" role="menu" aria-label="Quick account menu" hidden>
+            <button type="button" role="menuitem" id="ml-qm-theme">Toggle theme</button>
+            <button type="button" role="menuitem" id="ml-qm-width">Toggle width</button>
+            <button type="button" role="menuitem" id="ml-qm-saved">Saved posts</button>
+            <button type="button" role="menuitem" id="ml-qm-identity">Identity</button>
+            <button type="button" role="menuitem" id="ml-qm-settings">Settings</button>
+            <button type="button" role="menuitem" id="ml-qm-classic">Classic layout</button>
+          </div>
+        </div>
       </nav>
 
       
@@ -191,6 +226,13 @@
           <div class="user-badge" id="my-pubkey-badge" title="View My Posts" hidden></div>
         </div>
         <a id="feed-search-freenet" class="feed-search-freenet" target="_blank" rel="noopener noreferrer" hidden>Search all of Freenet</a>
+        <div id="modern-layout-promo" class="modern-layout-promo messenger-hide" role="region" aria-label="New layout preview" hidden>
+          <span class="modern-layout-promo-text">✨ <span>Try the new layout (Beta) — cleaner feed, unified composer &amp; quick chat dock.</span></span>
+          <div class="modern-layout-promo-actions">
+            <button type="button" class="btn-primary btn-sm" id="modern-layout-try-btn">Try it</button>
+            <button type="button" class="btn-secondary btn-sm" id="modern-layout-dismiss-btn" title="Dismiss" aria-label="Dismiss new layout notice">✕</button>
+          </div>
+        </div>
         <div id="guest-banner" class="guest-banner" role="region" aria-label="Read-only mode" hidden>
           <span class="guest-banner-text"><b>Read-only mode</b> — browsing public Freenet posts. Sign in or create a key to post, like, comment &amp; chat.</span>
           <button type="button" class="btn-primary btn-sm" id="guest-signin-btn">Sign in / Create key</button>
@@ -222,6 +264,40 @@
             <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
             <span>Saved (<span id="scope-saved-count">0</span>)</span>
           </button>
+          <div class="ml-scope-more-wrap ml-only">
+            <button type="button" class="ml-scope-plus-btn" id="ml-scope-more-btn" aria-expanded="false" aria-controls="ml-scope-more-popover" aria-label="More views" title="More views">+</button>
+            <div class="ml-popover" id="ml-scope-more-popover" role="menu" aria-label="More views" hidden>
+              <button type="button" role="menuitem" id="ml-scope-saved-item">Saved</button>
+              <button type="button" role="menuitem" id="ml-scope-myposts-item">My Posts</button>
+            </div>
+          </div>
+          <div class="ml-filter-wrap ml-only">
+            <button type="button" class="ml-filter-btn" id="ml-filter-btn" aria-expanded="false" aria-controls="ml-filter-popover" aria-label="Sort and filter feed">
+              <span id="ml-filter-label">Recent · All</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div class="ml-popover ml-filter-popover" id="ml-filter-popover" role="group" aria-label="Sort and category filters" hidden>
+              <div class="ml-pop-group">
+                <div class="ml-pop-title">Order</div>
+                <div class="ml-pop-chips" id="ml-filter-sorts">
+                  <button type="button" data-ml-sort="recent">Recent</button>
+                  <button type="button" data-ml-sort="top24h">Top 24h</button>
+                  <button type="button" data-ml-sort="top7d">Top 7 days</button>
+                  <button type="button" data-ml-sort="topAll">Top all time</button>
+                </div>
+              </div>
+              <div class="ml-pop-group">
+                <div class="ml-pop-title">Categories</div>
+                <div class="ml-pop-chips" id="ml-filter-cats">
+                  <button type="button" data-ml-cat="all">All</button>
+                  <button type="button" data-ml-cat="thought">Thoughts</button>
+                  <button type="button" data-ml-cat="moment">Moments</button>
+                  <button type="button" data-ml-cat="event">Events</button>
+                  <button type="button" data-ml-cat="poll">Polls</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
         <div id="feed-player-slot"></div>
         <!-- Order of the feed: newest first, or the best-liked posts of a period -->
@@ -315,7 +391,8 @@
           </div>
         </div>
 
-        <!-- Composer Card -->
+        <!-- Composer Card (lifted into #ml-compose-modal by the Modern layout rail CTA) -->
+        <div id="ml-composer-anchor" hidden></div>
         <div class="composer-card">
           <div class="composer-tabs">
             <button class="composer-tab active btn-icon-text" data-type="thought">
@@ -415,6 +492,24 @@
           </div>
 
           <div class="composer-actions">
+            <div class="ml-composer-icons ml-only" role="group" aria-label="Post options">
+              <button type="button" class="ml-tool-btn" id="ml-comp-media-btn" title="Photo / Video" aria-label="Add photo or video">
+                <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              </button>
+              <button type="button" class="ml-tool-btn" id="ml-comp-poll-btn" title="Poll" aria-label="Add a poll">
+                <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><line x1="6" y1="20" x2="6" y2="11"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="14"/></svg>
+              </button>
+              <button type="button" class="ml-tool-btn" id="ml-comp-event-btn" title="Event" aria-label="Create an event">
+                <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              </button>
+              <button type="button" class="ml-tool-btn" id="ml-comp-living-btn" title="Living post" aria-label="Toggle living post">
+                <svg class="lv-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20C4 10 10 4 20 4C20 14 14 20 5 20Z"/><path class="vein" d="M3.5 21.5L14 10"/></svg>
+              </button>
+            </div>
+            <label class="ml-dest-wrap ml-only">
+              <span class="sr-only">Post destination</span>
+              <select id="ml-composer-dest-select" aria-label="Post destination"></select>
+            </label>
             <button type="button" class="btn-secondary btn-sm btn-icon-text" id="living-toggle-btn" aria-pressed="false" aria-controls="living-note" title="It withers in 7 days unless people water it"><svg class="lv-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20C4 10 10 4 20 4C20 14 14 20 5 20Z"/><path class="vein" d="M3.5 21.5L14 10"/></svg><span>Living post</span></button>
             <button type="button" class="btn-secondary btn-sm" id="poll-toggle-btn" title="Add a FreePolls poll: the post text is the question">▤ Poll</button>
             <button class="btn-primary" id="publish-btn">Plant post</button>
@@ -1470,6 +1565,24 @@
           </div>
         </div>
 
+        <!-- Section: Interface layout (Classic default vs Modern Beta, TASK-179) -->
+        <div class="identity-section messenger-hide" id="settings-ui-layout-section">
+          <h4>
+            <span class="btn-icon-text">
+              <svg viewBox="0 0 24 24" class="svg-icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="16" y2="21"/></svg>
+              <span>Interface Layout</span>
+            </span>
+          </h4>
+          <p>Choose between the Classic layout and the optional Modern layout (Beta). You can switch back anytime without losing anything.</p>
+          <div class="identity-field">
+            <label for="ui-layout-select">Layout:</label>
+            <select id="ui-layout-select">
+              <option value="classic">Classic (default)</option>
+              <option value="modern">Modern (Beta)</option>
+            </select>
+          </div>
+        </div>
+
         <!-- Section: Interface width -->
         <div class="identity-section messenger-hide" id="settings-layout-width-section">
           <h4>
@@ -1563,6 +1676,10 @@
             <label for="translate-lang-select">Your language:</label>
             <select id="translate-lang-select"></select>
           </div>
+          <label class="messenger-hide" style="display: flex; gap: 6px; align-items: center; font-size: 0.85rem; margin-top: 8px;">
+            <input type="checkbox" id="auto-translate-toggle" />
+            Automatically translate visible posts on this device
+          </label>
         </div>
 
         <!-- Section: Offensive words -->
@@ -2261,6 +2378,12 @@
           <p><b>Nearby</b> in New Conversation lists Radica users on the same Wi-Fi who turned on <b>Let people on this Wi-Fi find me</b>; tap one to chat. The switch is off by default, since anyone on that network then sees you use Radica. Names there are not verified: a QR scanned in person is.</p>
           <p>Prefer a terminal? <code>npm run chat</code> in Radica's source folder opens a full-screen terminal app with the same identity, end-to-end encryption, DMs, Secret Chats, Nearby, and local network support. It also includes text-only feed browsing and posting (<code>/feed</code>, <code>/post</code>), and device management (<code>/devices</code>, <code>/revoke</code>), with data stored in <code>~/.radica</code>.</p>
           <p>With no network you cannot look someone up by @handle. Instead, in <b>New Conversation</b> tap <b>My QR</b> and let them use <b>Scan a QR</b> (opens a live camera scanner where permitted, with a <b>Use photo instead</b> option and automatic photo fallback in sandboxed views), or tap <b>Copy my contact card</b> and hand that line over; they can write to you at once. Swap cards in person: whoever gives you a card decides which key your messages go to.</p>
+        </details>
+
+        <details><summary>✨ Modern layout (Beta)</summary>
+          <p>Radica includes an optional <b>Modern (Beta)</b> layout alongside the default <b>Classic</b> layout. Open <b>Settings → Interface Layout</b> (or click <b>Try it</b> on the feed banner) to switch live, and return to <b>Classic layout</b> anytime from the same menu, the bottom-left account menu, or the right sidebar footer.</p>
+          <p>Modern layout keeps a single sticky bar with a compact filter popover, a unified borderless composer (lifted into a modal by the left rail <b>Plant post</b> button so all checks stay the same), a focused left rail with <b>Tree</b> always visible and grouped <b>More</b> navigation, a discovery sidebar with unified <b>Ctrl+K</b> search, synthesized trust badges with 1-click <b>Save</b>, and a desktop <b>Floating Chat Dock</b> with the same moderation controls (<b>Report</b> and <b>Hide author</b>).</p>
+          <p>You can also enable <b>Automatically translate visible posts on this device</b> in <b>Settings → Translate Posts Into</b>. Translation runs locally with Bergamot; nothing is sent to external servers, and every auto-translated post shows <b>Show original</b>.</p>
         </details>
 
         <details><summary>⌨️ Keyboard shortcuts</summary>
@@ -3008,6 +3131,30 @@
       <!-- Right panel -->
       <aside class="sidebar">
         <button type="button" class="btn-secondary btn-sm panel-back-btn" id="panel-back-btn">← Back to the feed</button>
+        <div class="ml-sidebar-top ml-only messenger-hide" id="ml-sidebar-top">
+          <div class="ml-search-box">
+            <svg viewBox="0 0 24 24" class="svg-icon icon-sm ml-search-icon" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="ml-sidebar-search" placeholder="Search Radica…" aria-label="Search Radica" />
+            <button type="button" class="ml-search-kbd" id="ml-sidebar-gsearch-btn" title="Search everything (Ctrl+K)" aria-label="Search everything"><kbd translate="no">Ctrl+K</kbd></button>
+          </div>
+          <a id="ml-search-freenet" class="feed-search-freenet" target="_blank" rel="noopener noreferrer" hidden>Search all of Freenet</a>
+          <button type="button" class="ml-node-status-btn" id="ml-node-status-btn" title="Open Living Tree graph">
+            <span class="status-dot" id="ml-freenet-dot"></span>
+            <span id="ml-node-status-label">Connecting to Node...</span>
+            <span class="ml-node-roots" id="ml-node-roots"></span>
+          </button>
+          <div class="sidebar-card ml-trending-card" id="ml-trending-card" hidden>
+            <h4>Trending</h4>
+            <div class="ml-trending-list" id="ml-sidebar-trending"></div>
+          </div>
+          <button type="button" class="sidebar-card ml-radio-card" id="ml-sidebar-radio" title="Open Spore &amp; FreeTunes Radio">
+            <span class="ml-radio-head">
+              <span class="ml-radio-live-dot" aria-hidden="true"></span>
+              <span>Radio</span>
+            </span>
+            <span class="ml-radio-sub">Live Spore &amp; FreeTunes stations</span>
+          </button>
+        </div>
         <div class="sidebar-card profile-preview">
           <img src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='50' fill='%2310b981'/%3E%3Ccircle cx='50' cy='38' r='16' fill='%23ffffff'/%3E%3Cellipse cx='50' cy='82' rx='28' ry='20' fill='%23ffffff'/%3E%3C/svg%3E" alt="Avatar" class="avatar" id="sidebar-avatar" style="cursor: pointer;" title="My profile" />
           <div class="profile-name-row">
@@ -3051,6 +3198,15 @@
           <div id="communities-list" class="comm-list"></div>
         </div>
         <footer class="sidebar-footer" id="sidebar-ecosystem-footer"></footer>
+        <div class="ml-sidebar-footer ml-only messenger-hide" id="ml-sidebar-footer">
+          <button type="button" data-ml-trigger="updates-open-btn">Updates</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" data-ml-trigger="guide-open-btn">Guide</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" data-ml-trigger="open-support-btn">Support</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" id="ml-footer-classic-btn">Classic layout</button>
+        </div>
       </aside>
     </div>
 
@@ -3693,6 +3849,55 @@
         <div id="single-post-body" class="single-post-body"></div>
       </div>
     </div>
+
+    <!-- Modern layout Quick Compose Modal (TASK-179): holds the real .composer-card while open -->
+    <div id="ml-compose-modal" class="modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="ml-compose-modal-title">
+      <div class="modal-card ml-compose-modal-card">
+        <div class="ml-compose-modal-head">
+          <h3 id="ml-compose-modal-title">Plant post</h3>
+          <button type="button" class="btn-secondary btn-sm" id="ml-compose-close-btn" aria-label="Close">✕</button>
+        </div>
+        <div id="ml-compose-modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Modern layout Floating Chat Dock (TASK-179, desktop only, not a modal dialog) -->
+    <aside id="ml-chat-dock" class="ml-chat-dock ml-only messenger-hide" aria-label="Quick chat" hidden>
+      <button type="button" class="ml-dock-pill" id="ml-dock-toggle-btn" aria-expanded="false" aria-controls="ml-dock-panel">
+        <svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Chat</span>
+        <span class="badge ml-dock-badge" id="ml-dock-badge" hidden>0</span>
+      </button>
+      <div class="ml-dock-panel" id="ml-dock-panel" hidden>
+        <div class="ml-dock-head">
+          <button type="button" class="ml-dock-icon-btn" id="ml-dock-back-btn" aria-label="Back to conversations" hidden>
+            <svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <span class="ml-dock-title" id="ml-dock-title">Messages</span>
+          <div class="ml-dock-head-actions">
+            <button type="button" class="ml-dock-icon-btn" id="ml-dock-open-full-btn" title="Open full Chat" aria-label="Open full Chat">
+              <svg viewBox="0 0 24 24" class="svg-icon icon-sm" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
+            <details class="ml-dock-menu" id="ml-dock-thread-menu" hidden>
+              <summary class="ml-dock-icon-btn" title="Conversation actions" aria-label="Conversation actions">⋯</summary>
+              <div class="ml-popover ml-dock-menu-list">
+                <button type="button" id="ml-dock-report-btn">Report</button>
+                <button type="button" id="ml-dock-hide-btn" class="is-danger">Hide author</button>
+              </div>
+            </details>
+            <button type="button" class="ml-dock-icon-btn" id="ml-dock-close-btn" title="Minimize" aria-label="Minimize chat dock">✕</button>
+          </div>
+        </div>
+        <div class="ml-dock-list" id="ml-dock-list"></div>
+        <div class="ml-dock-thread" id="ml-dock-thread" hidden>
+          <div class="ml-dock-messages" id="ml-dock-messages"></div>
+          <form class="ml-dock-form" id="ml-dock-form">
+            <input type="text" id="ml-dock-input" placeholder="Encrypted reply…" aria-label="Encrypted reply" autocomplete="off" />
+            <button type="submit" class="btn-primary btn-sm" id="ml-dock-send-btn">Send</button>
+          </form>
+        </div>
+      </div>
+    </aside>
 
     <script type="module" src="/src/main.ts"></script>
     <!-- Persistent Global Audio Mini-Player (TASK-008) -->

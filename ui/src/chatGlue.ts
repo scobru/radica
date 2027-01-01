@@ -25,6 +25,7 @@ import { createMessageRequests, type MessageRequests } from "./messageRequests.t
 import { createPoll, type PollNet } from "./freepolls.ts";
 import type { ModerationPolicy } from "./moderationPolicy.ts";
 import type { ChatMessage, Community, NotificationItem, Post, PrivateRoom, UserIdentity } from "./types.ts";
+import type { DockConversationInput } from "./modernLayout.ts";
 
 /** main.ts state the block reads and writes: live getters/setters, the variables stay in main.ts. */
 export interface ChatGlueState {
@@ -568,6 +569,53 @@ async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAc
 
 let chatBadge: HTMLElement;
 let prevChatUnread = -1;
+const chatBadgeListeners = new Set<(count: number) => void>();
+
+export function onChatBadgeChange(cb: (count: number) => void): () => void {
+  chatBadgeListeners.add(cb);
+  return () => chatBadgeListeners.delete(cb);
+}
+
+/** Lightweight DM peer list for the Modern layout Floating Chat Dock (filtered by the dock selector). */
+export function getChatDockPeers(): DockConversationInput[] {
+  if (!S?.currentIdentity || !conversation) return [];
+  const me = S.currentIdentity.pubkey;
+  const read = conversation.readMarks();
+  const peers = freenet.getChatPeers(me);
+  const out: DockConversationInput[] = [];
+  for (const peer of peers) {
+    if (!peer || peer === me) continue;
+    const roomId = freenet.getRoomId(me, peer);
+    let preview = "";
+    let lastTs = 0;
+    let previewAuthor: string | undefined;
+    let previewId: string | undefined;
+    try {
+      const raw = safeStorage.getItem(`radica_preview_${roomId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { text?: unknown; timestamp?: unknown; sender?: unknown; id?: unknown };
+        if (typeof parsed?.text === "string") preview = parsed.text;
+        if (typeof parsed?.timestamp === "number") lastTs = parsed.timestamp;
+        if (typeof parsed?.sender === "string") previewAuthor = parsed.sender;
+        if (typeof parsed?.id === "string") previewId = parsed.id;
+      }
+    } catch {}
+    out.push({
+      peer,
+      roomId,
+      unread: conversation.unread(roomId, read),
+      lastTs,
+      preview,
+      online: freenet.isPeerOnline(peer),
+      isRemoved: freenet.isChatPeerRemoved(me, peer),
+      isRequest: messageRequests?.isRequest(peer) ?? false,
+      previewAuthor,
+      previewId,
+    });
+  }
+  return out;
+}
+
 /** Unread messages on the Chat button: every DM conversation (one never opened counts from its start) and the rooms
  *  already opened once (a room I never read would count its whole history). */
 export function updateChatBadge() {
@@ -587,6 +635,7 @@ export function updateChatBadge() {
     playPopSound();
   }
   prevChatUnread = n;
+  for (const cb of chatBadgeListeners) cb(n);
   const sending = new Set(sendingTo.values());
   void messageRequests.check([...new Set([...dms, ...secrets])].filter((peer) => !sending.has(peer)));
 }

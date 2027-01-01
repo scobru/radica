@@ -36,6 +36,14 @@ import { CALL_PRIVACY, LIBP2P_VIDEO_NOTE, LIBP2P_VOICE_NOTE } from "./callPrivac
 import { enableCalls, onCallDevicesChange, openDeviceSetup } from "./callGlue.ts";
 import { deviceSummary } from "./callDevices.ts";
 import { getDebugMode, setDebugMode } from "./debugInfo.ts";
+import {
+  AUTO_TRANSLATE_KEY,
+  UI_LAYOUT_KEY,
+  UI_PROMO_DISMISSED_KEY,
+  isModernLayoutActive,
+  parseUiLayout,
+  type UiLayoutMode,
+} from "./modernLayout.ts";
 
 /** What the preferences need from main.ts: its state stays there. */
 export interface PreferencesDeps {
@@ -51,6 +59,10 @@ export interface PreferencesDeps {
   requestLevel(): number;
   /** stores and redraws */
   setRequestLevel(level: number): void;
+  /** Optional Modern Layout (Beta) switched */
+  onUiLayout?(mode: UiLayoutMode): void;
+  /** Auto-translate switched */
+  onAutoTranslate?(on: boolean): void;
 }
 
 let deps: PreferencesDeps;
@@ -69,6 +81,8 @@ let circleToggle: HTMLInputElement | null = null;
 let textSizeSelect: HTMLSelectElement | null = null;
 let layoutWidthSelect: HTMLSelectElement | null = null;
 let requestsSelect: HTMLSelectElement | null = null;
+let uiLayoutSelect: HTMLSelectElement | null = null;
+let autoTranslateToggle: HTMLInputElement | null = null;
 
 // ---- Theme Management (Dark / Light Mode) ----
 
@@ -231,6 +245,91 @@ export function initFullWidth() {
   }
 }
 
+// ---- Optional Modern Layout (Beta) & Auto-translate (TASK-179) ----
+
+export function getUiLayout(): UiLayoutMode {
+  return parseUiLayout(safeStorage.getItem(UI_LAYOUT_KEY));
+}
+
+export function applyUiLayout(mode: UiLayoutMode, notify = true): void {
+  const messenger = typeof document !== "undefined" && document.body?.classList.contains("messenger-mode");
+  if (typeof document !== "undefined") {
+    if (isModernLayoutActive(mode, Boolean(messenger))) document.documentElement.setAttribute("data-ui", "modern");
+    else document.documentElement.removeAttribute("data-ui");
+  }
+  if (uiLayoutSelect) uiLayoutSelect.value = mode;
+  if (notify && deps?.onUiLayout) deps.onUiLayout(mode);
+}
+
+export function setUiLayout(mode: UiLayoutMode): void {
+  safeStorage.setItem(UI_LAYOUT_KEY, mode);
+  applyUiLayout(mode, true);
+  if (deps) {
+    deps.clearCards();
+    deps.renderTimeline();
+  }
+  void import("./delegate.ts").then((m) => m.nodePut("ui-layout", mode), () => {});
+}
+
+export function initUiLayout(): void {
+  const saved = safeStorage.getItem(UI_LAYOUT_KEY);
+  if (saved !== null) {
+    applyUiLayout(parseUiLayout(saved), false);
+  } else {
+    applyUiLayout("classic", false);
+    void import("./delegate.ts")
+      .then((m) => m.nodeGet("ui-layout"))
+      .then((v) => {
+        if ((v === "classic" || v === "modern") && safeStorage.getItem(UI_LAYOUT_KEY) === null) {
+          applyUiLayout(v, true);
+        }
+      }, () => {});
+  }
+}
+
+export function isUiPromoDismissed(): boolean {
+  return safeStorage.getItem(UI_PROMO_DISMISSED_KEY) === "1";
+}
+
+export function dismissUiPromo(): void {
+  safeStorage.setItem(UI_PROMO_DISMISSED_KEY, "1");
+}
+
+export function isAutoTranslateEnabled(): boolean {
+  return safeStorage.getItem(AUTO_TRANSLATE_KEY) === "1";
+}
+
+function applyAutoTranslate(on: boolean, notify = true): void {
+  if (autoTranslateToggle) autoTranslateToggle.checked = on;
+  if (notify && deps?.onAutoTranslate) deps.onAutoTranslate(on);
+}
+
+export function setAutoTranslateEnabled(on: boolean): void {
+  safeStorage.setItem(AUTO_TRANSLATE_KEY, on ? "1" : "0");
+  applyAutoTranslate(on, true);
+  if (deps) {
+    deps.clearCards();
+    deps.renderTimeline();
+  }
+  void import("./delegate.ts").then((m) => m.nodePut("auto-translate", on ? "1" : "0"), () => {});
+}
+
+export function initAutoTranslate(): void {
+  const saved = safeStorage.getItem(AUTO_TRANSLATE_KEY);
+  if (saved !== null) {
+    applyAutoTranslate(saved === "1", false);
+  } else {
+    applyAutoTranslate(false, false);
+    void import("./delegate.ts")
+      .then((m) => m.nodeGet("auto-translate"))
+      .then((v) => {
+        if ((v === "1" || v === "0") && safeStorage.getItem(AUTO_TRANSLATE_KEY) === null) {
+          applyAutoTranslate(v === "1", true);
+        }
+      }, () => {});
+  }
+}
+
 export function reapplyDurablePreferences() {
   const savedTheme = safeStorage.getItem("radica_theme") || safeStorage.getItem("spruce_theme");
   if (savedTheme === "dark" || savedTheme === "light") applyTheme(savedTheme);
@@ -238,6 +337,10 @@ export function reapplyDurablePreferences() {
   if (savedAccent !== null) applyAccent(savedAccent);
   const savedWidth = safeStorage.getItem(FULLWIDTH_KEY);
   if (savedWidth === "1" || savedWidth === "0") applyFullWidth(savedWidth === "1");
+  const savedLayout = safeStorage.getItem(UI_LAYOUT_KEY);
+  if (savedLayout === "classic" || savedLayout === "modern") applyUiLayout(savedLayout, true);
+  const savedAutoTr = safeStorage.getItem(AUTO_TRANSLATE_KEY);
+  if (savedAutoTr === "1" || savedAutoTr === "0") applyAutoTranslate(savedAutoTr === "1", true);
   const savedLang = safeStorage.getItem(READER_LANG_KEY);
   if (savedLang && LANGS[savedLang] && langSelect) langSelect.value = readerLang();
   const savedUiLang = safeStorage.getItem(UI_LANG_KEY);
@@ -517,6 +620,12 @@ export function initPreferences(d: PreferencesDeps): void {
 
   layoutWidthSelect = document.getElementById("layout-width-select") as HTMLSelectElement | null;
   initFullWidth();
+  uiLayoutSelect = document.getElementById("ui-layout-select") as HTMLSelectElement | null;
+  initUiLayout();
+  uiLayoutSelect?.addEventListener("change", () => setUiLayout(parseUiLayout(uiLayoutSelect!.value)));
+  autoTranslateToggle = document.getElementById("auto-translate-toggle") as HTMLInputElement | null;
+  initAutoTranslate();
+  autoTranslateToggle?.addEventListener("change", () => setAutoTranslateEnabled(autoTranslateToggle!.checked));
   initCallSettings();
   initDebugSettings();
   initRequestSettings();

@@ -236,7 +236,9 @@ import {
   renderChatSidebar, toggleBlockAuthor, selectPrivateRoom, setChatStatus, selectChatPeer, updateChatBadge, messageRequests, requestsChanged,
 } from "./chatGlue.ts";
 import { dmPeerOf } from "./conversationState.ts";
-import { MASK_BAD_WORDS_KEY, initTheme, initFullWidth, reapplyDurablePreferences, initPreferences } from "./preferences.ts";
+import { MASK_BAD_WORDS_KEY, getUiLayout, initAutoTranslate, initFullWidth, initPreferences, initTheme, initUiLayout, isAutoTranslateEnabled, reapplyDurablePreferences } from "./preferences.ts";
+import { createAutoTranslateScheduler, summarizeAuthorBadges } from "./modernLayout.ts";
+import { closeModernComposeModal, initModernLayoutUi, syncModernLayoutUi } from "./modernLayoutUi.ts";
 import { openGifPicker } from "./gifPicker.ts";
 import { cleanWallets, validateWalletForSave, WALLET_KINDS, walletUri, type Wallets } from "./wallets.ts";
 import { mergeLoadedWalletInputs, PROFILE_EXTRA_LOGS, shouldPersistProfileField } from "./profileExtras.ts";
@@ -3304,9 +3306,20 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
   const shared = sharedLiving.get(repostKey(caption));
   const sharedGone = !!shared && living.isGone(shared);
 
+  const trKey = `${post.author}:${post.id}`;
+  const trReverted = autoTranslateScheduler.isReverted(trKey);
+  const badgeSummary = summarizeAuthorBadges({
+    trustTier: authorTrust.tier,
+    trustLabel: authorTrust.label,
+    githubPoh: githubPohKeys.has(post.author),
+    googlePoh: googlePohKeys.has(post.author),
+    anteBits: anteBitsByKey.get(post.author) ?? 0,
+    skipRooted: true,
+  });
+
   let sig: unknown[] | undefined;
   if (!singleView) {
-    const cheap = [postSig, likesSig, isLiked, isDisliked, dislikeCount, isWotShielded, isModOrOwner, authorIsMod, authorDisplayName, authorAvatar, timeAgo, authorTrust.tier, authorTrust.label, githubPohKeys.has(post.author), edit?.ts ?? 0, postTranslations.get(`${post.author}:${post.id}`), saved, shownItems.length, mod.globalMod, unproven.length, repostCount, isReposted, anteBitsByKey.get(post.author) ?? 0, googlePohKeys.has(post.author), editingCommentsOf(post.id), commentThreadStateOf(post.id), eventCardSig(post), life ? `${life.strip}${life.button}${life.risen}` : "", sharedGone];
+    const cheap = [postSig, likesSig, isLiked, isDisliked, dislikeCount, isWotShielded, isModOrOwner, authorIsMod, authorDisplayName, authorAvatar, timeAgo, authorTrust.tier, authorTrust.label, githubPohKeys.has(post.author), edit?.ts ?? 0, postTranslations.get(trKey), saved, shownItems.length, mod.globalMod, unproven.length, repostCount, isReposted, anteBitsByKey.get(post.author) ?? 0, googlePohKeys.has(post.author), editingCommentsOf(post.id), commentThreadStateOf(post.id), eventCardSig(post), life ? `${life.strip}${life.button}${life.risen}` : "", sharedGone, getUiLayout(), isAutoTranslateEnabled(), trReverted];
     const costly = [getCommSig, getMentionSig];
     const hit = cardCache.get(post.id);
     if (hit && cardSigMatches(hit.sig, cheap, costly)) {
@@ -3322,6 +3335,9 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
     pohProviderBadgesHtml(post.author),
     anteBadgeHtml(post.author),
   ].filter(Boolean).join("");
+  const mlBadgeHtml = badgeSummary.count > 0
+    ? `<span class="ml-badge-wrap ml-only"><button type="button" class="ml-badge-pill" aria-expanded="false" aria-label="${t("Verified proofs")}" title="${t("Verified proofs")}">${renderIcon("shield", { className: "icon-xs" })}<span>${badgeSummary.count}</span></button><span class="ml-badge-popover" hidden><b>${t("Verified on this device")}</b>${badgeSummary.items.map((it) => `<span>${escapeHtml(it.label)}</span>`).join("")}</span></span>`
+    : "";
   const subMetaHtml = renderPostSubMetaHtml({
     communityId: post.community_id,
     communitySlug: postComm?.slug,
@@ -3361,6 +3377,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
               <div class="gram-author-row">
                 <span class="gram-author-name author-clickable" data-author="${escapeHtml(post.author)}" style="cursor: pointer;" title="Persona: ${post.author}">${escapeHtml(authorDisplayName)}</span>
                 ${identityBadgesHtml ? `<span class="gram-author-badges">${identityBadgesHtml}</span>` : ""}
+                ${mlBadgeHtml}
               </div>
               ${subMetaHtml ? `<div class="gram-author-sub">${subMetaHtml}</div>` : ""}
             </div>
@@ -3432,12 +3449,23 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             const own = repostRef(caption) ? repostText(caption) : caption;
             const { html, card } = renderPost(own, getAuthorDisplayName);
             const from = html ? translatableFrom(own) : null;
-            const translated = postTranslations.get(`${post.author}:${post.id}`);
+            const translated = postTranslations.get(trKey);
+            const inlineTr = getUiLayout() === "modern" && Boolean(translated) && !trReverted;
+            const topTr = from
+              ? `<div class="ml-translate-bar ml-only">${
+                  translated === ""
+                    ? `<span>${t(TRANSLATING)}</span>`
+                    : inlineTr
+                      ? `<span>${t("Translated on your device from {lang}", { lang: LANGS[from] })}</span><span aria-hidden="true">·</span><button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${t("Show original")}</button>`
+                      : `<button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${t("Translate from {lang}", { lang: LANGS[from] })}</button>`
+                }</div>`
+              : "";
             const translate = from
               ? `<button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${translated === "" ? t(TRANSLATING) : translated ? t("Hide translation") : t("Translate from {lang}", { lang: LANGS[from] })}</button>` +
                 (translated ? `<p class="gram-translation">${escapeHtml(translated)}</p>` : "")
               : "";
-            return (html ? `<p class="gram-caption">${html}</p>` : "") + translate + card + freetunesCard(caption) + freepollsCard(caption) + freenamesCard(caption) + deltaCard(caption) + ortoCard(caption) + asocialCard(caption) + fhCard(caption, nodeOrigin()) + wormholeCard(caption, nodeOrigin()) + freetreeCard(caption, nodeOrigin()) + sporeRadioCard(caption) + repostCard(caption);
+            const captionHtml = inlineTr ? `<p class="gram-caption">${escapeHtml(translated!)}</p>` : html ? `<p class="gram-caption">${html}</p>` : "";
+            return `<div class="ml-caption-wrap${inlineTr ? " ml-translate-inline-active" : ""}">${topTr}${captionHtml}${translate}</div>` + card + freetunesCard(caption) + freepollsCard(caption) + freenamesCard(caption) + deltaCard(caption) + ortoCard(caption) + asocialCard(caption) + fhCard(caption, nodeOrigin()) + wormholeCard(caption, nodeOrigin()) + freetreeCard(caption, nodeOrigin()) + sporeRadioCard(caption) + repostCard(caption);
           })()}
 
           ${eventDetailsHtml(post, caption, "gram-event-details")}
@@ -3462,6 +3490,13 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             <span>${renderIcon("repeat", { className: "icon-sm" })}</span>
             <span><span class="action-count">${repostCount}</span><span class="action-label"> ${tn(repostCount, "Repost", "Reposts")}</span></span>
           </button>
+          ${
+            !parseBoardPostCaption(caption)
+              ? `<button class="action-btn save-post-btn ml-quick-save-btn ml-only ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-label="${saved ? t("Remove from Saved") : t("Save")}" aria-pressed="${saved}">
+            <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
+          </button>`
+              : ""
+          }
           <button class="action-btn share-post-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Share post and view Freenet details")}">
             <span>${renderIcon("share2", { className: "icon-sm" })}</span>
             <span><span class="action-label"> ${t("Share")}</span></span>
@@ -4143,6 +4178,7 @@ function renderTimeline() {
     });
     moreObserver.observe(moreBtn);
   }
+  scheduleAutoTranslate(timeline.slice(0, visiblePosts).flatMap((e) => (e.kind === "post" ? [e.post] : [])));
 }
 
 type ActiveInlineVideo = {
@@ -4590,7 +4626,43 @@ function redrawCard(postId: string) {
 
 /** Post translations made on this device this session, by "author:id"; shown under the original. */
 const postTranslations = new Map<string, string>();
+const autoTranslateScheduler = createAutoTranslateScheduler({ maxConcurrent: 1, maxPerBatch: 6 });
+let lastVisibleAutoPosts: Post[] = [];
 const TRANSLATING = msg("Translating on this device… (the first time downloads the language model)");
+
+function scheduleAutoTranslate(posts: Post[] = lastVisibleAutoPosts): void {
+  lastVisibleAutoPosts = posts;
+  if (!isAutoTranslateEnabled() || !posts.length) return;
+  const to = readerLang();
+  const candidates = posts.map((post) => {
+    const caption = freenet.postEdit(post.author, post.id)?.caption ?? post.caption;
+    const own = repostRef(caption) ? repostText(caption) : caption;
+    const key = `${post.author}:${post.id}`;
+    return { key, from: translatableFrom(own), hasTranslation: postTranslations.has(key) };
+  });
+  for (const target of autoTranslateScheduler.pickTargets(candidates, to)) {
+    const post = posts.find((p) => `${p.author}:${p.id}` === target.key);
+    if (!post || !target.from) continue;
+    const caption = freenet.postEdit(post.author, post.id)?.caption ?? post.caption;
+    const text = repostRef(caption) ? repostText(caption) : caption;
+    autoTranslateScheduler.markInFlight(target.key);
+    postTranslations.set(target.key, "");
+    redrawCard(post.id);
+    void translateText(text, target.from, to)
+      .then((res) => {
+        postTranslations.set(target.key, res);
+        autoTranslateScheduler.markDone(target.key);
+        redrawCard(post.id);
+        scheduleAutoTranslate();
+      })
+      .catch(() => {
+        postTranslations.delete(target.key);
+        autoTranslateScheduler.markFailed(target.key);
+        redrawCard(post.id);
+        scheduleAutoTranslate();
+      });
+  }
+}
 
 /** Translate a post's (or one of its comments') text on this device and show it under the original; pressed again, hide it. */
 async function translatePostFromCard(btn: HTMLButtonElement) {
@@ -4599,7 +4671,16 @@ async function translatePostFromCard(btn: HTMLButtonElement) {
   const comment = commentKey ? post?.comments?.[commentKey] : undefined;
   const key = `${post?.author}:${post?.id}` + (commentKey ? `|${commentKey}` : "");
   if (!post || !from || (commentKey && !comment) || postTranslations.get(key) === "") return;
-  if (postTranslations.delete(key)) return redrawCard(post.id);
+  if (postTranslations.has(key)) {
+    if (!commentKey && getUiLayout() === "modern") {
+      autoTranslateScheduler.setReverted(key, !autoTranslateScheduler.isReverted(key));
+      return redrawCard(post.id);
+    }
+    postTranslations.delete(key);
+    if (!commentKey) autoTranslateScheduler.setReverted(key, true);
+    return redrawCard(post.id);
+  }
+  if (!commentKey) autoTranslateScheduler.setReverted(key, false);
   const to = readerLang();
   postTranslations.set(key, ""); // "" = in progress, so a redraw meanwhile keeps saying so
   redrawCard(post.id);
@@ -6089,6 +6170,7 @@ publishBtn.addEventListener("click", async () => {
   currentMediaNsfwScore = 0;
   currentMediaSensitive = false;
   if (nsfwManualToggle) nsfwManualToggle.checked = false;
+  closeModernComposeModal();
   renderTimeline();
 
   // Differentiated cooldown: 2s for Trusted personas, 15s for Tier 0
@@ -8689,6 +8771,7 @@ function renderTrending() {
       : [];
   trendingEl.hidden = tags.length === 0;
   setHtmlIfChanged(trendingEl, tags.length ? `<span>${t("Trending")}</span>` + tags.map((t) => `<button type="button" class="trend-chip${t.toLowerCase() === activeTagFilter?.toLowerCase() ? " active" : ""}" aria-pressed="${t.toLowerCase() === activeTagFilter?.toLowerCase()}" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join("") : "");
+  syncModernLayoutUi();
 }
 trendingEl.addEventListener("click", (e) => {
   const tag = (e.target as HTMLElement).closest<HTMLElement>(".trend-chip")?.dataset.tag;
@@ -8779,6 +8862,7 @@ function updateScopeBtnActive(activeBtn: HTMLButtonElement) {
   openArticlesBtn?.classList.remove("active");
   openMusicBtn?.classList.remove("active");
   activeBtn.classList.add("active");
+  syncModernLayoutUi();
 }
 
 let selectedRedditCommunity: Community | null = null;
@@ -9597,6 +9681,39 @@ initPreferences({
       scheduleSyncMobileViewport();
     }
   },
+  onUiLayout: () => {
+    syncModernLayoutUi();
+    cardCache.clear();
+    renderTimeline();
+  },
+  onAutoTranslate: (on) => {
+    if (!on) autoTranslateScheduler.reset();
+    else scheduleAutoTranslate();
+  },
+});
+
+initModernLayoutUi({
+  isMessengerApp: () => isMessengerApp,
+  getIdentity: () => currentIdentity,
+  requireIdentity,
+  getScope: () => currentFeedScope,
+  getSort: () => currentFeedSort,
+  getCategory: () => currentCategory,
+  getAuthorDisplayName,
+  getAuthorAvatarUrl,
+  isHiddenAuthor,
+  isChatMessageHidden: (msg) => {
+    if (!currentIdentity) return false;
+    const target = `${msg.sender}:${msg.id}`;
+    return isHiddenAuthor(msg.sender) || getModerationPolicy(timelinePosts).isTargetReported(target) || freenet.aiHeldTargets().has(target);
+  },
+  hideAuthorWithToast,
+  okToPublish,
+  openChatWithPeer: (peer) => openChatWithPeer(peer, true, false),
+  onLayoutChanged: () => {
+    cardCache.clear();
+    renderTimeline();
+  },
 });
 
 // ---- Identity & keys, Settings modals: see identity.ts ----
@@ -9847,6 +9964,7 @@ function paintNodeStatus() {
   freenetDot.classList.toggle("online", nodeOnline);
   freenetStatusLabel.textContent = nodeOnline ? t("Your node is online") : t("Local-First Storage");
   if (!nodeOnline) freenetStatusLabel.title = t("Freenet node unreachable: {error}", { error: String(freenet.connectError) });
+  syncModernLayoutUi();
 }
 
 function paintEcosystemFooter() {
@@ -9910,12 +10028,16 @@ onUiLang(() => {
   void renderChatSidebar();
   if (isOpen(notifsModal)) void renderNotifs(shownNotifs);
   if (isOpen(blocklistsModal)) showBlocklistTab(paneModeration?.style.display !== "none" ? "moderation" : "blocklists", false);
+  syncModernLayoutUi();
 });
 
 async function init() {
   initTheme();
   syncSeasonal();
   initFullWidth();
+  initUiLayout();
+  initAutoTranslate();
+  syncModernLayoutUi();
   // Testnet build only (TASK-093): the fixed "Testnet" badge; TESTNET is null in every normal build
   if (TESTNET) {
     document.body.classList.add("is-testnet");
