@@ -1,4 +1,4 @@
-// TASK-184: GIFs from GIFShare. The reader (gifshare.ts) against a fake network; every field of an entry is a stranger's.
+// TASK-185: GIFs from GIFShare. The reader (gifshare.ts) against a fake network; every field of an entry is a stranger's.
 import "./webContainerFixtures.ts"; // first: read by heavyAssets.ts when imported (see moderation.test.ts)
 import test from "node:test";
 import assert from "node:assert/strict";

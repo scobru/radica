@@ -114,7 +114,7 @@ test("moderation: index.html provides a single header refresh button for blockli
   assert.doesNotMatch(html, /id="mod-refresh-btn"/, "duplicate queue refresh button should not exist");
 });
 
-import { checkUploadImage, NSFW_BLOCK } from "../src/moderation.ts";
+import { checkUploadImage, NSFW_BLOCK, NSFW_SENSITIVE } from "../src/moderation.ts";
 
 test("checkUploadImage: blocks at NSFW_BLOCK and above, passes below, fails closed", async () => {
   const img = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
@@ -128,6 +128,17 @@ test("checkUploadImage: blocks at NSFW_BLOCK and above, passes below, fails clos
   assert.deepEqual(await checkUploadImage(img, stub({ score: 0.3 })), { block: null, score: 0.3 });
   assert.match((await checkUploadImage(img, stub({ score: 0, unverified: true }))).block ?? "", /scanner is unavailable/);
   assert.match((await checkUploadImage(img, stub(new Error("model missing")))).block ?? "", /scanner is unavailable/);
+});
+
+test("checkUploadImage: a lower limit refuses from there on with its own reason, and changes nothing else", async () => {
+  const img = new Blob([new Uint8Array([1])], { type: "image/gif" });
+  const at = async (score: number, limit?: number, unverified?: boolean) => (await checkUploadImage(img, async () => ({ isNSFW: false, label: "", score, unverified }), limit)).block;
+  assert.equal(await at(0.49, NSFW_SENSITIVE), null);
+  assert.match((await at(0.5, NSFW_SENSITIVE))!, /may be sensitive/);
+  assert.match((await at(0.79, NSFW_SENSITIVE))!, /may be sensitive/);
+  assert.match((await at(0.8, NSFW_SENSITIVE))!, /adult content/);
+  assert.match((await at(0, NSFW_SENSITIVE, true))!, /cannot be verified/);
+  assert.equal(await at(0.79), null); // photos and posts as before
 });
 
 // ---- TASK-124 test-2: at a custom domain the filter's files come over the node's WebSocket; any failure fails closed ----
@@ -285,7 +296,7 @@ test("retry: not offered on a flagged or passed picture, nor where the scanner c
   }
 });
 
-// ---- TASK-184: a GIF is scanned on several frames ----
+// ---- TASK-185: a GIF is scanned on several frames ----
 test("sampleFrames: first to last, evenly, at most six, no frame twice", async () => {
   const { sampleFrames } = await import("../src/moderation.ts");
   assert.deepEqual(sampleFrames(0), []);

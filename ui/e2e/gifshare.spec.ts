@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import { createHash } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { test, expect, type Page } from "./offline.ts";
 
-// TASK-184: the GIFShare tab of the GIF picker, and a GIF in a post or a comment. No node: GIFShare's contracts are served
+// TASK-185: the GIFShare tab of the GIF picker, and a GIF in a post or a comment. No node: GIFShare's contracts are served
 // by a fake appContract, the stock GIFs stand for its files. What the reader accepts is in tests/gifshare.test.ts.
 
 interface Fake {
@@ -60,13 +62,13 @@ async function stubScanner(page: Page) {
   return s;
 }
 
-/** Serves `items`, the first being the newest, and keeps what Radica publishes to its own media contract. */
-async function fakeGifShare(page: Page, items: Fake[]) {
+/** Serves `items`, the first being the newest, and keeps what Radica publishes to its own media contract (`keep` false: left alone). */
+async function fakeGifShare(page: Page, items: Fake[], keep = true) {
   const entries = items.map((i, n) => {
     const bytes = gifBytes(i.gif);
     return { ...i, id: `1-0-${n}`, seq: 1000 - n, blob: sha(bytes), size: bytes.length, tokens: "#gif #fmt:gif" };
   });
-  await page.evaluate(async (entries) => {
+  await page.evaluate(async ({ entries, keep }) => {
     const { freenet } = await import("/src/freenet.ts");
     const { gifShareInstances: at } = await import("/src/gifshare.ts");
     const utf8 = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
@@ -97,6 +99,7 @@ async function fakeGifShare(page: Page, items: Fake[]) {
       if (file) await w.gs.gate;
       return file && w.gs.noFiles ? null : ((await states.get(id)?.()) ?? null);
     };
+    if (!keep) return;
     // what goes to the media contract, as it would leave for the node
     w.published = [] as { hash: string; sha: string; bytes: number }[];
     const { mediaHashOf } = await import("/src/media.ts");
@@ -118,7 +121,7 @@ async function fakeGifShare(page: Page, items: Fake[]) {
         this.isConnected = was;
       }
     };
-  }, entries);
+  }, { entries, keep });
 }
 
 const published = (page: Page) => page.evaluate(() => (window as any).published as { hash: string; sha: string; bytes: number }[]);
@@ -474,4 +477,251 @@ test("on a phone the picker fits the screen and its GIFs can be reached", async 
   }
   await tile(page, "Happy").click();
   await expect(page.locator("#image-preview-container")).toBeVisible();
+});
+
+// ---- the Messenger, and the 50% limit where nothing can be blurred (requirements 10-12) ----
+const stage = (p: Page) => p.locator("#rm-media-stage");
+const refused = (p: Page) => p.locator(".toast", { hasText: "This GIF may be sensitive, and it cannot be blurred here." });
+const [PEER, OTHER] = ["5a", "6b"].map((b) => bytesToHex(ed25519.getPublicKey(hexToBytes(b.repeat(32))))); // real keys: messages to them are encrypted
+
+const openDm = (page: Page, peer: string) => page.evaluate(async (peer) => {
+  const { openChatWithPeer } = await import("/src/chatGlue.ts");
+  openChatWithPeer(peer);
+}, peer);
+
+async function openChatPicker(page: Page) {
+  await page.click("#rm-btn-attach");
+  await page.click('.rm-attach-item[data-attach="gif"]');
+  await expect(overlay(page)).toBeVisible();
+}
+
+/** A flat PNG photo that the stub scanner rates `score`. */
+async function photo(page: Page, score: number) {
+  const b64 = await page.evaluate((w) => Object.assign(document.createElement("canvas"), { width: w, height: 90 }).toDataURL("image/png").split(",")[1], 100 + score * 100);
+  return { name: "photo.png", mimeType: "image/png", buffer: Buffer.from(b64, "base64") };
+}
+const device = (gif: string) => ({ name: `${gif}.gif`, mimeType: "image/gif", buffer: gifBytes(gif) });
+
+/** Another person's Radica in a browser of its own, with the encrypted messages and sealed files of `from`, and nothing else of it. */
+async function otherSide(from: Page): Promise<Page> {
+  const ctx = await from.context().browser()!.newContext({ baseURL: "http://localhost:5199", locale: "en-US" });
+  await ctx.routeWebSocket(/.*/, () => {}); // no node, and no relay by the dev server
+  const to = await ctx.newPage();
+  await signIn(to);
+  await from.exposeFunction("toPeer", (kind: string, a: unknown, b: unknown) =>
+    to.evaluate(async ([kind, a, b]) => {
+      const f = (await import("/src/freenet.ts")).freenet as any;
+      if (kind === "chat") f.handlePeerEvent(a);
+      else f.offlineMedia.set(a, Uint8Array.from(b as number[]));
+    }, [kind, a, b] as const));
+  await from.evaluate(async () => {
+    const f = (await import("/src/freenet.ts")).freenet as any;
+    const w = window as any;
+    w.sent = [];
+    const { putMedia, broadcast } = f;
+    f.putMedia = async (bytes: Uint8Array) => {
+      const hash = await putMedia.call(f, bytes);
+      await w.toPeer("media", hash, [...bytes]);
+      return hash;
+    };
+    f.broadcast = (data: any) => {
+      if (data.type === "chat") w.sent.push(JSON.stringify(data)), void w.toPeer("chat", data);
+      return broadcast.call(f, data);
+    };
+  });
+  return to;
+}
+const me = (page: Page) => page.evaluate(async () => ((await import("/src/freenet.ts")).freenet as any).me as string);
+const received = ".rm-msg-row.theirs img[src^='blob:']";
+
+/** Picks the GIFShare cat, sends it from `a`, and checks what left and what `b` shows. */
+async function sendAndReceive(a: Page, b: Page) {
+  await openChatPicker(a);
+  await tile(a, "Happy").click();
+  await expect(stage(a)).toBeVisible();
+  await expect(overlay(a)).toHaveCount(0);
+  await a.locator("#rm-composer-input").fill("look at this cat");
+  await a.locator("#rm-composer-input").press("Enter");
+  await expect(stage(a)).toBeHidden({ timeout: 20_000 });
+  const file = gifBytes("typing-cat");
+  await expect(b.locator(received).first()).toBeVisible({ timeout: 30_000 });
+  expect(await shown(b, received)).toBe(sha(file));
+  await expect(b.locator(".rm-msg-row.theirs", { hasText: "look at this cat" })).toBeVisible();
+  // neither the message nor the file left in the clear
+  const sent = (await a.evaluate(() => (window as any).sent as string[])).join("\n");
+  expect(sent).not.toMatch(/radica-cm1|look at this cat/);
+  const clear = await a.evaluate(async () => [...((await import("/src/freenet.ts")).freenet as any).offlineMedia.values()].some((m: Uint8Array) => String.fromCharCode(...m.subarray(0, 4)) === "GIF8"));
+  expect(clear).toBe(false);
+}
+
+test("a GIF sent in a private chat reaches the other person encrypted, its bytes unchanged", async ({ page }) => {
+  await stubScanner(page);
+  await signIn(page);
+  await fakeGifShare(page, LIST.slice(0, 1), false);
+  const other = await otherSide(page);
+  const [a, b] = [await me(page), await me(other)];
+  // their signed profile, which names the key to write to
+  const feed = await other.evaluate((b) => localStorage.getItem(`freenet_feed_${b}`), b);
+  await page.evaluate(([b, feed]) => void (feed && localStorage.setItem(`freenet_feed_${b}`, feed)), [b, feed]);
+  await openDm(other, a);
+  await openDm(page, b);
+  await sendAndReceive(page, other);
+  await other.context().close();
+});
+
+test("a GIF sent in a group reaches another member encrypted, its bytes unchanged", async ({ page }) => {
+  await stubScanner(page);
+  await signIn(page);
+  await fakeGifShare(page, LIST.slice(0, 1), false);
+  const other = await otherSide(page);
+  const invite = await page.evaluate(async () => {
+    const f = (await import("/src/freenet.ts")).freenet as any;
+    const room = await f.createPrivateRoom(f.identity, "Cat lovers", []);
+    const key: Uint8Array = await f.privateRooms.getPrivateRoomKey(f.identity, room);
+    return { roomId: room.id, name: "Cat lovers", creator: room.creator, keyHex: [...key].map((x) => x.toString(16).padStart(2, "0")).join("") };
+  });
+  await other.evaluate(async (invite) => {
+    const f = (await import("/src/freenet.ts")).freenet as any;
+    await f.joinPrivateRoomFromInvite(f.identity, invite);
+  }, invite);
+  for (const p of [other, page]) {
+    await p.click("#open-chat-btn");
+    await p.locator(".rm-conv-item", { hasText: "Cat lovers" }).first().click();
+  }
+  await sendAndReceive(page, other);
+  await other.context().close();
+});
+
+test("chat: a GIF at 50% or more is refused, a stock GIF and a photo at 60% are not", async ({ page }) => {
+  const scan = await stubScanner(page);
+  await signIn(page);
+  await fakeGifShare(page, LIST.slice(0, 1));
+  await openDm(page, PEER);
+  const file = page.locator("#rm-file-image");
+
+  scan.frames = [0.1, 0.5];
+  await openChatPicker(page);
+  await tile(page, "Happy").click();
+  await expect(refused(page)).toHaveCount(1);
+  await expect(stage(page)).toBeHidden();
+  await file.setInputFiles(device("shrug")); // from the device too
+  await expect(refused(page)).toHaveCount(2);
+  await expect(stage(page)).toBeHidden();
+
+  scan.frames = [0.6];
+  await openChatPicker(page);
+  await gifTab(page, "memes").click();
+  await tile(page, "Typing Cat").click();
+  await expect(stage(page)).toBeVisible();
+  expect(await shown(page, "#rm-media-stage-preview img")).toBe(sha(gifBytes("typing-cat")));
+  await page.click("#rm-media-stage-cancel");
+  await file.setInputFiles(await photo(page, 0.6));
+  await expect(stage(page)).toBeVisible();
+  await page.click("#rm-media-stage-cancel");
+  await file.setInputFiles(await photo(page, 0.8)); // and a photo is still refused at 80%
+  await expect(page.locator(".toast", { hasText: "Image flagged for adult content." })).toBeVisible();
+  await expect(stage(page)).toBeHidden();
+});
+
+test("chat: a GIF from the device stays animated, one that is too large becomes a still, a pasted link goes in the text", async ({ page }) => {
+  await stubScanner(page);
+  await signIn(page);
+  await openDm(page, PEER);
+  const preview = "#rm-media-stage-preview img";
+  await page.locator("#rm-file-image").setInputFiles(device("hundred-points"));
+  await expect(stage(page)).toBeVisible();
+  expect(await shown(page, preview)).toBe(sha(gifBytes("hundred-points")));
+  await page.click("#rm-media-stage-cancel");
+  await openChatPicker(page);
+  await gifTab(page, "all").click();
+  await tile(page, "Cheers").click();
+  await expect(stage(page)).toBeVisible();
+  expect(await page.locator(preview).evaluate(async (i: HTMLImageElement) => (await (await fetch(i.src)).blob()).type)).toBe("image/webp");
+  await page.click("#rm-media-stage-cancel");
+  const input = page.locator("#rm-composer-input");
+  await input.fill("see");
+  await openChatPicker(page);
+  await overlay(page).locator(".gif-picker-input").fill("https://pictures.example/cat.gif");
+  await page.keyboard.press("Enter");
+  await expect(input).toHaveValue("see\nhttps://pictures.example/cat.gif");
+  await expect(stage(page)).toBeHidden();
+});
+
+test("chat: a GIF chosen for one conversation never lands in another", async ({ page }) => {
+  await stubScanner(page);
+  await signIn(page);
+  await fakeGifShare(page, LIST.slice(0, 1));
+  const input = page.locator("#rm-composer-input");
+  for (const pick of ["share", "stock", "link"]) {
+    await openDm(page, PEER);
+    await openChatPicker(page);
+    await openDm(page, OTHER); // a notification opened meanwhile
+    await page.waitForTimeout(300);
+    if (pick === "share") await tile(page, "Happy").click();
+    else if (pick === "stock") {
+      await gifTab(page, "memes").click();
+      await tile(page, "Typing Cat").click();
+    } else {
+      await overlay(page).locator(".gif-picker-input").fill("https://pictures.example/cat.gif");
+      await page.keyboard.press("Enter");
+    }
+    await expect(overlay(page)).toHaveCount(0);
+    await page.waitForTimeout(700);
+    await expect(stage(page), pick).toBeHidden();
+    await expect(input, pick).toHaveValue("");
+  }
+  // back in the first one: not there either
+  await openDm(page, PEER);
+  await page.waitForTimeout(300);
+  await expect(stage(page)).toBeHidden();
+});
+
+test("comment: a GIF at 50% or more is refused, a stock GIF and a photo at 60% are not", async ({ page }) => {
+  const scan = await stubScanner(page);
+  await signIn(page);
+  await fakeGifShare(page, LIST.slice(0, 1));
+  await page.fill("#post-caption", "comment on me");
+  await publishBtn(page).click();
+  const card = page.locator("#posts-container .gram-card", { hasText: "comment on me" }).first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  const staging = card.locator(".comment-staging"), file = card.locator(".comment-file-input");
+  scan.frames = [0.1, 0.6];
+  await card.locator(".comment-btn-gif").click();
+  await tile(page, "Happy").click();
+  await expect(refused(page)).toHaveCount(1);
+  await file.setInputFiles(device("shrug"));
+  await expect(refused(page)).toHaveCount(2);
+  await expect(staging).toBeHidden();
+  await file.setInputFiles(await photo(page, 0.6));
+  await expect(staging).toContainText("photo.png");
+  await card.locator(".comment-staging-remove").click();
+  await card.locator(".comment-btn-gif").click();
+  await gifTab(page, "memes").click();
+  await tile(page, "Typing Cat").click();
+  await expect(staging).toContainText("GIF Link");
+});
+
+test("on a phone: the attach menu's GIF opens the picker over the chat, and the staged GIF can be sent", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await stubScanner(page);
+  await signIn(page);
+  await fakeGifShare(page, LIST.slice(0, 1), false);
+  await openDm(page, PEER);
+  await page.click("#rm-btn-attach");
+  const inside = async (sel: string) => {
+    const b = (await page.locator(sel).first().boundingBox())!;
+    expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= 360 && b.y + b.height <= 640, `${sel} ${JSON.stringify(b)}`).toBe(true);
+  };
+  await inside('.rm-attach-item[data-attach="gif"]');
+  await page.click('.rm-attach-item[data-attach="gif"]');
+  await expect(tile(page, "Happy").locator("img")).toBeVisible();
+  await inside(".gif-picker-modal");
+  await tile(page, "Happy").click();
+  await expect(stage(page)).toBeVisible();
+  await inside("#rm-media-stage");
+  await inside("#rm-media-stage-cancel");
+  await page.click("#rm-composer-form button[type=submit]");
+  const mine = ".rm-msg-row.mine img[src^='blob:']";
+  await expect(page.locator(mine).first()).toBeVisible({ timeout: 30_000 });
+  expect(await shown(page, mine)).toBe(sha(gifBytes("typing-cat")));
 });

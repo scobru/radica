@@ -1,4 +1,4 @@
-# TASK-184: GIFs from GIFShare in posts and comments
+# TASK-185: GIFs from GIFShare in posts and comments
 
 
 ## Reality check (2027-01-01)
@@ -206,13 +206,12 @@ above, including all of `main.ts` and `gifPicker.ts`; test has `ui/tests/`, `ui/
 - [x] [core] core-3: `postImageDataUri` and the exported cap in `avatar.ts`; `mediaRefOf` refuses an oversize inline fallback
 - [x] [ui] ui-1: GIFShare tab, scanned tiles, states, download, footer in `gifPicker.ts`, with CSS and strings (after: core-1 to run; the interface is enough to start)
 - [x] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
-  > fail: `e2e/i18n.spec.ts:34` "every fixed text … is translated": `it index.html: GIF` (and de, es, fr, pt). The text of `#composer-gif-btn` and `#ml-comp-gif-btn` is not in the catalogues; passes on master. If a key is added, `i18nBuild.test.ts` goes from 3549 to 3550.
+  > fixed by ui-4, was: `e2e/i18n.spec.ts:34` "every fixed text … is translated": `it index.html: GIF` (and de, es, fr, pt). The text of `#composer-gif-btn` and `#ml-comp-gif-btn` is not in the catalogues; passes on master. If a key is added, `i18nBuild.test.ts` goes from 3549 to 3550.
 - [x] [ui] ui-3: `updates.ts` entry (2027-01-01) and the `#guide-modal` item with its 5 translations (after: ui-2)
 - [x] [test] test-1: `tests/gifshare.test.ts`: the 4 key vectors; list order, caps, deleted, video, oversize and malformed entries; one shard failing vs all; preview with magic, without, truncated, empty; file with wrong hash, wrong size, unknown type; verdict thresholds. `sampleFrames` in `moderation.test.ts`; oversize inline fallback throws (after: core-1, core-2, core-3)
 - [x] [test] test-2: update what the change moves: `i18nBuild.test.ts` key counts (3540 and 313 today), `getContract` in the `openGifPicker` call of `e2e/popup-focus.spec.ts`; a source check that `gifPicker.ts` scans a preview before creating its image (after: ui-3)
 - [x] [test] test-3: `e2e/gifshare.spec.ts`: stub `freenet.appContract` (as `freetunes-feed.spec.ts`) and the scanner (as `moderation.spec.ts`); list, search, blur, drop, scanner down, unreachable, footer; a pick in a comment and in the composer in both layouts; a GIF after a video; an animated GIF keeps its exact bytes in the post (after: ui-2)
-- [ ] [test] test-4: `npm test`, `npm run build`, e2e; `CHANGELOG.md`, `docs/FEATURES.md`, `docs/ECOSYSTEM.md`; close the spec (after: test-1, test-2, test-3)
-  > waits for ui-2. Done: docs, changelog, build, `npm test` 2219/2219, e2e 113/115 (the other failure, `communities.spec.ts:176`, also fails on master, 5 of 5).
+- [x] [test] test-4: `npm test`, `npm run build`, e2e; `CHANGELOG.md`, `docs/FEATURES.md`, `docs/ECOSYSTEM.md`; close the spec (after: test-1, test-2, test-3)
 
 ## Addendum: Messenger and stricter GIFs (2027-01-01)
 Maintainer, 2027-01-01, answered "ok" to: add a **GIF** entry to the Messenger's attach menu in this PR, and refuse GIFs the
@@ -243,7 +242,12 @@ the `updates.ts` entry and the Guide item, in every language, to name the Messen
 
 - [x] [core] core-4: `checkUploadImage` limit, `prepareChatImageFile` keeps GIFs
 - [x] [ui] ui-4: attach menu GIF, `stageChatImage` limit, comment limit, `GIF` key, texts (after: core-4)
-- [ ] [test] test-5: unit and e2e for requirements 10-12 (private chat and a group or room; animated bytes received unchanged; 50-80% refused in chat and comment, stock GIF and photo at 60% accepted); key counts; i18n e2e; docs and changelog (after: ui-4)
+- [x] [test] test-5: unit and e2e for requirements 10-12 (private chat and a group or room; animated bytes received unchanged; 50-80% refused in chat and comment, stock GIF and photo at 60% accepted); key counts; i18n e2e; docs and changelog (after: ui-4)
+
+## Verification (2027-01-01)
+- `tsc` and `npm run build`: pass. `npm test`: 2228 of 2228.
+- e2e, whole suite: 170 of 171. `communities.spec.ts:176` fails; it also fails on master without this task.
+- Not run: a real node, live GIFShare data, the desktop app, browsers other than Chromium, a GIF in a community chat.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2027-01-01)
