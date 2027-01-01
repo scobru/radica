@@ -521,6 +521,21 @@ const main: Record<string, string> = {
   "Pages": "Seiten",
   "Hashtags": "Hashtags",
   "Could not search. Close and try again.": "Suche fehlgeschlagen. Schließe sie und versuche es erneut.",
+  "Verified proofs": "Verifizierte Nachweise",
+  "Verified on this device": "Auf diesem Gerät verifiziert",
+  "Translated on your device from {lang}": "Auf deinem Gerät aus {lang} übersetzt",
+  "Show original": "Original anzeigen",
+  "publish posts": "Beiträge zu veröffentlichen",
+  "Media & Content": "Medien & Inhalte",
+  "Network & Ecosystem": "Netzwerk & Ökosystem",
+  "Account & Radica": "Konto & Radica",
+  "Direct message": "Direktnachricht",
+  "No messages yet.": "Noch keine Nachrichten.",
+  "Could not load messages.": "Nachrichten konnten nicht geladen werden.",
+  "Report submitted": "Meldung gesendet",
+  "Could not submit report: {error}": "Meldung konnte nicht gesendet werden: {error}",
+  "Modern layout (Beta) active — switch back to Classic anytime from Settings, the account menu, or the footer.": "Modernes Layout (Beta) aktiv — kehre jederzeit über Einstellungen, das Kontomenü oder die Fußzeile zum Klassischen Layout zurück.",
+  "Switched back to Classic layout.": "Zurück zum Klassischen Layout gewechselt.",
 };
 
 export default main;

@@ -21,8 +21,8 @@ test("all translated catalogues have identical app and guide key sets and no pro
   const refGuide = (await import("../src/locales/it/guide.ts")).default;
   const refAppKeys = Object.keys(refApp).sort();
   const refGuideKeys = Object.keys(refGuide).sort();
-  assert.equal(refAppKeys.length, 3481);
-  assert.equal(refGuideKeys.length, 309);
+  assert.equal(refAppKeys.length, 3540);
+  assert.equal(refGuideKeys.length, 313);
 
   for (const lang of TRANSLATED) {
     const app = (await import(`../src/locales/${lang}/index.ts`)).default;
