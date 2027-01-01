@@ -19,6 +19,9 @@ import { maskChatMediaTokens, setVoiceEndedHandler, syncMiniPlayerSlot } from ".
 import { shouldBlockRapidSend } from "./chatSend.ts";
 import { isRoomMessageHidden } from "./bridge.ts";
 import { linkCodes } from "../../shared/bridge.js";
+import { STAGES } from "./linfa.ts";
+import { durable } from "./durable.ts";
+import { createMessageRequests, type MessageRequests } from "./messageRequests.ts";
 import { createPoll, type PollNet } from "./freepolls.ts";
 import type { ModerationPolicy } from "./moderationPolicy.ts";
 import type { ChatMessage, Community, NotificationItem, Post, PrivateRoom, UserIdentity } from "./types.ts";
@@ -67,6 +70,10 @@ export interface ChatGlueDeps {
   openIdentityModal(): void;
   openSettingsModal(): void;
   inviteLinkOf(room: PrivateRoom): Promise<string | null>;
+  /** Their Linfa as their profile shows it to me; null: their feed could not be read now. */
+  linfaTotalOf(pubkey: string): Promise<number | null>;
+  /** Redraw the bell and the Chat badge; `quiet`: without a sound. */
+  refreshNotifications(quiet: boolean): void;
 }
 
 let S: ChatGlueState;
@@ -100,6 +107,7 @@ let markSeen: ChatGlueDeps["markSeen"];
 let openIdentityModal: ChatGlueDeps["openIdentityModal"];
 let openSettingsModal: ChatGlueDeps["openSettingsModal"];
 let inviteLinkOf: ChatGlueDeps["inviteLinkOf"];
+let refreshNotifications: ChatGlueDeps["refreshNotifications"];
 
 let lastChatSend: { time: number; text: string } | null = null;
 
@@ -202,6 +210,17 @@ export function openRoomId(): string | null {
 
 export let conversation: ReturnType<typeof createConversationState>;
 export let messengerChat: ReturnType<typeof createMessengerChat>;
+export let messageRequests: MessageRequests;
+/** Direct messages on their way (message id -> peer): one that fails is no reply, so it must not let the peer in for good. */
+const sendingTo = new Map<string, string>();
+
+/** Who waits under Requests changed: redraw badges, thread and list. `quiet`: the setting changed, which must not chime. */
+export function requestsChanged(quiet = false) {
+  if (quiet) prevChatUnread = -1;
+  refreshNotifications(quiet);
+  messengerChat.renderThread();
+  void messengerChat.refreshInbox(true);
+}
 
 function hideChatAuthor(pk: string): void {
   hideAuthorWithToast(pk);
@@ -351,6 +370,7 @@ export async function selectPrivateRoom(room: PrivateRoom, preserveScroll = fals
 export function setChatStatus(online: boolean) {
   chatOnlineState = online;
   messengerChat.updateStatusBanner();
+  if (online) updateChatBadge(); // also restarts the level checks that failed offline
 }
 
 let deferredInboxRefreshTimer: number | null = null;
@@ -528,7 +548,9 @@ async function sendActiveChatText(rawText: string, sourceBox?: HTMLElement, onAc
       ? freenet.sendSecretChatMessage(S.currentIdentity, peer, finalText, effectiveTtl, replyTo, optId)
       : freenet.sendChatMessage(S.currentIdentity, peer, finalText, replyTo);
 
-    sendPromise.then((sentMsg) => {
+    sendingTo.set(optId, peer);
+    sendPromise.finally(() => sendingTo.delete(optId)).then((sentMsg) => {
+      void durable.ready.then(() => messageRequests.accept(peer)); // a write before the restore would lose the stored setting
       resolveOptimistic(optId, sentMsg, roomKey);
       if (S.activeChatSecret && effectiveTtl && effectiveTtl > 0) {
         conversation.sweepBurns();
@@ -554,10 +576,10 @@ export function updateChatBadge() {
   const read = conversation.readMarks();
   let n = 0;
   // count only what the chat list shows, so every badge unit has a pill to clear (blocked/removed peers are hidden there; secret chats are listed)
-  for (const peer of freenet.getChatPeers(me)) {
-    if (peer !== me && !isHiddenAuthor(peer) && !freenet.isChatPeerRemoved(me, peer)) n += conversation.unread(freenet.getRoomId(me, peer), read);
-  }
-  for (const peer of freenet.getSecretChatPeers(me)) if (peer && peer !== me) n += conversation.unread(freenet.getSecretRoomId(me, peer), read);
+  const dms = freenet.getChatPeers(me).filter((peer) => peer !== me && !isHiddenAuthor(peer) && !freenet.isChatPeerRemoved(me, peer));
+  const secrets = freenet.getSecretChatPeers(me).filter((peer) => peer && peer !== me && !isHiddenAuthor(peer));
+  for (const peer of dms) if (!messageRequests.isRequest(peer)) n += conversation.unread(freenet.getRoomId(me, peer), read);
+  for (const peer of secrets) if (!messageRequests.isRequest(peer)) n += conversation.unread(freenet.getSecretRoomId(me, peer), read);
   for (const r of S.allPrivateRooms) n += conversation.unread(r.id, read);
   chatBadge.textContent = n > 99 ? "99+" : String(n);
   chatBadge.style.display = n ? "inline-block" : "none";
@@ -565,6 +587,8 @@ export function updateChatBadge() {
     playPopSound();
   }
   prevChatUnread = n;
+  const sending = new Set(sendingTo.values());
+  void messageRequests.check([...new Set([...dms, ...secrets])].filter((peer) => !sending.has(peer)));
 }
 
 /** The same for a conversation, only while the chat is on screen: a background sync that reselects a room has not shown it. */
@@ -578,7 +602,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
     isMessengerApp, isHiddenAuthor, isPickingFile, markPickingFile, clearPickingFile, pollNet, requireIdentity, getModerationPolicy,
     refreshTrustedBlocklists, getAuthorDisplayName, getAuthorAvatarUrl, renderFollowingList, renderDiscoveredPeers, reloadPosts,
     renderTimeline, okToPublish, openPostLink, hideAuthorWithToast, openUserProfile, markSeen, openIdentityModal, openSettingsModal,
-    inviteLinkOf,
+    inviteLinkOf, refreshNotifications,
   } = deps);
 
   openChatBtn.addEventListener("click", () => {
@@ -590,18 +614,16 @@ export function initChatGlue(deps: ChatGlueDeps) {
         await selectPrivateRoom(S.activeChatPrivateRoom!);
       });
     } else {
-      const chatPeers = S.currentIdentity
-        ? freenet
-            .getChatPeers(S.currentIdentity.pubkey)
-            .filter((pk) => pk !== S.currentIdentity?.pubkey && !freenet.isChatPeerRemoved(S.currentIdentity!.pubkey, pk))
-        : [];
-      const discovered = S.currentIdentity ? freenet.getDiscoveredPeers(S.currentIdentity.pubkey).map((p) => p.pubkey) : [];
-      const validDiscovered = discovered.filter(
-        (pk) => pk !== S.currentIdentity?.pubkey && !freenet.isChatPeerRemoved(S.currentIdentity!.pubkey, pk)
-      );
-      const validFollowed = S.followingKeys.filter(
-        (pk) => pk !== S.currentIdentity?.pubkey && !freenet.isChatPeerRemoved(S.currentIdentity!.pubkey, pk)
-      );
+      const me = S.currentIdentity?.pubkey;
+      // opening a chat marks it read: a request is opened only by its own row
+      const canOpen = (pk: string) => !!me && pk !== me && !freenet.isChatPeerRemoved(me, pk) && !messageRequests.isRequest(pk);
+      const chatPeers = me ? freenet.getChatPeers(me).filter(canOpen) : [];
+      const validDiscovered = me ? freenet.getDiscoveredPeers(me).map((p) => p.pubkey).filter(canOpen) : [];
+      const validFollowed = S.followingKeys.filter(canOpen);
+      if (S.activeChatPeer && messageRequests.isRequest(S.activeChatPeer)) {
+        S.activeChatPeer = null;
+        S.activeChatSecret = false;
+      }
       messengerChat.showInboxOnMobile(); // phones open on the conversations list, not on the last or first chat
       // the last conversation reopens as it was: a Secret Chat stays secret, not the plain DM with the same person
       if (S.activeChatPeer) openChatWithPeer(S.activeChatPeer, false, S.activeChatSecret);
@@ -659,6 +681,16 @@ export function initChatGlue(deps: ChatGlueDeps) {
     logReadMarks: () => freenet.readMarks(),
     countSince: (roomId, since) => freenet.unreadCount(roomId, S.currentIdentity?.pubkey ?? "", since),
     publishRead: (roomId, upto) => void freenet.markRoomRead(roomId, upto),
+  });
+
+  messageRequests = createMessageRequests({
+    store: safeStorage,
+    me: () => S.currentIdentity?.pubkey,
+    isFollowed: (pk) => S.followingKeys.includes(pk),
+    hasWritten: (pk) => freenet.hasWrittenTo(pk),
+    hasConversation: (pk) => freenet.hasConversationWith(pk),
+    linfaTotal: deps.linfaTotalOf,
+    onPass: () => requestsChanged(),
   });
 
   messengerChat = createMessengerChat({
@@ -764,6 +796,12 @@ export function initChatGlue(deps: ChatGlueDeps) {
     showToast: (msg, type = "info") => showToast(msg, type),
     maskBadWords: () => safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0",
     onHideAuthor: hideChatAuthor,
+    isRequest: (pk) => messageRequests.isRequest(pk),
+    requestStage: () => STAGES[messageRequests.level()].name,
+    onAcceptRequest: (pk) => {
+      messageRequests.accept(pk);
+      requestsChanged();
+    },
     onStartCall: (peer, media) => void startCall(peer, media),
     onReportMessage: reportChatMessage,
     isRoomContentHidden: (room, author, id, linked) =>

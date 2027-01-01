@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createDurable, FAST_SAVE_DELAY_MS, isDurable, type DurableStore } from "../src/durable.ts";
-import { isSensitiveStorageKey } from "../src/storageKeys.ts";
+import { isHashSafeStorageKey, isSensitiveStorageKey } from "../src/storageKeys.ts";
 import { DR_SESSIONS_KEY } from "../src/secretRatchet.ts";
 
 function memStore(): DurableStore & { map: Map<string, string> } {
@@ -374,4 +374,19 @@ test("durable: start() says whether everything kept is back; the online dot (TAS
   assert.equal(after.getItem("radica_presence_alice"), '{"on":true}');
   const broken = { ...node, get: async () => { throw new Error("no delegate"); } };
   assert.equal(await createDurable(memStore(), broken, 5).start("alice"), false, "who I hid may be missing");
+});
+
+test("durable: the message request level and passes are back after a restart, and never ride in the page address (TASK-177)", async () => {
+  const key = "radica_dm_filter_alice";
+  const node = memNode();
+  const before = memStore();
+  const d = createDurable(before, node, 5);
+  await d.start("alice");
+  before.setItem(key, '{"min":2,"passed":{}}');
+  await d.flush();
+  const after = memStore();
+  await createDurable(after, node, 5).start("alice");
+  assert.equal(after.getItem(key), '{"min":2,"passed":{}}');
+  assert.equal(isSensitiveStorageKey(key), true);
+  assert.equal(isHashSafeStorageKey(key), false);
 });

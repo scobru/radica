@@ -49,6 +49,8 @@ export interface UnifiedConversation {
   peerPk?: string;
   privateRoom?: PrivateRoom;
   isChannel?: boolean;
+  /** A person below the chosen Linfa level (messageRequests.ts): listed under Requests only. */
+  request?: boolean;
 }
 
 export interface InboxCtx {
@@ -56,6 +58,7 @@ export interface InboxCtx {
   NOTES_NAME: string;
   convListEl: HTMLElement;
   chipUnreadCountEl: HTMLElement;
+  chipRequestsEl: HTMLElement;
   nodePillEl: HTMLElement;
   nodeLabelEl: HTMLElement;
   inboxSearchEl: HTMLInputElement;
@@ -70,9 +73,9 @@ export interface InboxCtx {
 }
 
 export function createInbox(ctx: InboxCtx) {
-  const { deps, NOTES_NAME, convListEl, chipUnreadCountEl, nodePillEl, nodeLabelEl, inboxSearchEl, inboxSearchClearEl, filterBarEl, isVisible, activeConvKey, pinnedSet, isThreadVisible, roomNameCache, relayOf } = ctx;
+  const { deps, NOTES_NAME, convListEl, chipUnreadCountEl, chipRequestsEl, nodePillEl, nodeLabelEl, inboxSearchEl, inboxSearchClearEl, filterBarEl, isVisible, activeConvKey, pinnedSet, isThreadVisible, roomNameCache, relayOf } = ctx;
 
-  let activeFilter: "all" | "unread" | "dm" | "priv" | "channel" = "all";
+  let activeFilter: "all" | "unread" | "requests" | "dm" | "priv" | "channel" = "all";
   let inboxQuery = "";
 
   // Real decrypted last-message cache keyed by roomId (backed by safeStorage)
@@ -318,11 +321,13 @@ export function createInbox(ctx: InboxCtx) {
         previewMine,
         previewOptimistic,
         peerPk: pk,
+        request: deps.isRequest?.(pk),
       });
     }
 
     // 4. Secret Chats (Single-Device Ephemeral PFS Chats)
     for (const pk of secretPeers) {
+      if (isBlockedPeer(pk)) continue;
       const roomId = freenet.getSecretRoomId(me, pk);
       const displayName = deps.getAuthorDisplayName(pk);
       const unread = seenId === roomId ? 0 : deps.conversation.unread(roomId, read);
@@ -360,6 +365,7 @@ export function createInbox(ctx: InboxCtx) {
         previewMine,
         previewOptimistic,
         peerPk: pk,
+        request: deps.isRequest?.(pk),
       });
     }
 
@@ -494,13 +500,18 @@ export function createInbox(ctx: InboxCtx) {
         const allConvs = await buildUnifiedConversations();
         lastConvs = allConvs;
         if (!isVisible()) return;
-        const totalUnreadConvs = allConvs.filter((c) => c.unread > 0).length;
+        const totalUnreadConvs = allConvs.filter((c) => c.unread > 0 && !c.request).length;
         chipUnreadCountEl.textContent = String(totalUnreadConvs);
+        const requestCount = allConvs.filter((c) => c.request).length;
+        chipRequestsEl.querySelector("#rm-chip-requests-count")!.textContent = String(requestCount);
+        chipRequestsEl.hidden = requestCount === 0 && activeFilter !== "requests";
 
         const q = inboxQuery.trim().toLowerCase();
         const activeKey = activeConvKey();
 
         const filtered = allConvs.filter((c) => {
+          // a search finds requests under every filter
+          if (activeFilter === "requests" ? !c.request : c.request && !q) return false;
           if (activeFilter === "unread" && c.unread === 0) return false;
           if (activeFilter === "dm" && c.type !== "dm" && c.type !== "secret") return false; // Secret Chats are DMs too
           if (activeFilter === "priv" && (c.type !== "priv" || c.isChannel)) return false;

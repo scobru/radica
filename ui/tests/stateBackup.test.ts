@@ -229,3 +229,21 @@ test("backup: notification read IDs merge as a union and read/clear watermarks k
   assert.equal(store.getItem(readUpToKey), "500");
   assert.equal(store.getItem(clearUpToKey), "300");
 });
+
+test("backup: message requests keep this device's level and the highest pass of each person (TASK-177)", async () => {
+  const key = `radica_dm_filter_${ME}`;
+  const store = mem({ [key]: { min: 1, passed: { [PEER]: 9 } } });
+  assert.equal(exportStateBackup(store, ME, 10).storage[key], store.getItem(key));
+  await restore(store, { [key]: { min: 3, passed: { [PEER]: 2, [GONE]: 2, junk: 9 } } });
+  assert.deepEqual(store.json(key), { min: 1, passed: { [PEER]: 9, [GONE]: 2 } });
+
+  // a pass is stored on every send, so a key without a level must still take the backup's
+  const unchosen = mem({ [key]: { passed: { [GONE]: 9 } } });
+  await restore(unchosen, { [key]: { min: 3, passed: { [PEER]: 2 } } });
+  assert.deepEqual(unchosen.json(key), { min: 3, passed: { [GONE]: 9, [PEER]: 2 } });
+
+  const fresh = mem();
+  await restore(fresh, { [key]: { min: 2, passed: { junk: 1 } }, [`radica_dm_filter_${PEER}`]: { min: 4, passed: {} } });
+  assert.deepEqual(fresh.json(key), { min: 2, passed: {} });
+  assert.equal(fresh.getItem(`radica_dm_filter_${PEER}`), null, "another persona's stays out");
+});

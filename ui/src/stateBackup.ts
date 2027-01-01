@@ -9,6 +9,7 @@ import { compactLog, dedupeChat, type LogEntry } from "./logfold.ts";
 import { FORBIDDEN_PROTO_KEYS, isDurableStorageKey } from "./storageKeys.ts";
 import { sanitizeLegacyLogEntries } from "../../shared/legacyFilter.js";
 import { t } from "./i18n.ts";
+import { dmFilterKey, mergeDmFilter } from "./messageRequests.ts";
 
 export const STATE_BACKUP_VERSION = 1;
 export const DISMISSED_NOTICE_KEY = "radica_dismissed_notice";
@@ -216,6 +217,7 @@ export async function importStateBackup(
       for (const [room, at] of Object.entries(record(inc))) if (typeof at === "number") out[room] = Math.max(at, Number(out[room]) || 0);
       return JSON.stringify(out);
     }
+    if (k === dmFilterKey(me)) return mergeDmFilter(cur, raw);
     if (MAX_MARKS.some((p) => k.startsWith(p))) {
       const n = Number(raw);
       return Number.isFinite(n) && n > (Number(cur) || 0) ? raw : null;

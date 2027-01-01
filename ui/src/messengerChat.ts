@@ -148,6 +148,12 @@ export interface MessengerDeps {
   maskBadWords?: () => boolean;
   /** Hide an author on this device (isHiddenAuthor path); for a bridge this hides everything it relays. */
   onHideAuthor?: (pubkey: string) => void;
+  /** This person's chats wait under Requests (messageRequests.ts). */
+  isRequest?: (pubkey: string) => boolean;
+  /** English name of the chosen level (STAGES), shown with t(). */
+  requestStage?: () => string;
+  /** Stores the pass and redraws. */
+  onAcceptRequest?: (pubkey: string) => void;
   /** Report a room message (`<author>:<msgId>` on my blocklist). */
   onReportMessage?: (author: string, msgId: string, reason: string) => Promise<void>;
   /** Layer 2 for room content (`<author>:<id>`): hidden author, curator-reported, AI-held; `linked` is the member a bridged line belongs to. */
@@ -260,6 +266,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   const inboxSearchClearEl = rootEl.querySelector("#rm-inbox-search-clear") as HTMLButtonElement;
   const filterBarEl = rootEl.querySelector("#rm-filter-bar") as HTMLElement;
   const chipUnreadCountEl = rootEl.querySelector("#rm-chip-unread-count") as HTMLElement;
+  const chipRequestsEl = rootEl.querySelector("#rm-chip-requests") as HTMLElement;
   const convListEl = rootEl.querySelector("#rm-conv-list") as HTMLElement;
   // The avatar rail hides search and chips, so neither may keep filtering the list.
   const applySidebarWidth = initSidebarResize(workspaceEl, workspaceEl.querySelector(".rm-resizer") as HTMLElement, () => {
@@ -310,6 +317,20 @@ export function createMessengerChat(deps: MessengerDeps) {
   const pinnedContentEl = rootEl.querySelector("#rm-pinned-content") as HTMLElement;
   const pinnedTextEl = rootEl.querySelector("#rm-pinned-text") as HTMLElement;
   const pinnedUnpinBtn = rootEl.querySelector("#rm-pinned-unpin-btn") as HTMLButtonElement;
+  const requestBarEl = rootEl.querySelector("#rm-request-bar") as HTMLElement;
+  const requestTextEl = rootEl.querySelector("#rm-request-text") as HTMLElement;
+  const requestAcceptBtn = rootEl.querySelector("#rm-request-accept") as HTMLButtonElement;
+  requestAcceptBtn.addEventListener("click", () => {
+    const pk = deps.getActiveState().peer;
+    if (!pk) return;
+    deps.onAcceptRequest?.(pk);
+    rootEl.querySelector<HTMLElement>("#rm-header-peer-trigger")?.focus(); // the bar with the focused button is gone
+  });
+  rootEl.querySelector("#rm-request-hide")!.addEventListener("click", async () => {
+    const pk = deps.getActiveState().peer;
+    if (!pk) return;
+    if (await confirmDialog(t("Hide {name} on this device? Everything they write disappears for you.", { name: deps.getAuthorDisplayName(pk) }), { okLabel: t("Hide author"), danger: true })) deps.onHideAuthor?.(pk);
+  });
   const messagesScrollerEl = rootEl.querySelector("#rm-messages-scroller") as HTMLElement;
   const messagesTrackEl = rootEl.querySelector("#rm-messages-track") as HTMLElement;
 
@@ -632,7 +653,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     return { ...relay, name, via, label: m.linked ? `${name} · ${via}` : name };
   }
 
-  const { refreshInbox, flushPendingInboxRefresh, updateStatusBanner, bindEvents: bindInboxEvents, I } = createInbox({ deps, NOTES_NAME, convListEl, chipUnreadCountEl, nodePillEl, nodeLabelEl, inboxSearchEl, inboxSearchClearEl, filterBarEl, isVisible, activeConvKey, pinnedSet, isThreadVisible: () => isThreadVisible(), roomNameCache, relayOf });
+  const { refreshInbox, flushPendingInboxRefresh, updateStatusBanner, bindEvents: bindInboxEvents, I } = createInbox({ deps, NOTES_NAME, convListEl, chipUnreadCountEl, chipRequestsEl, nodePillEl, nodeLabelEl, inboxSearchEl, inboxSearchClearEl, filterBarEl, isVisible, activeConvKey, pinnedSet, isThreadVisible: () => isThreadVisible(), roomNameCache, relayOf });
 
   /** Computes real shared rooms & communities with a peer for the Signal First-Contact card & Drawer! */
   function sharedSpacesWithPeer(peerPk: string): string[] {
@@ -649,6 +670,19 @@ export function createMessengerChat(deps: MessengerDeps) {
       }
     }
     return shared;
+  }
+
+  function renderRequestBar() {
+    const pk = deps.getActiveState().peer;
+    const isBlocked = !!pk && (deps.isPeerBlocked ? deps.isPeerBlocked(pk) : freenet.blockedBy(deps.getIdentity()?.pubkey || "").has(pk));
+    requestBarEl.hidden = !pk || isBlocked || !deps.isRequest?.(pk);
+    if (!pk || requestBarEl.hidden) return;
+    const level = deps.requestStage?.() ?? "";
+    requestTextEl.textContent = t("You do not follow {name} and, as far as this node sees, their Linfa has not reached {level} yet. They are not told.", {
+      name: deps.getAuthorDisplayName(pk),
+      level: t(level),
+    });
+    requestAcceptBtn.textContent = t("Accept##request");
   }
 
   /** Plain direct messages only: never Secret Chats, Notes, blocked contacts or rooms. */
@@ -927,6 +961,7 @@ export function createMessengerChat(deps: MessengerDeps) {
 
     renderHeader();
     renderReplyBanner();
+    renderRequestBar();
 
     const openId = deps.openRoomId();
     if (!openId) {

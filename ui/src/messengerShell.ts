@@ -65,6 +65,7 @@ export function messengerShellHtml(): string {
         <div class="rm-filter-bar" id="rm-filter-bar" role="group" aria-label="Filter conversations">
           <button type="button" class="rm-filter-chip active" data-filter="all" aria-pressed="true">All</button>
           <button type="button" class="rm-filter-chip" data-filter="unread" aria-pressed="false">Unread <span class="rm-chip-count" id="rm-chip-unread-count">0</span></button>
+          <button type="button" class="rm-filter-chip" id="rm-chip-requests" data-filter="requests" aria-pressed="false" hidden>Requests <span class="rm-chip-count" id="rm-chip-requests-count">0</span></button>
           <button type="button" class="rm-filter-chip" data-filter="dm" aria-pressed="false">DMs</button>
           <button type="button" class="rm-filter-chip" data-filter="priv" aria-pressed="false">Groups</button>
           <button type="button" class="rm-filter-chip" data-filter="channel" aria-pressed="false">Channels</button>
@@ -142,6 +143,15 @@ export function messengerShellHtml(): string {
             <div class="rm-pinned-text" id="rm-pinned-text"></div>
           </div>
           <button type="button" class="rm-icon-btn rm-pinned-unpin-btn" id="rm-pinned-unpin-btn" title="Unpin message">${renderIcon("x", { size: 12, className: "icon-xs" })}</button>
+        </div>
+
+        <!-- a chat waiting under Requests: text and Accept are written by renderThread -->
+        <div class="rm-request-bar" id="rm-request-bar" role="group" aria-labelledby="rm-request-text" hidden>
+          <p class="rm-request-text" id="rm-request-text"></p>
+          <div class="rm-request-actions">
+            <button type="button" class="rm-icebreaker-btn" id="rm-request-accept"></button>
+            <button type="button" class="rm-link-btn" id="rm-request-hide">Hide author</button>
+          </div>
         </div>
 
         <div class="rm-messages-scroller" id="rm-messages-scroller">

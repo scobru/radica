@@ -4,6 +4,8 @@ import { safeStorage } from "./storage";
 import { renderIcon } from "./icons";
 import { LANGS, READER_LANG_KEY, availableLangs, readerLang } from "./translate.ts";
 import { escapeHtml } from "./html.ts";
+import { REQUEST_LEVELS } from "./messageRequests.ts";
+import { STAGES } from "./linfa.ts";
 import { msg, onUiLang, setUiLang, t } from "./i18n.ts";
 import { setMaskBadWords } from "./caption.ts";
 import { CIRCLE_ONLY_KEY } from "./circleMode.ts";
@@ -45,6 +47,10 @@ export interface PreferencesDeps {
   onCircleOnly(on: boolean): void;
   /** text size applied: main.ts keeps the zoom and resyncs the mobile viewport */
   onZoom(zoom: number): void;
+  /** the lowest Linfa level (index of STAGES, 0 = Off) for a private message to skip Requests */
+  requestLevel(): number;
+  /** stores and redraws */
+  setRequestLevel(level: number): void;
 }
 
 let deps: PreferencesDeps;
@@ -62,6 +68,7 @@ let maskToggle: HTMLInputElement | null = null;
 let circleToggle: HTMLInputElement | null = null;
 let textSizeSelect: HTMLSelectElement | null = null;
 let layoutWidthSelect: HTMLSelectElement | null = null;
+let requestsSelect: HTMLSelectElement | null = null;
 
 // ---- Theme Management (Dark / Light Mode) ----
 
@@ -235,6 +242,28 @@ export function reapplyDurablePreferences() {
   if (savedLang && LANGS[savedLang] && langSelect) langSelect.value = readerLang();
   const savedUiLang = safeStorage.getItem(UI_LANG_KEY);
   if (savedUiLang) applyUiLang(savedUiLang);
+  // enabled only now: a choice made before the restore would replace the stored one
+  if (requestsSelect) {
+    requestsSelect.value = String(deps.requestLevel());
+    requestsSelect.disabled = false;
+  }
+}
+
+// ---- Message requests (Settings): which Linfa level skips Requests (messageRequests.ts) ----
+
+function initRequestSettings() {
+  requestsSelect = document.getElementById("message-requests-select") as HTMLSelectElement | null;
+  if (!requestsSelect) return;
+  for (const level of REQUEST_LEVELS) requestsSelect.add(new Option("", String(level)));
+  const paint = () => {
+    for (const o of Array.from(requestsSelect!.options)) {
+      const stage = STAGES[Number(o.value)];
+      o.textContent = o.value === "0" ? t("Off") : `${t(stage.name)} · ${stage.at}+`;
+    }
+  };
+  paint();
+  onUiLang(paint);
+  requestsSelect.addEventListener("change", () => deps.setRequestLevel(Number(requestsSelect!.value)));
 }
 
 // ---- Calls (Settings): only in a native app that has them ----
@@ -490,6 +519,7 @@ export function initPreferences(d: PreferencesDeps): void {
   initFullWidth();
   initCallSettings();
   initDebugSettings();
+  initRequestSettings();
 
   if (widthToggleBtn) {
     widthToggleBtn.addEventListener("click", () => {

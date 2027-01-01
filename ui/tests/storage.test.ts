@@ -247,6 +247,7 @@ test("safeStorage: preserves pinned and verified chats across sandbox hash reloa
   const verifiedKey = `radica_verified_chats_${me}`;
   safeStorage.setItem("radica_ed25519_seed", "ab".repeat(32));
   safeStorage.setItem(pinnedKey, JSON.stringify(["priv:channel1", "dm:peer2"]));
+  safeStorage.setItem(`radica_dm_filter_${me}`, JSON.stringify({ min: 2, passed: {} })); // who I let in is private (TASK-177)
   safeStorage.setItem(verifiedKey, JSON.stringify(["priv:channel1"]));
   safeStorage.setItem("river_key_room123", "secretkey123");
   safeStorage.setItem("river_join_room123", JSON.stringify({ member: "mem1", secret: "sec1" }));
@@ -255,6 +256,7 @@ test("safeStorage: preserves pinned and verified chats across sandbox hash reloa
   assert.ok(hash.length > 0);
   assert.equal(authObj["radica_ed25519_seed"], undefined);
   assert.equal(authObj["river_key_room123"], undefined);
+  assert.equal(authObj[`radica_dm_filter_${me}`], undefined);
   assert.equal(authObj["river_join_room123"], undefined);
 
   // Even a forged #auth_state= payload with secrets or sensitive config must be rejected by hydrateFromHashString
