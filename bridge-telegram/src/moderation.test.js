@@ -457,7 +457,7 @@ describe("full bridge run", { timeout: 120_000 }, () => {
     for (let i = 0; i < 2; i++) await w.tick();
     assert.equal(w.client.attach, undefined);
     assert.deepEqual([...new Set(w.tg.map((c) => c.method))], ["getMe", "getUpdates", "getChat"]);
-    for (const c of w.tg.filter((x) => x.method === "getUpdates")) assert.deepEqual(c.allowed_updates, ["message", "my_chat_member"]);
+    for (const c of w.tg.filter((x) => x.method === "getUpdates")) assert.deepEqual(c.allowed_updates, ["message", "my_chat_member", "message_reaction"]);
     assert.equal(w.models.length, 0);
     assert.deepEqual(Object.keys(JSON.parse(w.disk)).sort(), ["badgeTs", "queue", "revoke", "rooms", "since"]);
     assert.deepEqual((await w.lines()).map((l) => l.gone), Array(10).fill(0));
@@ -465,6 +465,6 @@ describe("full bridge run", { timeout: 120_000 }, () => {
 
   it("on: asks for edits too, and keeps asking for the rest", async () => {
     const w = await bridged();
-    assert.deepEqual(w.tg.find((c) => c.method === "getUpdates").allowed_updates, ["message", "my_chat_member", "edited_message"]);
+    assert.deepEqual(w.tg.find((c) => c.method === "getUpdates").allowed_updates, ["message", "my_chat_member", "message_reaction", "edited_message"]);
   });
 });

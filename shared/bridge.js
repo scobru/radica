@@ -9,7 +9,15 @@ export const MAX_TEXT = 4000;
 
 // C0/C1 controls, zero-width and bidi override/isolate chars: they let a name fake a line break or reorder the prefix.
 const INVISIBLE_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
-// Same set minus \n and \t, for message bodies.
+// One pictograph with its skin tone or U+FE0F. No lookbehind and no `v` flag: older web views cannot parse them.
+const PICT = "(?:\\p{Emoji_Modifier_Base}\\p{Emoji_Modifier}|\\p{Extended_Pictographic}\\ufe0f?)";
+const EMOJI_RE = new RegExp(
+  `^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\ufe0f?\\u20e3|\\u{1f3f4}\\u{e0067}\\u{e0062}(?:\\u{e0065}\\u{e006e}\\u{e0067}|\\u{e0073}\\u{e0063}\\u{e0074}|\\u{e0077}\\u{e006c}\\u{e0073})\\u{e007f}|${PICT}(?:\\u200d${PICT}){0,3})$`,
+  "u",
+);
+// The zero-width joiners inside an emoji, which `cleanText` keeps: they hold its parts together.
+const JOINED_RE = new RegExp(`${PICT}(?:\\u200d${PICT})+`, "gu");
+// Same set as INVISIBLE_RE minus \n and \t, for message bodies.
 const TEXT_CTRL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
 const MEDIA_TAG_RE = /\[radica-cm1:[^\]]*\]/gi;
 // The bracket of an attachment tag; only a bridge may write one, after its own scan (TASK-168).
@@ -27,11 +35,30 @@ export function cleanName(name) {
   return Array.from(s).slice(0, MAX_NAME).join("").trim();
 }
 
-/** Message body: drop controls/invisibles (keep newlines and tabs), CRLF -> LF, max 4000 code points. */
+/** Message body: drop controls/invisibles (keep newlines, tabs and joined emoji), CRLF -> LF, max 4000 code points. */
 export function cleanText(text) {
-  const s = String(text ?? "").replace(/\r\n?/g, "\n").replace(TEXT_CTRL_RE, "");
-  return Array.from(s).slice(0, MAX_TEXT).join("");
+  const raw = String(text ?? "").replace(/\r\n?/g, "\n");
+  let s = "";
+  let at = 0;
+  for (const m of raw.matchAll(JOINED_RE)) {
+    s += raw.slice(at, m.index).replace(TEXT_CTRL_RE, "") + m[0];
+    at = m.index + m[0].length;
+  }
+  s += raw.slice(at).replace(TEXT_CTRL_RE, "");
+  return Array.from(s).slice(0, MAX_TEXT).join("").replace(/\u200d$/, ""); // the cut can fall inside an emoji
 }
+
+/** The one spelling of `s` when it is exactly one emoji (U+FE0F where the emoji needs it, nowhere else), else "". */
+export function reactionEmoji(s) {
+  if (typeof s !== "string" || !EMOJI_RE.test(s)) return "";
+  return s
+    .replaceAll("\ufe0f", "")
+    .replace(/^[0-9#*]/, "$&\ufe0f")
+    .replace(/(?!\p{Emoji_Presentation})\p{Extended_Pictographic}(?!\p{Emoji_Modifier})/gu, "$&\ufe0f");
+}
+
+/** How many people a bridge's `chat_react` stands for; anything malformed is one. */
+export const reactionCount = (n) => (Number.isInteger(n) && n >= 1 && n <= 9999 ? n : 1);
 
 /** Strip a Matrix reply fallback: leading `> ` quote lines and the blank line after them. */
 export function stripReplyFallback(body) {
@@ -70,16 +97,20 @@ export function mxidLocalpart(mxid) {
 
 /**
  * Matrix timeline event -> Radica relay plaintext, or null when it must not be relayed:
- * not `m.room.message`, sent by the bot itself, carrying `org.radica.bridge` (loop guard),
+ * not `m.room.message` or `m.sticker`, sent by the bot itself, carrying `org.radica.bridge` (loop guard),
  * `m.notice`, an edit, redacted/empty. Non-text msgtypes become a "sent a/an <kind> (not bridged)" line.
  */
 export function matrixToRadica(event, botMxid, displayName) {
-  if (!event || event.type !== "m.room.message") return null;
+  if (!event || (event.type !== "m.room.message" && event.type !== "m.sticker")) return null;
   if (botMxid && event.sender === botMxid) return null;
   const c = event.content;
   if (!c || typeof c !== "object" || c[BRIDGE_CONTENT_KEY]) return null;
   if (c["m.relates_to"]?.rel_type === "m.replace" || c["m.new_content"]) return null;
   const name = cleanName(displayName) || cleanName(mxidLocalpart(event.sender)) || "unknown";
+  if (event.type === "m.sticker") {
+    if (typeof c.url !== "string" || !c.url) return null; // redacted
+    return relayText(name, `${typeof c.body === "string" ? cleanText(c.body).trim() : ""} (sticker)`.trim());
+  }
   const kind = MEDIA_KIND[c.msgtype];
   if (kind) return relayText(name, `sent ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (not bridged)`);
   if (c.msgtype !== "m.text" && c.msgtype !== "m.emote") return null; // m.notice, unknown types

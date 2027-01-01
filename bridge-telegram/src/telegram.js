@@ -1,15 +1,22 @@
 // Telegram side of the bridge (tasks/071-telegram-bridge.md): env config and a Bot API client (native fetch) with the
-// five methods `createBridge` calls. `sync` answers in Matrix /sync shape, so consent, queue, loop guard and state are shared.
+// six methods `createBridge` calls. `sync` answers in Matrix /sync shape, so consent, queue, loop guard and state are shared.
 // The bot token is part of every API URL: no URL and no fetch error message ever leaves this file.
 import { join } from "node:path";
 import { parseBridgeRooms, positiveInt, sharedConfig } from "../../bridge-matrix/src/config.js";
-import { cleanText, relayText } from "../../shared/bridge.js";
+import { cleanText, reactionEmoji, relayText } from "../../shared/bridge.js";
 import { askRaw, DEFAULT_MODEL } from "../../attester/src/openrouter.js";
 import { MAX_IMAGE } from "./images.js";
 import { createModerator } from "./moderation.js";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const FILE_TIMEOUT_MS = 15_000;
+const REACTION_TIMEOUT_MS = 10_000;
+// The reactions a bot may set (Bot API, ReactionTypeEmoji, 2027-01-01), spelled its way: no U+FE0F.
+const TELEGRAM_REACTIONS = new Set(
+  ("❤ 👍 👎 🔥 🥰 👏 😁 🤔 🤯 😱 🤬 😢 🎉 🤩 🤮 💩 🙏 👌 🕊 🤡 🥱 🥴 😍 🐳 ❤\u200d🔥 🌚 🌭 💯 🤣 ⚡ 🍌 🏆 💔 🤨 😐 🍓 🍾 💋 🖕 😈 😴 😭 🤓 👻 👨\u200d💻 👀 🎃 🙈 " +
+    "😇 😨 🤝 ✍ 🤗 🫡 🎅 🎄 ☃ 💅 🤪 🗿 🆒 💘 🙉 🦄 😘 💊 🙊 😎 👾 🤷\u200d♂ 🤷 🤷\u200d♀ 😡").split(" "),
+);
+const NEAREST = { "😂": "🤣", "😮": "😱", "✅": "👌", "🥳": "🎉" };
 const TOKEN_RE = /^\d+:[A-Za-z0-9_-]+$/;
 const CHAT_ID = /^-\d+$/;
 
@@ -88,14 +95,33 @@ function imageOf({ sticker, photo }) {
   return { id: f?.file_id ?? "", uid: f?.file_unique_id ?? "", fallback, w: Number(f?.width) || 0, h: Number(f?.height) || 0 };
 }
 
-/** getUpdates result -> Matrix-shaped `{join, leave}`. Only text messages, stickers and photos become events. */
+/** How Telegram spells `emoji`, or the nearest it has; "" = nothing like it. */
+function telegramReaction(emoji) {
+  const e = (NEAREST[emoji] ?? emoji).replaceAll("\ufe0f", "");
+  return TELEGRAM_REACTIONS.has(e) ? e : "";
+}
+
+/** getUpdates result -> Matrix-shaped `{join, leave}`. Only text messages, stickers, photos and reactions become events. */
 export function updatesToRooms(updates, log = () => {}) {
   const join = {};
   const leave = {};
+  const roomOf = (chat) => (join[chat] ??= { state: { events: [] }, timeline: { events: [] } });
   for (const u of updates) {
     const m = u.message;
     const member = u.my_chat_member;
     if (member && ["left", "kicked"].includes(member.new_chat_member?.status)) leave[String(member.chat.id)] = {};
+    const r = u.message_reaction;
+    const who = r?.user ?? r?.actor_chat; // actor_chat: an anonymous admin or a channel
+    if (r?.chat && who && !who.is_bot) {
+      const chat = String(r.chat.id);
+      roomOf(chat).timeline.events.push({
+        type: "m.reaction",
+        sender: String(who.id),
+        origin_server_ts: r.date * 1000,
+        on: `${chat}:${r.message_id}`,
+        set: (r.new_reaction ?? []).filter((x) => x?.type === "emoji").map((x) => x.emoji),
+      });
+    }
     if (!m?.chat) continue;
     const chat = String(m.chat.id);
     if (m.migrate_to_chat_id) {
@@ -105,7 +131,7 @@ export function updatesToRooms(updates, log = () => {}) {
     const image = imageOf(m);
     if (typeof m.text !== "string" && !image) continue;
     const sender = String(m.sender_chat?.id ?? m.from?.id ?? "");
-    const room = (join[chat] ??= { state: { events: [] }, timeline: { events: [] } });
+    const room = roomOf(chat);
     room.state.events.push({ type: "m.room.member", state_key: sender, content: { displayname: senderName(m) } });
     room.timeline.events.push({
       type: "m.room.message",
@@ -131,6 +157,10 @@ export const TELEGRAM_NET = {
   },
   userOf: (event) => event.username,
   imageOf: (event) => event.image,
+  reaction: (event) =>
+    event.type === "m.reaction" ? { on: event.on, who: event.sender, set: event.set.map(reactionEmoji).filter(Boolean) } : null,
+  /** A bot shows one reaction per message: the most used that Telegram has. */
+  pickReactions: (want) => want.filter(telegramReaction).slice(0, 1),
   announcement:
     "🌉 This group is bridged to Telegram. The bridge reads messages in clear and posts them to a Telegram group, where Telegram can read them; remove the bridge member to stop it.",
   hint: telegramHint,
@@ -157,7 +187,8 @@ export function createTelegramClient({ token, moderation, fetch = globalThis.fet
     }
     if (res.ok && json?.ok) return json.result;
     const wait = json?.parameters?.retry_after;
-    if (res.status === 429 && wait > 0) {
+    // a reaction just fails, the next tick tries again: waiting here would hold the messages
+    if (res.status === 429 && wait > 0 && method !== "setMessageReaction") {
       log(`[bridge] Telegram ${method}: rate limited, waiting ${wait} s`);
       await sleep(wait * 1000);
     }
@@ -182,7 +213,7 @@ export function createTelegramClient({ token, moderation, fetch = globalThis.fet
       const secs = Math.ceil(timeout / 1000);
       const updates = await call(
         "getUpdates",
-        { offset: since ? Number(since) : -1, timeout: secs, allowed_updates: ["message", "my_chat_member", ...(mod ? ["edited_message"] : [])] },
+        { offset: since ? Number(since) : -1, timeout: secs, allowed_updates: ["message", "my_chat_member", "message_reaction", ...(mod ? ["edited_message"] : [])] },
         secs * 1000 + REQUEST_TIMEOUT_MS,
       );
       const next_batch = updates.length ? String(updates.at(-1).update_id + 1) : since || "0";
@@ -218,14 +249,26 @@ export function createTelegramClient({ token, moderation, fetch = globalThis.fet
       }
     },
     /** Plain text, no parse_mode. Telegram has no transaction id: `_txnId` and `_extra` are unused. */
-    sendText: async (chatId, _txnId, body, _extra) => String((await call("sendMessage", { chat_id: chatId, text: body })).message_id),
+    sendText: async (chatId, _txnId, body, _extra) => `${chatId}:${(await call("sendMessage", { chat_id: chatId, text: body })).message_id}`,
     /** One request for a JPEG and its caption (plain text, at most 1024 characters). */
     async sendPhoto(chatId, bytes, caption) {
       const form = new FormData();
       form.append("chat_id", chatId);
       form.append("caption", caption);
       form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "photo.jpg");
-      return String((await call("sendPhoto", form)).message_id);
+      return `${chatId}:${(await call("sendPhoto", form)).message_id}`;
+    },
+    /** Make the bot's reaction on `on` the one in `want` (none = remove it) and note it in `had`. A refusal (400, 403) is final. */
+    async react(chatId, on, want, had) {
+      const reaction = want.map((emoji) => ({ type: "emoji", emoji: telegramReaction(emoji) }));
+      try {
+        await call("setMessageReaction", { chat_id: chatId, message_id: Number(on.split(":").at(-1)), reaction }, REACTION_TIMEOUT_MS);
+      } catch (e) {
+        if (e.status !== 400 && e.status !== 403) throw e;
+        log(`[bridge] Telegram refused a reaction (${e.message}), skipped`);
+      }
+      for (const emoji of Object.keys(had)) delete had[emoji];
+      for (const emoji of want) had[emoji] = "";
     },
   };
 }

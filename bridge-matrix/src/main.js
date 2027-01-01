@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { loadConfig } from "./config.js";
 import { createMatrixClient, syncFilter, roomEvents, matrixHint } from "./matrix.js";
 import * as R from "./relay.js";
-import { radicaToMatrix, matrixToRadica, cleanName, isLinkLine, parseRelay, BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
+import { radicaToMatrix, matrixToRadica, cleanName, isLinkLine, parseRelay, reactionEmoji, BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
 import { foldBridgeLinks, foldRoom } from "../../shared/roomFold.js";
 import { RADICA_MAINTAINER, AI_REPORTERS, bridgeBadgeMessage } from "../../shared/protocol.js";
 import { openLogs, signPrivateRoomMessage } from "../../attester/src/freenetLog.js";
@@ -26,6 +26,7 @@ const IMAGE_PAUSE_MS = 24 * 60 * 60_000;
 const KEY_MAX_AGE_MS = 10_000;
 const IMAGE_WAIT_MS = 60_000; // for images not on the node yet, per group, in any IMAGE_WAIT_EVERY_MS
 const IMAGE_WAIT_EVERY_MS = 10 * 60_000;
+const REACTIONS_PER_MIN = 10; // per group and direction; what does not fit is worked out again at the next tick
 const CAPTION_MAX = 1024; // Telegram's
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -61,12 +62,20 @@ async function writeJsonAtomic(file, data) {
   await rename(tmp, file);
 }
 
-// What differs per network; another bridge passes its own and a client with the same five methods as the Matrix one.
+// What differs per network; another bridge passes its own and a client with the same six methods as the Matrix one.
+// `reaction(event)`: see `takeReactions`; `pickReactions(want)` = which of these emoji the bot can show at once on one message.
 // A network with pictures also has `imageOf` (see planInbound), and its client `sendPhoto(chat, bytes, caption)`.
 const MATRIX_NET = {
   label: "Matrix",
   toRadica: matrixToRadica,
   userOf: (event) => event.sender,
+  reaction(event) {
+    const rel = event.type === "m.reaction" ? event.content?.["m.relates_to"] : null;
+    const add = rel?.rel_type === "m.annotation" ? reactionEmoji(rel.key) : "";
+    if (!add || [rel.event_id, event.event_id, event.sender].some((x) => typeof x !== "string")) return null;
+    return { on: rel.event_id, who: event.sender, add, ev: event.event_id };
+  },
+  pickReactions: (want) => want,
   announcement: R.ANNOUNCEMENT,
   hint: (e, config) => matrixHint(e, config.homeserver),
   warnOwn: true,
@@ -184,6 +193,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
       R.takeLinkLines(state, roomId, view, botMxid, net, now());
       const dropped = R.enqueue(state, R.planInbound(view, rs, botMxid, roomId, net.toRadica, net.imageOf));
       if (dropped) log(`[bridge] queue full, dropped ${dropped} oldest ${label} messages`);
+      R.takeReactions(state, roomId, view, botMxid, net);
     }
     // Rooms whose events were not asked for, or were ignored above: a link code may have passed unseen.
     for (const [roomId, rs] of Object.entries(state.rooms)) {
@@ -334,16 +344,18 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
         const { photo, caption } = withPhoto ?? {};
         if (!R.takeToken(buckets, `out:${roomId}`, config.matrixMaxPerMin, now())) break;
         try {
+          let eventId;
           if (photo?.bytes) {
-            await matrix.sendPhoto(mx, photo.bytes, caption).catch((e) => {
+            eventId = await matrix.sendPhoto(mx, photo.bytes, caption).catch((e) => {
               const refused = e.status === 400 || e.status === 413;
               if (refused || (e.status !== 429 && ++photo.tries >= IMAGE_TRIES)) photo.bytes = "";
               if (!refused) throw e;
               log(`[bridge] ${roomId}: ${label} refused the image of ${m.id} (${e.message}), sent as text`);
             });
           }
-          if (!photo?.bytes) await matrix.sendText(mx, req.txnId, req.content.body, { [BRIDGE_CONTENT_KEY]: req.content[BRIDGE_CONTENT_KEY] });
+          if (!photo?.bytes) eventId = await matrix.sendText(mx, req.txnId, req.content.body, { [BRIDGE_CONTENT_KEY]: req.content[BRIDGE_CONTENT_KEY] });
           R.markSent(rs, m);
+          if (eventId) R.remember(rs, eventId, m.id, "out");
           forget(m.id);
         } catch (e) {
           if (e.status === 400 || e.status === 413) { log(`[bridge] ${roomId}: ${label} refused ${m.id} (${e.message}), skipped`); R.markSkipped(rs, m.id); forget(m.id); dirty = true; continue; }
@@ -405,6 +417,45 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     }
   }
 
+  /** Reactions, both ways (TASK-176): bring the log, then the other network, to what the other side says now. */
+  async function syncReactions(api) {
+    for (const [roomId, ctx] of ctxs) {
+      const mx = mxOf.get(roomId);
+      const rs = state.rooms[roomId];
+      if (ctx.status !== "on" || !mx || !rs || stopped.has(roomId)) continue;
+      R.pruneReactions(state, roomId);
+      const name = `room/${roomId}`;
+      try {
+        for (const { id, after, body } of R.planReactions(ctx.entries, ctx.room, rs, me)) {
+          if (!R.takeToken(buckets, `react-in:${roomId}`, REACTIONS_PER_MIN, now())) break;
+          await logs.append(api, name, await signStateEntry(sk, name, app, id, body, Math.max(now(), after + 1)));
+        }
+      } catch (e) {
+        log(`[bridge] ${roomId}: reactions not written (${e.message}), retry next tick`);
+      }
+      for (const { on, want } of R.selectReactions(ctx.entries, ctx.room, rs, me)) {
+        const pick = net.pickReactions(want);
+        const had = Object.hasOwn(rs.sentReacts, on) ? rs.sentReacts[on] : {};
+        const before = Object.keys(had);
+        if (pick.length === before.length && pick.every((emoji) => before.includes(emoji))) continue;
+        if (!R.takeToken(buckets, `react-out:${roomId}`, REACTIONS_PER_MIN, now())) break;
+        let failed = false;
+        try {
+          await matrix.react(mx, on, pick, had, rs.reactSeq);
+        } catch (e) {
+          failed = true;
+          log(`[bridge] ${roomId}: reaction to ${label} failed (${e.message}), retry next tick`);
+        }
+        // Only a removal needs a new number: a failed addition must be repeated with the one it had.
+        if (before.some((emoji) => !Object.hasOwn(had, emoji))) rs.reactSeq++;
+        if (Object.keys(had).length) rs.sentReacts[on] = had;
+        else delete rs.sentReacts[on];
+        await save(state);
+        if (failed) break;
+      }
+    }
+  }
+
   async function tick(api) {
     await joinRooms();
     await pullMatrix();
@@ -412,6 +463,7 @@ export function createBridge({ config, sk, matrix, logs, state, save, now = Date
     const read = await pushRadica(api);
     if (images && now() - read > KEY_MAX_AGE_MS) await refreshRooms(api); // a slow image: a member may be gone by now
     await drainQueue(api);
+    await syncReactions(api); // last: reactions never hold a message
   }
 
   return { me, startup, tick, get botMxid() { return botMxid; }, stopped, ctxs };

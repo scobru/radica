@@ -7,6 +7,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { ANNOUNCE_POW_BITS, powBits } from "./pow.ts";
 import { dmPeerOf } from "./conversationState.ts";
 import { fediReportMeta, isFediKey, isFediTarget } from "./fediKeys.ts";
+import { reactionCount, reactionEmoji } from "../../shared/bridge.js";
 import {
   foldBlocklist as sharedFoldBlocklist,
   foldPostEdits as sharedFoldPostEdits,
@@ -209,7 +210,7 @@ export function foldCommunities(entries: LogEntry[], base: Community[]): Communi
   return [...map.values()];
 }
 
-/** The reactions a message can get: a closed set, so a log entry cannot put arbitrary text on someone's message. (River 4x4 grid) */
+/** The reactions the picker offers (River 4x4 grid). A message can get any single emoji (`reactionEmoji`), never text. */
 export const CHAT_REACTIONS = [
   "👍", "❤️", "😂", "👀",
   "🔥", "😮", "😢", "😡",
@@ -248,19 +249,20 @@ export function foldChat(
   const msgs = new Map<string, ChatMessage>();
   const deletes: { author: string; id: string }[] = [];
   const edits: { author: string; id: string; text: string; copies?: Record<string, string>; ts: number }[] = [];
-  const reacts = new Map<string, { author: string; id: string; emoji: string; on: boolean; ts: number }>(); // the latest word of each person on each emoji
+  const reacts = new Map<string, { author: string; id: string; emoji: string; on: boolean; n: number; ts: number }>(); // the latest word of each person on each emoji
   for (const { e, b } of bodies(entries)) {
     const a = norm(e.author);
     if (b.type === "chat" && norm(b.message?.sender) === a && b.message.room_id === roomId && typeof b.message.id === "string") {
-      const { reactions: _forged, ...rest } = b.message; // reactions come only from signed chat_react entries
+      const { reactions: _forged, reactionCounts: _forgedCounts, ...rest } = b.message; // reactions come only from signed chat_react entries
       msgs.set(`${a}:${b.message.id}`, { ...rest, sender: a });
     } else if ((b.type === "chat_delete" || b.type === "chat_burn") && b.roomId === roomId && typeof b.messageId === "string") {
       deletes.push({ author: a, id: b.messageId });
     } else if (b.type === "chat_edit" && b.roomId === roomId && typeof b.messageId === "string" && typeof b.text === "string") {
       edits.push({ author: a, id: b.messageId, text: b.text, copies: b.copies && typeof b.copies === "object" ? b.copies : undefined, ts: e.ts });
-    } else if (b.type === "chat_react" && b.roomId === roomId && typeof b.messageId === "string" && CHAT_REACTIONS.includes(b.emoji)) {
-      const k = `${a}|${b.messageId}|${b.emoji}`;
-      if ((reacts.get(k)?.ts ?? -1) <= e.ts) reacts.set(k, { author: a, id: b.messageId, emoji: b.emoji, on: b.on === true, ts: e.ts });
+    } else if (b.type === "chat_react" && b.roomId === roomId && typeof b.messageId === "string") {
+      const emoji = reactionEmoji(b.emoji);
+      const k = `${a}|${b.messageId}|${emoji}`;
+      if (emoji && (reacts.get(k)?.ts ?? -1) <= e.ts) reacts.set(k, { author: a, id: b.messageId, emoji, on: b.on === true, n: reactionCount(b.n), ts: e.ts });
     }
   }
   for (const ed of edits) {
@@ -284,7 +286,9 @@ export function foldChat(
     for (const [mk, m] of msgs) {
       if (m.id !== r.id || !canReact(r.author, m)) continue;
       const who = m.reactions?.[r.emoji] ?? [];
-      if (!who.includes(r.author)) msgs.set(mk, { ...m, reactions: { ...m.reactions, [r.emoji]: [...who, r.author] } });
+      if (who.includes(r.author)) continue;
+      const counts = r.n > 1 && { reactionCounts: { ...m.reactionCounts, [r.emoji]: { ...m.reactionCounts?.[r.emoji], [r.author]: r.n } } };
+      msgs.set(mk, { ...m, reactions: { ...m.reactions, [r.emoji]: [...who, r.author] }, ...counts });
     }
   }
   return [...msgs.values()].filter((m) => !blocked(m.sender)).sort((x, y) => x.timestamp - y.timestamp);

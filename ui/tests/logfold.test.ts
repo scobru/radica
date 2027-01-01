@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_REPORTERS, RADICA_MAINTAINER } from "../src/types.ts";
-import { deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
+import { CHAT_REACTIONS, deviceKeyTimes, revokedDeviceKeys, foldHiddenCommunities, directoryWeights, laneSample, foldBlocklist, foldReports, foldReportedMedia, foldReportQueue, foldHandledReports, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldPresenceKeys, foldReadNotifs, foldAiHolds, foldChatRead, foldChat, foldCommunities, canEditCommunity, assertCommunityDesc, COMMUNITY_DESC_MAX, foldRoom, hasLeftRoom, isPostDeletedInCommunity, roomJoiners, roomJoinProofs, keepNewest, foldChatHides, foldCommentLikes, foldPostDislikes, foldPostEdits, foldEventRsvps, compactLog, stateSlot, stateSlotFor, type LogEntry } from "../src/logfold.ts";
 
 let n = 0;
 const entry = (author: string, ts: number, body: object): LogEntry => ({ author, id: `e${n++}`, ts, body: JSON.stringify(body), sig: "" });
@@ -255,7 +255,7 @@ test("logfold: chat read marks count only my own entries and keep the latest per
   assert.deepEqual(foldChatRead(log, owner), { r1: 10, r2: 7 });
 });
 
-test("logfold: reactions: latest word per person, closed emoji set, forged ones and strangers ignored", () => {
+test("logfold: reactions: latest word per person, only emoji, forged ones and strangers ignored", () => {
   const up = "\u{1F44D}";
   const msg = (id: string, sender: string, extra: object = {}) => ({ id, room_id: "r", sender, text: id, timestamp: 1, sig: "", ...extra });
   const react = (a: string, ts: number, on: boolean, emoji = up, messageId = "m1") => entry(a, ts, { type: "chat_react", roomId: "r", messageId, emoji, on });
@@ -265,16 +265,38 @@ test("logfold: reactions: latest word per person, closed emoji set, forged ones 
     react(owner, 3, true),
     react(owner, 4, false), // owner took it back
     react(mallory, 5, true),
-    react(mod, 6, true, "\u{1F4A9}"), // not in the closed set
+    react(mod, 6, true, "\u{1F4A9}"), // outside the picker: any single emoji counts
+    react(mod, 7, true, "ok"), // text never does
+    react(mod, 8, true, up + up),
   ];
   const [m] = foldChat(log, "r");
-  assert.deepEqual(m.reactions, { [up]: [mod, mallory] });
+  assert.deepEqual(m.reactions, { [up]: [mod, mallory], "\u{1F4A9}": [mod] });
   assert.equal(m.reply_to, "x");
   // a direct message takes reactions only from its two people
   const dm = foldChat(log, "r", undefined, undefined, (a) => a === user || a === mod);
-  assert.deepEqual(dm[0].reactions, { [up]: [mod] });
+  assert.deepEqual(dm[0].reactions, { [up]: [mod], "\u{1F4A9}": [mod] });
   // a reaction on a deleted message goes with it
   assert.deepEqual(foldChat([...log, entry(user, 9, { type: "chat_delete", roomId: "r", messageId: "m1" })], "r"), []);
+});
+
+test("logfold: reactions through a bridge: one spelling per emoji, counts kept apart, forged counts dropped, hidden authors out (TASK-176)", () => {
+  const msg = entry(user, 1, { type: "chat", message: { id: "m1", room_id: "r", sender: user, text: "x", timestamp: 1, sig: "", reactionCounts: { "👍": { [user]: 900 } } } });
+  const react = (a: string, ts: number, emoji: string, extra: object = {}) => entry(a, ts, { type: "chat_react", roomId: "r", messageId: "m1", emoji, on: true, ...extra });
+  const heart = "\u2764\ufe0f";
+  const log = [msg, react(mod, 2, "\u2764"), react(user, 3, heart), react(owner, 4, "👍", { n: 3 }), react(mod, 5, "👍", { n: 1 }), react(user, 6, "👍", { n: "7" })];
+  const [m] = foldChat(log, "r");
+  assert.deepEqual(m.reactions, { [heart]: [mod, user], "👍": [owner, mod, user] });
+  assert.deepEqual(m.reactionCounts, { "👍": { [owner]: 3 } });
+  // the other spelling takes the same reaction back
+  assert.deepEqual(foldChat([...log, react(mod, 7, heart, { on: false })], "r")[0].reactions![heart], [user]);
+  // hiding the bridge hides every outside reaction, and its count
+  const hidden = foldChat(log, "r", undefined, (a) => a === owner)[0];
+  assert.deepEqual(hidden.reactions!["👍"], [mod, user]);
+  assert.equal(hidden.reactionCounts, undefined);
+  assert.equal("reactionCounts" in foldChat([msg], "r")[0], false);
+  // what the picker writes folds under the same key as before
+  const picked = foldChat([msg, ...CHAT_REACTIONS.map((e, i) => react(mod, 10 + i, e))], "r")[0];
+  assert.deepEqual(Object.keys(picked.reactions!), CHAT_REACTIONS);
 });
 
 test("logfold: notifications keep the newest ones whatever order the log gives them", () => {

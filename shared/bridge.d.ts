@@ -29,6 +29,8 @@ export interface MatrixSend {
 
 export declare function cleanName(name: unknown): string;
 export declare function cleanText(text: unknown): string;
+export declare function reactionEmoji(s: unknown): string;
+export declare function reactionCount(n: unknown): number;
 export declare function stripReplyFallback(body: unknown): string;
 export declare function relayText(name: unknown, text: unknown, tag?: "[Matrix]" | "[Telegram]"): string;
 export declare function parseRelay(text: unknown): RelayLine | null;

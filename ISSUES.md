@@ -111,6 +111,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-169` | Radica images shown in the bridged Telegram group | 🟢 DONE (2026-12-30) | Medium | [`tasks/169-radica-images-to-telegram.md`](tasks/169-radica-images-to-telegram.md) |
 | `TASK-170` | Keep the Hive repository in step with master | 🟡 IN_PROGRESS | Medium | [`tasks/170-hive-mirror.md`](tasks/170-hive-mirror.md) |
 | `TASK-171` | Link the Hive repository beside GitHub | 🟢 DONE (2026-12-30) | Low | [`tasks/171-hive-links.md`](tasks/171-hive-links.md) |
+| `TASK-176` | Emoji and reactions through the Telegram and Matrix bridges | 🟢 DONE (2027-01-01) | Medium | [`tasks/176-bridge-emoji-reactions.md`](tasks/176-bridge-emoji-reactions.md) |
 | `TASK-175` | Charts tab on the Living Tree page | 🟢 DONE (2027-01-01) | Medium | [`tasks/175-tree-charts.md`](tasks/175-tree-charts.md) |
 | `TASK-174` | Retry when the on-device models do not load | 🟢 DONE (2026-12-31) | Medium | [`tasks/174-retry-local-models.md`](tasks/174-retry-local-models.md) |
 | `TASK-173` | Vertical videos only in Moments, not in Tube | 🟢 DONE (2026-12-31) | Medium | [`tasks/173-vertical-videos-moments.md`](tasks/173-vertical-videos-moments.md) |

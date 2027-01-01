@@ -120,6 +120,7 @@ export interface ChatMessage {
   linked?: string; // TASK-162: on a bridge's relay line, the member whose linked outside account wrote it; readers get it only while that link is live
   reply_to?: string; // id of the message this one answers (the quote is looked up locally: encrypted rooms keep their text out of the log)
   reactions?: Record<string, string[]>; // emoji -> who reacted, folded from the room's log (never sent as is)
+  reactionCounts?: Record<string, Record<string, number>>; // emoji -> author -> how many people it stands for, where over 1; only a bridge's counts (`reactionTotal`)
   edited_at?: number; // timestamp when this message was last edited
   is_secret?: boolean; // secret chat message (single-device only, ephemeral ratchet keys)
   ttl_seconds?: number; // disappearing message countdown duration in seconds (0 = off)

@@ -1,6 +1,6 @@
 // Bridge (Matrix, Telegram) view helpers for room chat (TASK-026). Pure: no DOM, no network.
 import { sha256 } from "@noble/hashes/sha2.js";
-import { cleanBridgeUser, LINK_TTL_MS, linkLine, parseRelay, skipOutbound, type RelayLine } from "../../shared/bridge.js";
+import { cleanBridgeUser, LINK_TTL_MS, linkLine, parseRelay, reactionCount, skipOutbound, type RelayLine } from "../../shared/bridge.js";
 import { BRIDGE_ISSUERS, bridgeBadgeMessage, bridgeLinkMessage } from "../../shared/protocol.js";
 import { liveBridgeLink, type BridgeBadge, type BridgeLinks } from "../../shared/roomFold.js";
 import { bytesToHex, verifySignature } from "./crypto.ts";
@@ -57,6 +57,11 @@ export const BRIDGE_NAME = "Bridge";
 /** `BRIDGE_NAME` when `pk` is a bridge of the room (any case), else `fallback`. */
 export function bridgeDisplayName(room: Pick<PrivateRoom, "bridges"> | null | undefined, pk: string, fallback: string): string {
   return isBridgeSender(room, pk) ? BRIDGE_NAME : fallback;
+}
+
+/** People behind one emoji of a message: a bridge of the room counts for as many as it says, anyone else for one. */
+export function reactionTotal(who: string[], counts: Record<string, number> | undefined, room: Pick<PrivateRoom, "bridges"> | null | undefined): number {
+  return who.reduce((sum, pk) => sum + (isBridgeSender(room, pk) ? reactionCount(counts?.[pk]) : 1), 0);
 }
 
 // Account links and badges (TASK-162)

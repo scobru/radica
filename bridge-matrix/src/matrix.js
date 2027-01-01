@@ -1,12 +1,21 @@
 // Minimal Matrix Client-Server API client for the bridge bot (tasks/026-matrix-bridge.md), Node 20+ fetch, no SDK.
-// Endpoints: /account/whoami, /join, /sync (filtered long-poll), PUT /send/m.room.message/{txnId}, GET /state/m.room.encryption.
+// Endpoints: /account/whoami, /join, /sync (filtered long-poll), PUT /send/m.room.message/{txnId},
+// PUT /send/m.reaction/{txnId}, PUT /redact/{eventId}/{txnId}, GET /state/m.room.encryption.
 // Retries: 429 waits retry_after_ms (or Retry-After); 5xx, network errors and timeouts back off 1 s, 2 s … capped at 5 min.
 // The access token only goes in the Authorization header: it is never part of a URL, an error message or a log line.
+
+import { createHash } from "node:crypto";
+import { BRIDGE_CONTENT_KEY } from "../../shared/bridge.js";
 
 const API = "/_matrix/client/v3";
 const BACKOFF_MIN_MS = 1000;
 const BACKOFF_MAX_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
+const REACTION_TIMEOUT_MS = 10_000;
+
+// Element and the spec write these with U+FE0F, and Matrix counts two spellings as two reactions.
+// shortcut: only the two thumbs, add the others of emoji-variation-sequences.txt if doubles show up.
+const matrixKey = (emoji) => (/^[👍👎]$/u.test(emoji) ? `${emoji}\ufe0f` : emoji);
 
 export class MatrixError extends Error {
   constructor(status, errcode, message) {
@@ -35,17 +44,18 @@ export function retryAfterMs(body, headers, attempt) {
 }
 
 /**
- * Sync filter for the bridged rooms: messages, redactions and encryption changes in the timeline,
+ * Sync filter for the bridged rooms: messages, stickers, reactions, redactions and encryption changes in the timeline,
  * member state (lazy) so senders' display names are known, nothing else. `limit: 0` for the first, no-backfill sync.
+ * 100 = the most Synapse gives by default: reactions share it with the messages.
  */
-export function syncFilter(roomIds, limit = 50) {
+export function syncFilter(roomIds, limit = 100) {
   const none = { types: [] };
   return {
     presence: none,
     account_data: none,
     room: {
       rooms: roomIds,
-      timeline: { types: ["m.room.message", "m.room.redaction", "m.room.encryption", "m.room.member"], limit },
+      timeline: { types: ["m.room.message", "m.sticker", "m.reaction", "m.room.redaction", "m.room.encryption", "m.room.member"], limit },
       state: { types: ["m.room.member", "m.room.encryption"], lazy_load_members: true },
       ephemeral: none,
       account_data: none,
@@ -84,7 +94,7 @@ export function createMatrixClient({ homeserver, accessToken, fetch = globalThis
   const base = homeserver.replace(/\/+$/, "") + API;
   const enc = encodeURIComponent;
 
-  async function request(method, path, { query, body, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  async function request(method, path, { query, body, timeoutMs = REQUEST_TIMEOUT_MS, retries = maxRetries } = {}) {
     const qs = query ? "?" + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)])) : "";
     for (let attempt = 0; ; attempt++) {
       let res, json;
@@ -98,7 +108,7 @@ export function createMatrixClient({ homeserver, accessToken, fetch = globalThis
         json = await res.json().catch(() => ({}));
       } catch (e) {
         // Network error or timeout: transient.
-        if (attempt >= maxRetries) throw e;
+        if (attempt >= retries) throw e;
         const wait = backoffMs(attempt);
         log(`matrix ${method} ${path} failed (${e.name}), retry in ${wait} ms`);
         await sleep(wait);
@@ -106,10 +116,20 @@ export function createMatrixClient({ homeserver, accessToken, fetch = globalThis
       }
       if (res.ok) return json;
       const transient = res.status === 429 || res.status >= 500;
-      if (!transient || attempt >= maxRetries) throw new MatrixError(res.status, json.errcode, json.error);
+      if (!transient || attempt >= retries) throw new MatrixError(res.status, json.errcode, json.error);
       const wait = res.status === 429 ? retryAfterMs(json, res.headers, attempt) : backoffMs(attempt);
       log(`matrix ${method} ${path} -> ${res.status}, retry in ${wait} ms`);
       await sleep(wait);
+    }
+  }
+
+  /** One reaction request: no retry here (a message may be waiting), and a refusal (400, 403) is final: undefined. */
+  async function reactionRequest(path, body) {
+    try {
+      return await request("PUT", path, { body, timeoutMs: REACTION_TIMEOUT_MS, retries: 0 });
+    } catch (e) {
+      if (e.status !== 400 && e.status !== 403) throw e;
+      log(`[bridge] Matrix refused a reaction (${e.message}), skipped`);
     }
   }
 
@@ -142,5 +162,24 @@ export function createMatrixClient({ homeserver, accessToken, fetch = globalThis
      */
     sendText: async (roomId, txnId, body, extra = {}) =>
       (await request("PUT", `/rooms/${enc(roomId)}/send/m.room.message/${enc(txnId)}`, { body: { msgtype: "m.text", body, ...extra } })).event_id,
+    /**
+     * Make the bot's reactions on event `on` those in `want`. `had: {[emoji]: event id}` is changed as each request succeeds.
+     * `seq` must be new after a removal: a repeated txnId is answered with the old, redacted event. Additions go first, so a
+     * failed one is always tried again with the same `seq`.
+     */
+    async react(roomId, on, want, had, seq) {
+      const txn = (emoji) => createHash("sha256").update(`${on}|${emoji}|${seq}`).digest("hex");
+      const room = `/rooms/${enc(roomId)}`;
+      for (const emoji of want) {
+        if (Object.hasOwn(had, emoji)) continue;
+        const content = { "m.relates_to": { rel_type: "m.annotation", event_id: on, key: matrixKey(emoji) }, [BRIDGE_CONTENT_KEY]: {} };
+        had[emoji] = (await reactionRequest(`${room}/send/m.reaction/${txn(emoji)}`, content))?.event_id ?? "";
+      }
+      for (const emoji of Object.keys(had)) {
+        if (want.includes(emoji)) continue;
+        if (had[emoji]) await reactionRequest(`${room}/redact/${enc(had[emoji])}/${txn(emoji)}`, {});
+        delete had[emoji];
+      }
+    },
   };
 }

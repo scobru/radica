@@ -1379,19 +1379,16 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
 
 /* Overlapping Reaction Pills on Bubble Bottom Edge */
 #chat-modal .rm-reactions-row {
-  position: absolute;
-  bottom: -14px;
+  position: relative;
+  margin: -4px 10px -14px; /* one line takes no height: it lies on the bubble's edge, more lines push the next message down */
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   z-index: 3;
 }
 
-#chat-modal .rm-msg-row.theirs .rm-reactions-row {
-  left: 10px;
-}
-
 #chat-modal .rm-msg-row.mine .rm-reactions-row {
-  right: 10px;
+  justify-content: flex-end;
 }
 
 #chat-modal .rm-react-pill {
