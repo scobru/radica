@@ -158,6 +158,8 @@ Terms the code and its reviews use. Keep them exact.
 - **Trust weight** — what an act is worth by the reader's Web-of-Trust tier of the other side: followed 1, friend of a friend ½, stranger ¼.
 - **Stranger cap** — all that strangers give a persona, together, is worth at most 20.
 - **Age** — the plant's stage for a Linfa: Seed, Seedling, Sapling, Young tree, Tree, Elder tree, Millennial tree (1,000), Grove (2,000), Forest (4,000). Not the supporter Tiers (Sprout, Root, Oak): those are bought, these are grown.
+- **Message request** (`ui/src/messageRequests.ts`, `radica_dm_filter_<me>`, TASK-177) — a direct message or Secret Chat from a person who is below the **Age** I chose in Settings (off by default), whom I do not follow, have not written to and have not accepted. It waits under **Requests**: not in the list, the badge, the sound or the main Activity list. Local only: stored as usual, and the sender is not told. Decided per person by one predicate, `isRequest`.
+- **Pass** (TASK-177) — what takes a person out of Requests for good, kept in `passed`: the stage they reached, or `ACCEPTED` (I accepted, followed or wrote). Only goes up, so a node holding fewer posts does not send them back. Who is below the level is never stored.
 - **Plant** — the SVG drawn for a Linfa (`plant.ts`). Its whole shape comes from the persona's key; the Linfa only says how far along its life it is, so it never reshuffles.
 - **Ring** — growth past the last level, so there is no maximum: one per 1,000 Linfa past Forest on a plant, one per doubling of the score past Ancient Yggdrasil (15,000) on the Living Tree.
 - **Fresh growth** — the leaves that appeared in the last seven days, drawn lighter.

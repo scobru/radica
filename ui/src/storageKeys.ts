@@ -43,6 +43,7 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_presence_", sensitive: true, durable: true, perDevice: true }, // presence.ts: this device's presence key and who was given it; never in a backup file
   { prefix: "radica_profile_extras_", sensitive: true, durable: true },
   { prefix: "radica_hidden_users", sensitive: true, durable: true },
+  { prefix: "radica_dm_filter_", sensitive: true, durable: true }, // messageRequests.ts: level for message requests and who was let in
   { prefix: "radica_hidden_spore_stations", sensitive: true, durable: true },
   { prefix: "radica_trusted_blocklists", sensitive: true, durable: true },
   { prefix: "radica_poh_", sensitive: true, durable: true },

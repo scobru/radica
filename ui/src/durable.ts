@@ -32,6 +32,7 @@ const CRITICAL_PREFIXES = [
   "radica_trusted_blocklists",
   "freenet_room_key_",
   "radica_pinned_chats_",
+  "radica_dm_filter_",
 ] as const;
 
 const isCriticalKey = (k: string) => CRITICAL_PREFIXES.some((p) => k.startsWith(p));
