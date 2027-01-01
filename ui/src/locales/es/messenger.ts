@@ -242,6 +242,14 @@ const messenger: Record<string, string> = {
   "Show when I'm online": "Mostrar cuando estoy en línea",
   "Only people who follow you back and have a chat with you see it. You see theirs only while this is on.": "Solo lo ven quienes sigues y te siguen, si tienen un chat contigo. Tú ves a los demás solo mientras está activado.",
   "Could not save: {error}": "No se pudo guardar: {error}",
+  // Message requests (TASK-177)
+  "Requests": "Solicitudes",
+  "Accept##request": "Aceptar",
+  "You do not follow {name} and, as far as this node sees, their Linfa has not reached {level} yet. They are not told.": "No sigues a {name} y, por lo que ve este nodo, su Linfa aún no ha llegado al nivel {level}. No recibe ningún aviso.",
+  "Hide {name} on this device? Everything they write disappears for you.": "¿Ocultar a {name} en este dispositivo? Todo lo que escribe desaparece para ti.",
+  "Message Requests": "Solicitudes de mensajes",
+  "Choose how much Linfa (the plant on a profile) someone you do not follow needs for their private messages to reach your chat list. The others wait under Requests: nothing is deleted and they are not told. It starts Off, because a sincere newcomer has as little Linfa as a spammer.": "Elige cuánta Linfa (la planta del perfil) necesita alguien a quien no sigues para que sus mensajes privados lleguen a tu lista de chats. Los demás esperan en Solicitudes: no se borra nada y no reciben ningún aviso. Al principio está desactivado, porque quien acaba de llegar de buena fe tiene tan poca Linfa como un spammer.",
+  "Lowest level:": "Nivel mínimo:",
 };
 
 export default messenger;

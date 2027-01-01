@@ -3229,25 +3229,40 @@ export class FreenetClient {
   public canRingMe(peer: string): boolean {
     if (!getCallsEnabled() || !this.me || !peer || peer === this.me) return false;
     if (this.isBlocked(peer) || this.moderationPolicy().isAuthorHidden(peer)) return false;
-    return hasMessageFrom(this.dmCopy(peer), this.me);
+    return hasMessageFrom(this.roomCopy(this.getRoomId(this.me, peer)), this.me);
+  }
+
+  /** Whether I have written to `peer`, in our direct messages or our Secret Chat (by my local copies, cleared or not). */
+  public hasWrittenTo(peer: string): boolean {
+    const me = this.me;
+    if (!me || !peer || peer === me) return false;
+    return [this.getRoomId(me, peer), this.getSecretRoomId(me, peer)].some((room) => hasMessageFrom(this.roomCopy(room), me));
+  }
+
+  /** Whether a direct or Secret Chat with `peer` is stored here. Asks nothing of the network. */
+  public hasConversationWith(peer: string): boolean {
+    return [`freenet_chat_peers_${this.me}`, `radica_secret_peers_${this.me}`].some((key) => this.storedList<string>(key).includes(peer));
   }
 
   /** TASK-113, the caller's side of the ring rule: `peer` has written to me in our DM, by my local copy of the room
    *  (it can miss a message from their other device). False without `me`, for `me`, or an empty peer. */
   public hasHeardFrom(peer: string): boolean {
     if (!this.me || !peer || peer === this.me) return false;
-    return hasMessageFrom(this.dmCopy(peer), peer);
+    return hasMessageFrom(this.roomCopy(this.getRoomId(this.me, peer)), peer);
   }
 
-  /** My local copy of the DM room with `peer` (an array, empty when unreadable). */
-  private dmCopy(peer: string): ChatMessage[] {
-    let room: unknown;
+  /** My local copy of a DM or Secret Chat room (an array, empty when unreadable). */
+  private roomCopy(roomId: string): ChatMessage[] {
+    return this.storedList<ChatMessage>(`freenet_chat_${roomId}`);
+  }
+
+  private storedList<T>(key: string): T[] {
     try {
-      room = this.readJson<ChatMessage[]>(`freenet_chat_${this.getRoomId(this.me!, peer)}`, "[]");
+      const list = this.readJson<T[]>(key, "[]");
+      return Array.isArray(list) ? list : [];
     } catch {
       return []; // corrupt JSON: the call button's check must not throw
     }
-    return Array.isArray(room) ? room : [];
   }
 
   public async sendChatMessage(

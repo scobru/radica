@@ -233,8 +233,9 @@ import { initLivingTree } from "./livingTree.ts";
 import { initRoomModals } from "./roomModals.ts";
 import {
   initChatGlue, setChatFullscreen, showChat, openChatWithPeer, rerenderChat, openRoomId, conversation, messengerChat,
-  renderChatSidebar, toggleBlockAuthor, selectPrivateRoom, setChatStatus, selectChatPeer, updateChatBadge,
+  renderChatSidebar, toggleBlockAuthor, selectPrivateRoom, setChatStatus, selectChatPeer, updateChatBadge, messageRequests, requestsChanged,
 } from "./chatGlue.ts";
+import { dmPeerOf } from "./conversationState.ts";
 import { MASK_BAD_WORDS_KEY, initTheme, initFullWidth, reapplyDurablePreferences, initPreferences } from "./preferences.ts";
 import { openGifPicker } from "./gifPicker.ts";
 import { cleanWallets, validateWalletForSave, WALLET_KINDS, walletUri, type Wallets } from "./wallets.ts";
@@ -4727,11 +4728,9 @@ async function linfaTotalOf(pubkey: string): Promise<number | null> {
 /** Draw `pubkey`'s plant in `box`: their own posts and everything else this node sees, weighed by my web of trust. */
 async function showLinfa(box: HTMLElement | null, pubkey: string) {
   if (!box) return;
-  const [seen, feed] = await Promise.all([freenet.getExploreTimeline(currentIdentity), freenet.getFeed(pubkey)]);
-  const posts = new Map<string, Post>();
-  for (const p of [...seen, ...Object.values(feed.posts)]) posts.set(`${p.author}:${p.id}`, p);
+  const posts = await linfaPosts([pubkey]);
   const wot = getWebOfTrust();
-  const html = linfaPanel(pubkey, linfaOf([...posts.values()], pubkey, (k) => wot.trustTier(k)), pubkey === currentIdentity?.pubkey);
+  const html = linfaPanel(pubkey, linfaOf(posts, pubkey, (k) => wot.trustTier(k)), pubkey === currentIdentity?.pubkey);
   if (box.dataset.linfa === html) return; // the same plant: it does not grow in again
   box.dataset.linfa = html;
   box.innerHTML = html;
@@ -7824,7 +7823,8 @@ initChatGlue({
   isMessengerApp, isHiddenAuthor, isPickingFile, markPickingFile, clearPickingFile, pollNet, requireIdentity, getModerationPolicy,
   refreshTrustedBlocklists, getAuthorDisplayName, getAuthorAvatarUrl, renderFollowingList, renderDiscoveredPeers, reloadPosts,
   renderTimeline, okToPublish, openPostLink, hideAuthorWithToast, openUserProfile, markSeen, openIdentityModal, openSettingsModal,
-  inviteLinkOf,
+  inviteLinkOf, linfaTotalOf,
+  refreshNotifications: (quiet) => void updateNotificationsBadge(quiet),
 });
 
 // The rail's places are pages of the main column, one at a time: opening one closes the others, and with none open the
@@ -8186,6 +8186,8 @@ async function notifCounts(): Promise<(n: NotificationItem) => boolean> {
     // fediverse activity (TASK-105, recorded on this device from my bridge inbox): replies, likes, boosts and follows
     // count; a mention comes from someone I do not follow, so it waits under "Others" like a stranger's
     if (isRemoteKey(n.from)) return n.type !== "mention";
+    // a DM or Secret Chat that waits under Requests, also from a friend of a friend
+    if (n.type === "chat" && (!n.linkRoomId || dmPeerOf(n.linkRoomId, currentIdentity!.pubkey)) && messageRequests.isRequest(n.from)) return false;
     if (isKnownSender(n.from)) return true;
     if (n.type === "report") return true;
     if (n.type === "mail") return true;
@@ -8586,7 +8588,7 @@ if (ownIcon) toShell({ type: "favicon", href: ownIcon });
 
 /** Unread count in the tab title and, while the tab is hidden, a system
  *  notification per new item. The shell gates it on the browser permission and the user's consent for this app. */
-function alertUnread(notifs: NotificationItem[], unreadCount: number) {
+function alertUnread(notifs: NotificationItem[], unreadCount: number, quiet: boolean) {
   unreadInTitle = unreadCount;
   paintTitle();
   let hasNew = false;
@@ -8608,7 +8610,7 @@ function alertUnread(notifs: NotificationItem[], unreadCount: number) {
       } catch {}
     }
   }
-  if (hasNew) {
+  if (hasNew && !quiet) {
     playPopSound();
   }
 }
@@ -8651,7 +8653,7 @@ function syncEventReminders() {
     freenet.recordLocalNotification(me, n);
 }
 
-async function updateNotificationsBadge() {
+async function updateNotificationsBadge(quiet = false) {
   updateChatBadge();
   updateBlocklistsBadge();
   updateMailBadges();
@@ -8660,7 +8662,7 @@ async function updateNotificationsBadge() {
   if (!currentIdentity) return;
   const notifs = splitNotifs(await freenet.getNotifications(currentIdentity), await notifCounts()).main; // strangers' are under "Others"
   const unreadCount = notifs.filter((n) => !n.read).length;
-  alertUnread(notifs, unreadCount);
+  alertUnread(notifs, unreadCount, quiet);
 
   if (unreadCount > 0) {
     notifBadge.textContent = unreadCount.toString();
@@ -9582,6 +9584,11 @@ initPreferences({
       updateScopeBtnActive(scopeFollowingBtn);
     }
   },
+  requestLevel: () => messageRequests.level(),
+  setRequestLevel: (level) => {
+    messageRequests.setLevel(level);
+    requestsChanged(true);
+  },
   onZoom: (zoom) => {
     currentUiZoom = zoom;
     if (lastVvh !== null || lastVvt !== null) {
@@ -9694,14 +9701,7 @@ initGreenhouse({
   },
   shouldMaskBadWords: () => safeStorage.getItem(MASK_BAD_WORDS_KEY) !== "0",
   linfaForAuthors: async (authors) => {
-    const [seen, feeds] = await Promise.all([
-      freenet.getExploreTimeline(currentIdentity).catch(() => [] as Post[]),
-      Promise.all(authors.map((a) => freenet.getFeed(a).catch(() => null))),
-    ]);
-    const allPosts = new Map<string, Post>();
-    for (const p of seen) allPosts.set(`${p.author}:${p.id}`, p);
-    for (const f of feeds) if (f?.posts) for (const p of Object.values(f.posts)) allPosts.set(`${p.author}:${p.id}`, p);
-    const list = [...allPosts.values()];
+    const list = await linfaPosts(authors);
     const wot = getWebOfTrust();
     const trust = (k: string) => wot.trustTier(k);
     const weights = new Map<string, number>();

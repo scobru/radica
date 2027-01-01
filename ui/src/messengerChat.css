@@ -445,6 +445,10 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
   }
 }
 
+#chat-modal .rm-filter-chip[hidden] {
+  display: none;
+}
+
 #chat-modal .rm-filter-chip:active {
   background: var(--rm-bg-subtle);
   color: var(--rm-text-main);
@@ -2957,6 +2961,43 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
   width: 26px;
   height: 26px;
   flex-shrink: 0;
+}
+
+/* Message request (TASK-177): who is writing, why the chat waits, and what to do */
+#chat-modal .rm-request-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 16px;
+  background: var(--rm-bg-subtle);
+  border-bottom: 1px solid var(--rm-border-subtle);
+  flex-shrink: 0;
+}
+
+#chat-modal .rm-request-bar[hidden] {
+  display: none;
+}
+
+#chat-modal .rm-request-text {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--rm-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+#chat-modal .rm-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#chat-modal .rm-request-actions button {
+  margin-top: 0;
+  min-height: 36px;
 }
 
 /* Edit Message Composer Banner */
