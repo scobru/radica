@@ -223,8 +223,9 @@ export function createDurable(store: DurableStore, node: DurableNode, delayMs = 
   };
 
   return {
-    /** At sign-in: bring back the durable keys the page lost, then copy every later write of one to the node. */
-    async start(who: string): Promise<void> {
+    /** At sign-in: bring back the durable keys the page lost, then copy every later write of one to the node. False when
+     *  some may still be missing: this client keeps no storage of its own and the node did not give the shared package. */
+    async start(who: string): Promise<boolean> {
       persona = who;
       writeShared = writeDevice = false;
       const shared = await read(packageKey(who));
@@ -258,6 +259,7 @@ export function createDurable(store: DurableStore, node: DurableNode, delayMs = 
       const durableKeys = store.keys().filter(isDurable);
       if (durableKeys.length > 0) scheduleSave(durableKeys.some(isFastSaveKey)); // what was written before sign-in reaches the node too
       started();
+      return own || !!shared?.complete;
     },
 
     /** Resolves once start() brought back what the node kept. */

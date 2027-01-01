@@ -46,7 +46,7 @@ const LEGACY_TIMEOUT_MS = 8000; // legacy contract fallback must never stall bgG
 const OPTIONAL_LOG_TIMEOUT_MS = 10_000; // optional personal extra logs (wallets, delta, etc.) must not starve bgGate for 45s
 
 const timeoutFor = (id: ContractId): number =>
-  id.startsWith("log:") && isProfileExtraLog(id.slice(4)) ? OPTIONAL_LOG_TIMEOUT_MS : TIMEOUT_MS;
+  id.startsWith("log:presence/") || (id.startsWith("log:") && isProfileExtraLog(id.slice(4))) ? OPTIONAL_LOG_TIMEOUT_MS : TIMEOUT_MS;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -130,7 +130,7 @@ function subscribeOnce(api: FreenetWsApi, key: ContractKey, onSent: () => void, 
           }
           if (!subscribeLogged) {
             subscribeLogged = true;
-            console.debug("[Freenet] Subscribe not confirmed (the node sends no answer today):", e);
+            console.debug("[Freenet] Subscribe not confirmed (the node sends no answer today)"); // not `e`: it can name a presence log
           }
         }
       );
@@ -348,6 +348,8 @@ export class FreenetNetwork {
           onDelegateResponse() {},
           onErr: (e) => {
             this.seen();
+            // a presence log's id is enough to read its beats: it must not reach a copied console
+            if (this.ids.get(namedContract(e?.cause ?? e) ?? "")?.startsWith("log:presence/")) return;
             console.warn("[Freenet]", e?.cause ?? e);
           },
           onOpen: () => {
@@ -575,6 +577,7 @@ export class FreenetNetwork {
    *  shortcut: a generation that never answers (or a state the contract refuses) is asked and re-pushed on every read;
    *  per-generation marks if the traffic matters. */
   private async fromLegacy<T>(id: ContractId): Promise<T | null> {
+    if (!legacyFor(id).length) return null; // nothing older can exist: no lookup, and no mark that would pile up
     const kind = id.startsWith("feed:") ? "feed" : "log";
     const mark = `${PROBED}:${CURRENT[kind]}`; // a new generation probes everything again
     const done: string[] = JSON.parse(safeStorage.getItem(mark) || "[]");

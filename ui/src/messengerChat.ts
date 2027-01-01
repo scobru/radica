@@ -24,7 +24,7 @@ import { messengerShellHtml } from "./messengerShell.ts";
 import { createDrawer } from "./messengerDrawer.ts";
 import { createMentions } from "./messengerMentions.ts";
 import { createNewChat } from "./messengerNewChat.ts";
-import { createInbox } from "./messengerInbox.ts";
+import { createInbox, onlineDotHtml } from "./messengerInbox.ts";
 import { personaName } from "./crypto.ts";
 import { normalizeHandle } from "./handles.ts";
 import { plainMentions, renderChatText } from "./caption.ts";
@@ -650,6 +650,25 @@ export function createMessengerChat(deps: MessengerDeps) {
     return shared;
   }
 
+  /** Plain direct messages only: never Secret Chats, Notes, blocked contacts or rooms. */
+  function syncHeaderDot() {
+    const st = deps.getActiveState();
+    const me = deps.getIdentity()?.pubkey || "";
+    const pk = st.peer;
+    const isBlocked = !!pk && (deps.isPeerBlocked ? deps.isPeerBlocked(pk) : freenet.blockedBy(me).has(pk));
+    headerAvatarSlotEl.querySelector(".rm-online-dot")?.remove();
+    if (pk && !st.isSecret && pk !== me && !isBlocked && freenet.isPeerOnline(pk)) headerAvatarSlotEl.insertAdjacentHTML("beforeend", onlineDotHtml());
+  }
+
+  const presenceBtnEl = rootEl.querySelector("#rm-btn-presence") as HTMLButtonElement;
+  const syncPresenceSwitch = () => presenceBtnEl.setAttribute("aria-checked", String(freenet.presenceOn()));
+
+  function refreshPresence() {
+    syncPresenceSwitch();
+    syncHeaderDot();
+    void refreshInbox(true);
+  }
+
   function renderHeader() {
     headerTrustBadgeEl.removeAttribute("title");
     const st = deps.getActiveState();
@@ -727,6 +746,7 @@ export function createMessengerChat(deps: MessengerDeps) {
         composerInputEl.placeholder = t("Write a note…");
         safetyTopBtn.style.display = "none";
       }
+      syncHeaderDot();
     } else if (st.privateRoom) {
       if (ttlBtn) ttlBtn.style.display = "none";
       const r = st.privateRoom;
@@ -1415,6 +1435,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       e.stopPropagation();
       const open = menu.hidden;
       closeMenus();
+      syncPresenceSwitch(); // the persona may have changed since
       menu.hidden = !open;
       trigger.setAttribute("aria-expanded", String(open));
       if (open) menu.querySelector<HTMLElement>(".rm-menu-item:not([style*='none'])")?.focus();
@@ -1710,6 +1731,15 @@ export function createMessengerChat(deps: MessengerDeps) {
   rootEl.querySelector("#rm-btn-fullscreen")?.addEventListener("click", () => deps.onToggleFullscreen());
   rootEl.querySelector("#rm-btn-identity")?.addEventListener("click", () => deps.onOpenIdentity?.());
   rootEl.querySelector("#rm-btn-edit-profile")?.addEventListener("click", () => deps.onOpenEditProfile?.());
+  presenceBtnEl.addEventListener("click", async (e) => {
+    e.stopPropagation(); // the menu stays open, so the check mark is seen changing
+    try {
+      await freenet.setPresenceOn(!freenet.presenceOn());
+    } catch (err: any) {
+      deps.showToast(t("Could not save: {error}", { error: err.message || err }), "error");
+    }
+    refreshPresence();
+  });
   rootEl.querySelector("#rm-btn-blocklists")?.addEventListener("click", () => deps.onOpenBlocklists?.());
   rootEl.querySelector("#rm-btn-settings")?.addEventListener("click", () => deps.onOpenSettings?.());
   rootEl.querySelector("#rm-btn-close")?.addEventListener("click", () => {
@@ -2700,6 +2730,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   return {
     composerInputEl,
     refreshInbox,
+    refreshPresence,
     renderThread,
     refreshDrawer: () => {
       if (drawerOpen) refreshDrawer();
