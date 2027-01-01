@@ -144,7 +144,7 @@ export async function compressAvatarFile(file: File, maxDim = 64, quality = 0.55
   });
 }
 
-const POST_IMAGE_MAX_CHARS = 400_000; // data: URI length; the contract accepts up to 768 KB
+export const POST_IMAGE_MAX_CHARS = 400_000; // data: URI length; the contract accepts up to 768 KB
 
 /**
  * Resizes and compresses an image for a Moment post while preserving aspect ratio:
@@ -235,3 +235,14 @@ export async function compressPostImageFile(
   });
 }
 
+/** A post picture as a data: URI. A GIF keeps its bytes, so it stays animated, when the media contract takes it and this
+ *  browser can scan its frames (`analyzeImageFile`); otherwise it becomes a still. */
+export function postImageDataUri(file: File | Blob): Promise<string> {
+  if (file.type !== "image/gif" || file.size > 768 * 1024 || typeof ImageDecoder === "undefined") return compressPostImageFile(file);
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(t("Failed to read file")));
+    reader.onload = () => resolve(reader.result as string);
+    reader.readAsDataURL(file);
+  });
+}

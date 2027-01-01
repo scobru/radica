@@ -624,6 +624,18 @@ test("prepareChatImageFile: a flagged image is refused before any canvas work", 
   await assert.rejects(prepareChatImageFile(png, async () => ({ isNSFW: false, score: 0, label: "", unverified: true })), (e: Error & { retry?: unknown }) => /scanner is unavailable/.test(e.message) && typeof e.retry === "function");
 });
 
+test("TASK-185: a GIF in a chat is refused from 60%, or from the limit given; a photo only from 80%", async () => {
+  const pic = (type: string) => new Blob([new Uint8Array([1])], { type });
+  const at = (score: number) => async () => ({ isNSFW: score >= 0.5, score, label: "" });
+  const sensitive = { message: "This GIF may be sensitive, and it cannot be blurred here." };
+  await assert.rejects(prepareChatImageFile(pic("image/gif"), at(0.6)), sensitive);
+  await assert.rejects(prepareChatImageFile(pic("image/jpeg"), at(0.6), 0.6), sensitive); // a picture picked from GIFShare
+  await assert.rejects(prepareChatImageFile(pic("image/gif"), at(0.8)), { message: "Image flagged for adult content." });
+  // let through: no DOM under Node, so what fails is the step after the check
+  for (const [type, limit] of [["image/gif", 0.8], ["image/png", undefined]] as const)
+    await assert.rejects(prepareChatImageFile(pic(type), at(0.6), limit), (e: Error) => !/sensitive|adult/.test(e.message), type);
+});
+
 // ---------------------------------------------------------------------------
 // TASK-121: post video cap, manifest validation, bounded data-first fetch, sealer limits
 // ---------------------------------------------------------------------------

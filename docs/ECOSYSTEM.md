@@ -12,6 +12,7 @@
   - [FreeTunes](https://github.com/scobru/freetunes) (Decentralized music player & releases: a release link in a post, repost or chat shows a player that keeps playing while the feed updates; its `bot/` can seed live releases on a node, a backup copy, off by default, no availability guarantee)
   - [libp2p-rtc](https://github.com/free-network/libp2p-rtc) (`rtc-node`, the libp2p sidecar behind Radica's **libp2p** call backend on Windows, Linux and macOS: protocol v3 with `live` framing, the built-in node or a Local one you run, its multiaddrs and connection graph in the Debug view)
   - [Clover Reader](https://github.com/free-network/clover-reader) (`74GCZ122m8rqodD3NH66jQk6gwYiCQHX9p8H2sfUw2us`) (Feed reader for Freenet sites and feeds, Radica included, by clover; in the Apps Launcher)
+  - **GIFShare** (`gifsKZZ2A8P3KGNRc2KQ1exwEJRJoAbTVqTyePX1131`) (GIFs, pictures and videos shared on Freenet: the GIF picker in posts, comments and chats lists its newest GIFs and pictures, read-only from its public contracts, and Radica publishes its own copy of the one you choose)
   - [FreePolls](https://github.com/scobru/freepolls) (Anonymous polls in posts & chat)
   - [FreeNames](https://github.com/scobru/freenames) (Decentralized names and resolver)
   - [Orto](https://github.com/scobru/orto) (Encrypted organizer & public blog: your Orto blog shows on your Radica profile, by itself with the same Viso identity or by the blog key you set in Edit Profile, and a `#blog=` link in a post shows a card with the post's title and excerpt)

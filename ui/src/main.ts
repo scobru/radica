@@ -108,7 +108,7 @@ import { dayKey, dueReminders, eventReminderId, eventsByDay, eventWindow, format
 import { isPostDeletedInCommunity } from "./logfold";
 import { NET_NAMES, type BridgeBadges, type BridgeNet } from "./bridge.ts";
 import { renderAnteBadgeHtml, renderBridgeBadgesHtml, renderBridgeUsersHtml, renderPohProviderBadgesHtml, renderPostSubMetaHtml, renderTrustBadgeHtml } from "./badges.ts";
-import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, isSensitiveScore, checkUploadImage, scanRetry } from "./moderation";
+import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, NSFW_GIF_NO_BLUR, isSensitiveScore, checkUploadImage, scanRetry } from "./moderation";
 import {
   HIDDEN_USERS_KEY,
   TRUSTED_BLOCKLISTS_KEY,
@@ -149,7 +149,7 @@ import { renderIcon, type IconName } from "./icons";
 import { getNativeAppMode, hasNativeBridge, openExternalUrl } from "./platformBridge.ts";
 import { safeStorage } from "./storage";
 import { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, formatBytes, oldestToFree } from "./feedsize";
-import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile } from "./avatar";
+import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile, postImageDataUri } from "./avatar";
 import { initUiLang, loadGuide, msg, onUiLang, t, tn, translateDom, uiLocale } from "./i18n.ts";
 import { notifLabel } from "./notifText.ts";
 
@@ -242,7 +242,7 @@ import { dmPeerOf } from "./conversationState.ts";
 import { MASK_BAD_WORDS_KEY, getUiLayout, initAutoTranslate, initFullWidth, initPreferences, initTheme, initUiLayout, isAutoTranslateEnabled, reapplyDurablePreferences } from "./preferences.ts";
 import { createAutoTranslateScheduler, summarizeAuthorBadges } from "./modernLayout.ts";
 import { announceLayoutSwitch, closeModernComposeModal, initModernLayoutUi, syncModernLayoutUi } from "./modernLayoutUi.ts";
-import { openGifPicker } from "./gifPicker.ts";
+import { openGifPicker, STOCK_GIF, stockGifFile } from "./gifPicker.ts";
 import { cleanWallets, validateWalletForSave, WALLET_KINDS, walletUri, type Wallets } from "./wallets.ts";
 import { mergeLoadedWalletInputs, PROFILE_EXTRA_LOGS, shouldPersistProfileField } from "./profileExtras.ts";
 import { draftTranslateHtml, initDraftTranslate } from "./composeTranslate.ts";
@@ -3088,6 +3088,9 @@ function removeStagedCommentMedia(postId: string) {
   renderCommentStaging(postId);
 }
 
+/** How the GIF picker reads GIFShare's public contracts. */
+const gifShareContract = (id: string, urgent?: boolean) => freenet.appContract(id, false, urgent);
+
 function stageCommentUrl(postId: string, url: string) {
   const trimmed = url.trim();
   if (!trimmed) return;
@@ -3101,7 +3104,8 @@ function stageCommentUrl(postId: string, url: string) {
   renderCommentStaging(postId);
 }
 
-async function stageCommentFile(postId: string, file: File) {
+/** `limit`: comments have no blur, so a GIF is refused from NSFW_GIF_NO_BLUR on. */
+async function stageCommentFile(postId: string, file: File, limit = file.type === "image/gif" ? NSFW_GIF_NO_BLUR : NSFW_BLOCK) {
   if (!file.type.startsWith("image/")) {
     showToast(t("Only image files are supported."), "error");
     return;
@@ -3111,11 +3115,11 @@ async function stageCommentFile(postId: string, file: File) {
     return;
   }
   commentPicks.set(postId, file);
-  const { block, retry } = await checkUploadImage(file);
+  const { block, retry } = await checkUploadImage(file, undefined, limit);
   if (commentPicks.get(postId) !== file) return;
   if (block) {
     return showRetryToast(block, retry, () => {
-      if (commentPicks.get(postId) === file) void stageCommentFile(postId, file);
+      if (commentPicks.get(postId) === file) void stageCommentFile(postId, file, limit);
     });
   }
   removeStagedCommentMedia(postId);
@@ -5386,8 +5390,10 @@ function bindPostCardListeners(container: HTMLElement) {
       const pid = el.dataset.postId;
       if (pid) {
         openGifPicker({
-          onSelect: (url) => {
-            stageCommentUrl(pid, url);
+          getContract: gifShareContract,
+          onSelect: (pick) => {
+            if (typeof pick === "string") stageCommentUrl(pid, pick);
+            else void stageCommentFile(pid, pick, NSFW_GIF_NO_BLUR);
           },
         });
       }
@@ -5700,7 +5706,6 @@ function scannerOffMsg(kind: "image" | "video" | "media"): string {
 }
 
 // TASK-124: at a custom domain the image checks and stock GIFs come over the node's WebSocket on first need.
-const STOCK_GIF = /^\.?\/?gifs\//;
 globalThis.addEventListener?.("radica:heavy", (e) => {
   const { container, state, progress } = (e as CustomEvent<{ container: string; state: string; progress?: number }>).detail;
   if (container === "assets" && state === "ready") {
@@ -5805,8 +5810,9 @@ async function scanStaged(items: (File | HTMLImageElement)[]) {
 }
 
 // File Picker for Moments with Desert Ant On-Device Scan
-postFilePicker.addEventListener("change", async (e) => {
-  const files = Array.from((e.target as HTMLInputElement).files ?? []);
+postFilePicker.addEventListener("change", () => void stageComposerFiles(Array.from(postFilePicker.files ?? [])));
+
+async function stageComposerFiles(files: File[]) {
   if (!files.length) return;
 
   const video = files.find((f) => classifyMomentFile(f) === "video");
@@ -5820,18 +5826,22 @@ postFilePicker.addEventListener("change", async (e) => {
   const seq = composerMediaSeq;
   setExtraMedia([]);
   if (video) return void stageVideo(video);
+  dropStagedVideo();
   if (images.length > MAX_POST_PICTURES) showToast(t("Up to {n} photos per post: the first {n} are kept.", { n: MAX_POST_PICTURES }), "warning");
   const picked = images.slice(0, MAX_POST_PICTURES);
 
   try {
     // Compress and downscale Moment images to lightweight web format (~2-4 KB)
-    const compressed = await Promise.all(picked.map((f) => compressPostImageFile(f)));
+    const compressed = await Promise.all(picked.map(postImageDataUri));
     if (seq !== composerMediaSeq) return;
     postMediaUrl.value = compressed[0];
     imagePreview.src = compressed[0];
     setExtraMedia(compressed.slice(1));
     renderAltFields(imageAlts, compressed);
     imagePreviewContainer.style.display = "flex";
+    if (picked.some((f, i) => f.type === "image/gif" && !compressed[i].startsWith("data:image/gif"))) {
+      showToast(t("The GIF is posted as a still picture: it is too large, or this browser cannot check its frames."), "warning");
+    }
 
     await scanStaged(picked);
   } catch (err) {
@@ -5840,7 +5850,28 @@ postFilePicker.addEventListener("change", async (e) => {
     showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");
     clearImageBtn.click(); // also what was staged before: its own scan may have been dropped
   }
-});
+}
+
+/** A GIF chosen for the post: a text post becomes a Moment, an event takes it as its cover. */
+async function stageComposerGif(pick: string | File) {
+  if (activeComposerType === "thought") document.querySelector<HTMLButtonElement>('.composer-tab[data-type="moment"]')!.click();
+  postFilePicker.value = ""; // the same device file can be picked again after the GIF
+  if (typeof pick !== "string") return stageComposerFiles([pick]);
+  if (!STOCK_GIF.test(pick)) {
+    postMediaUrl.value = pick;
+    postMediaUrl.dispatchEvent(new Event("change"));
+    return;
+  }
+  const seq = composerMediaSeq;
+  try {
+    const file = await stockGifFile(pick);
+    if (seq === composerMediaSeq) await stageComposerFiles([file]);
+  } catch (err) {
+    if (seq === composerMediaSeq) showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");
+  }
+}
+document.getElementById("composer-gif-btn")!.addEventListener("click", () => openGifPicker({ getContract: gifShareContract, onSelect: (pick) => void stageComposerGif(pick) }));
+if (!heavyAvailable("assets")) document.querySelectorAll("#composer-gif-btn, #ml-comp-gif-btn").forEach((b) => b.remove());
 
 let stagedPosterObjUrl = "";
 function revokePosterUrl() {
@@ -5850,11 +5881,15 @@ function revokePosterUrl() {
   }
 }
 
-/** Scan a video frame by frame (blocked: never encoded), then encode it for the post. */
-async function stageVideo(file: File) {
+function dropStagedVideo() {
   stagedVideo = null;
   stagedVideoPoster = null;
   revokePosterUrl();
+}
+
+/** Scan a video frame by frame (blocked: never encoded), then encode it for the post. */
+async function stageVideo(file: File) {
+  dropStagedVideo();
   postMediaUrl.value = "";
   const seq = composerMediaSeq;
   try {
@@ -5889,6 +5924,7 @@ postMediaUrl.addEventListener("change", async () => {
   setPublishBtnScanning();
   const seq = composerMediaSeq;
   setExtraMedia([]);
+  dropStagedVideo();
 
   try {
     const compressed = await compressPostImageFile(val);
@@ -5917,9 +5953,7 @@ clearImageBtn.addEventListener("click", () => {
   postFilePicker.value = "";
   postMediaUrl.value = "";
   setExtraMedia([]);
-  stagedVideo = null;
-  stagedVideoPoster = null;
-  revokePosterUrl();
+  dropStagedVideo();
   imagePreview.src = "";
   imagePreviewContainer.style.display = "none";
   if (moderationStatus) moderationStatus.style.display = "none";
@@ -6227,9 +6261,7 @@ publishBtn.addEventListener("click", async () => {
   safeStorage.removeItem(draftKey(currentIdentity.pubkey));
   postMediaUrl.value = "";
   setExtraMedia([]);
-  stagedVideo = null;
-  stagedVideoPoster = null;
-  revokePosterUrl();
+  dropStagedVideo();
   composerMediaSeq++;
   postLocation.value = "";
   postEventDate.value = postEventEnd.value = postEventCap.value = postEventRoom.value = "";

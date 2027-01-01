@@ -584,6 +584,9 @@ export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
     syncComposerToolbarState();
     document.getElementById("post-file-picker")?.click();
   });
+  document.getElementById("ml-comp-gif-btn")?.addEventListener("click", () => document.getElementById("composer-gif-btn")?.click());
+  // the tab also changes by itself, when a GIF is chosen; on the parent, so it runs after the tab's own handler
+  document.querySelector(".composer-tabs")?.addEventListener("click", syncComposerToolbarState);
   document.getElementById("ml-comp-poll-btn")?.addEventListener("click", () => {
     document.getElementById("poll-toggle-btn")?.click();
     syncComposerToolbarState();

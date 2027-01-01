@@ -505,6 +505,7 @@
               <button type="button" class="ml-tool-btn" id="ml-comp-media-btn" title="Photo / Video" aria-label="Add photo or video">
                 <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
               </button>
+              <button type="button" class="ml-tool-btn" id="ml-comp-gif-btn" title="Choose a GIF" aria-label="Choose a GIF">GIF</button>
               <button type="button" class="ml-tool-btn" id="ml-comp-poll-btn" title="Poll" aria-label="Add a poll">
                 <svg viewBox="0 0 24 24" class="svg-icon icon-sm"><line x1="6" y1="20" x2="6" y2="11"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="18" y1="20" x2="18" y2="14"/></svg>
               </button>
@@ -520,6 +521,7 @@
               <select id="ml-composer-dest-select" aria-label="Post destination"></select>
             </label>
             <button type="button" class="btn-secondary btn-sm btn-icon-text" id="living-toggle-btn" aria-pressed="false" aria-controls="living-note" title="It withers in 7 days unless people water it"><svg class="lv-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20C4 10 10 4 20 4C20 14 14 20 5 20Z"/><path class="vein" d="M3.5 21.5L14 10"/></svg><span>Living post</span></button>
+            <button type="button" class="btn-secondary btn-sm" id="composer-gif-btn" title="Choose a GIF" aria-label="Choose a GIF">GIF</button>
             <button type="button" class="btn-secondary btn-sm" id="poll-toggle-btn" title="Add a FreePolls poll: the post text is the question">▤ Poll</button>
             <button class="btn-primary" id="publish-btn">Plant post</button>
           </div>
@@ -2171,6 +2173,7 @@
             <li><b>Asocial</b>: links to HTML5/WASM games on Asocial (<code>#work/&lt;publisher&gt;/&lt;title&gt;</code>) open an interactive sandboxed arcade player right in the feed or chat, and creators can link their Asocial profile in Edit Profile.</li>
             <li><b>FreeHole</b>: share and receive sovereign files over Freenet chunk contracts with mnemonic codes (<code>fh:&lt;code&gt;</code>) embedded directly in feed posts and chat.</li>
             <li><b>Freetree</b>: link your decentralized Linktree profile (<code>#&lt;handle&gt;</code>) on your Radica profile, and share interactive link hub cards for Delta link collections.</li>
+            <li><b>GIFShare</b>: the <b>GIF</b> button in the composer, in comments and in the Messenger's attach menu lists GIFs and pictures from GIFShare. Each preview is checked on your device before it shows, and Radica publishes its own copy of the one you choose (encrypted in chats). Chats and comments have no blur, so a GIF the check finds possibly sensitive is refused there.</li>
           </ul>
         </details>
 

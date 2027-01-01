@@ -1678,6 +1678,10 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
   gap: 10px;
 }
 
+#chat-modal .rm-attach-item[hidden] {
+  display: none;
+}
+
 #chat-modal .rm-attach-item svg {
   color: var(--rm-accent);
   flex-shrink: 0;

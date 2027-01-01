@@ -114,9 +114,40 @@ export interface ImageModerationResult {
   details?: Record<string, number>;
 }
 
+/** Up to `max` frame indexes of an animation of `count` frames, evenly spaced from the first to the last. */
+export function sampleFrames(count: number, max = 6): number[] {
+  const n = Math.min(count, max);
+  return Array.from({ length: n }, (_, i) => (n === 1 ? 0 : Math.round((i * (count - 1)) / (n - 1))));
+}
+
+/** The worst of a GIF's sampled frames; stops at the first one that blocks it. */
+async function scanGifFrames(gif: Blob, scan: (frame: VideoFrame) => Promise<ImageModerationResult>): Promise<ImageModerationResult> {
+  const decoder = new ImageDecoder({ data: await gif.arrayBuffer(), type: "image/gif" });
+  try {
+    await decoder.tracks.ready;
+    await decoder.completed; // the frame count is final only now
+    let worst: ImageModerationResult | null = null;
+    for (const frameIndex of sampleFrames(decoder.tracks.selectedTrack?.frameCount ?? 0)) {
+      const { image } = await decoder.decode({ frameIndex });
+      try {
+        const res = await scan(image);
+        if (!worst || res.score > worst.score) worst = res;
+      } finally {
+        image.close();
+      }
+      if (worst.score >= NSFW_BLOCK) break;
+    }
+    if (!worst) throw new Error("GIF has no frames");
+    return worst;
+  } finally {
+    decoder.close();
+  }
+}
+
 /**
  * Scans an image on-device using Desert Ant Moderator.
  * Accepts File, Blob, HTMLImageElement or a canvas (a video frame).
+ * A GIF is scanned on several frames where the browser has `ImageDecoder`, else on its first one only.
  */
 export async function analyzeImageFile(
   fileOrBlob: Blob | File | HTMLImageElement | HTMLCanvasElement | OffscreenCanvas
@@ -128,35 +159,43 @@ export async function analyzeImageFile(
       return { isNSFW: false, score: 0, label: "Unmoderated", unverified: true };
     }
 
+    const scan = async (target: ImageBitmapSource): Promise<ImageModerationResult> => {
+      const res: Moderation = await mod.analyze(target, {
+        threshold: 0.5,
+        policy: "standard",
+        quality: "balanced",
+      });
+
+      let topRegion = "";
+      let maxRegionScore = 0;
+      if (res.regions) {
+        for (const [key, val] of Object.entries(res.regions)) {
+          if (typeof val === "number" && val > maxRegionScore) {
+            maxRegionScore = val;
+            topRegion = key;
+          }
+        }
+      }
+
+      return {
+        isNSFW: res.isNSFW,
+        score: Math.round(res.score * 100) / 100,
+        label: res.isNSFW ? `NSFW (${topRegion || "Explicit"})` : "Safe",
+        details: res.regions as unknown as Record<string, number>,
+      };
+    };
+
+    if (fileOrBlob instanceof Blob && fileOrBlob.type === "image/gif" && typeof ImageDecoder !== "undefined") {
+      return await scanGifFrames(fileOrBlob, scan);
+    }
+
     let target: ImageBitmapSource = fileOrBlob;
     if (typeof createImageBitmap !== "undefined" && (fileOrBlob instanceof Blob || fileOrBlob instanceof File)) {
       bitmap = await createImageBitmap(fileOrBlob);
       target = bitmap;
     }
 
-    const res: Moderation = await mod.analyze(target, {
-      threshold: 0.5,
-      policy: "standard",
-      quality: "balanced",
-    });
-
-    let topRegion = "";
-    let maxRegionScore = 0;
-    if (res.regions) {
-      for (const [key, val] of Object.entries(res.regions)) {
-        if (typeof val === "number" && val > maxRegionScore) {
-          maxRegionScore = val;
-          topRegion = key;
-        }
-      }
-    }
-
-    return {
-      isNSFW: res.isNSFW,
-      score: Math.round(res.score * 100) / 100,
-      label: res.isNSFW ? `NSFW (${topRegion || "Explicit"})` : "Safe",
-      details: res.regions as unknown as Record<string, number>,
-    };
+    return await scan(target);
   } catch (err) {
     console.warn("[Moderation] Image analysis failed:", err);
     return { isNSFW: false, score: 0, label: "Check failed", unverified: true };
@@ -170,19 +209,24 @@ export const NSFW_SENSITIVE = 0.5;
 export const NSFW_BLOCK = 0.8;
 /** Post videos: the worst of many frames decides, and the model rates plain slides up to 0.53, so 0.5 marks harmless clips. */
 export const NSFW_SENSITIVE_VIDEO = 0.6;
+/** GIFs in chats and comments, which have no blur: refused from here. The worst frame decides, as for videos (4 of 12 harmless GIFs pass 0.5). */
+export const NSFW_GIF_NO_BLUR = 0.6;
 
 /** True when a post's media is marked sensitive by default (`video`: the score is a video's worst frame). */
 export const isSensitiveScore = (score: number, video = false): boolean => score >= (video ? NSFW_SENSITIVE_VIDEO : NSFW_SENSITIVE);
 
 /** Upload image gate. `block` null = the image may be uploaded; otherwise the toast text explaining why not. Fails closed.
- * `retry` (only when the scan did not run): loads the scanner again; the image must then be checked again. */
+ * `retry` (only when the scan did not run): loads the scanner again; the image must then be checked again.
+ * `limit`: a lower score that refuses a GIF where it cannot be blurred (chats, comments). */
 export async function checkUploadImage(
   file: Blob,
   scan: (f: Blob) => Promise<ImageModerationResult> = analyzeImageFile,
+  limit = NSFW_BLOCK,
 ): Promise<{ block: string | null; score: number; retry?: () => Promise<boolean> }> {
   const res = await scan(file).catch(() => null);
   if (!res || res.unverified) return { block: t("The on-device scanner is unavailable, so this image cannot be verified."), score: 0, retry: scanRetry() };
   if (res.score >= NSFW_BLOCK) return { block: t("Image flagged for adult content."), score: res.score };
+  if (res.score >= limit) return { block: t("This GIF may be sensitive, and it cannot be blurred here."), score: res.score };
   return { block: null, score: res.score };
 }
 

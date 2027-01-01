@@ -176,7 +176,7 @@ test("a confirm, a toast, the GIF picker and the version dialogs work above a po
   await expect(post(page)).toBeVisible();
   await expectFocusIn(page, "#single-post-modal");
 
-  await page.evaluate(async () => (await import("/src/gifPicker.ts")).openGifPicker({ onSelect() {} }));
+  await page.evaluate(async () => (await import("/src/gifPicker.ts")).openGifPicker({ getContract: async () => null, onSelect() {} }));
   await expect(page.locator(".gif-picker-overlay input").first()).toBeFocused();
   expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest(".gif-picker-overlay"))).toBe(true);
   await page.keyboard.press("Escape");

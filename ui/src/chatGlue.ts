@@ -746,6 +746,7 @@ export function initChatGlue(deps: ChatGlueDeps) {
     conversation,
     rootEl: document.getElementById("rm-messenger-card") as HTMLElement,
     pollNet,
+    getContract: (id, urgent) => freenet.appContract(id, false, urgent),
     isVisible: () => chatModal.style.display !== "none",
     getIdentity: () => S.currentIdentity,
     getAllPrivateRooms: () => S.allPrivateRooms,

@@ -855,6 +855,7 @@
 
 .gif-picker-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 18px 10px;
   border-bottom: 1px solid var(--border-light);
@@ -920,6 +921,56 @@
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
   border-color: var(--primary);
+}
+
+.gif-item:disabled {
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+  border-color: var(--border-light);
+}
+
+.gif-item-blur img {
+  filter: blur(14px);
+  transform: scale(1.15); /* the blur's soft edge stays outside the tile */
+}
+
+.gif-item-wait {
+  color: #fff;
+  font-size: 0.75rem;
+  padding: 6px;
+}
+
+.gif-item[aria-busy] .gif-item-wait {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.gif-show-more {
+  grid-column: 1 / -1;
+  justify-self: center;
+}
+
+.gif-picker-note:not(:empty) {
+  padding: 8px 18px;
+  border-top: 1px solid var(--border-light);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.gif-picker-footer {
+  padding: 8px 18px;
+  border-top: 1px solid var(--border-light);
+  text-align: center;
+  font-size: 0.78rem;
+}
+
+.gif-picker-footer a {
+  color: var(--text-muted);
 }
 
 .gif-item-title {

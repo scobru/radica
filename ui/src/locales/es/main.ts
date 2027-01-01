@@ -99,6 +99,7 @@ const main: Record<string, string> = {
   "Publishing blocked: the image could not be scanned.": "Publicación bloqueada: no se pudo analizar la imagen.",
   "Up to {n} photos per post: the first {n} are kept.": "Hasta {n} fotos por post: se conservan las primeras {n}.",
   "Failed to process image: {error}": "No se pudo procesar la imagen: {error}",
+  "The GIF is posted as a still picture: it is too large, or this browser cannot check its frames.": "El GIF se publica como imagen fija: es demasiado grande o este navegador no puede comprobar sus fotogramas.",
   "Failed to upload video: {error}": "No se pudo subir el video: {error}",
   "Photo": "Foto",
   "Post media": "Archivo del post",

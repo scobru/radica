@@ -1,5 +1,6 @@
 // Messenger static DOM shell (moved from messengerChat.ts, TASK-050).
 // A function, not a const: draftTranslateHtml must run at mount time.
+import { heavyAvailable } from "./heavyAssets.ts";
 import { renderIcon } from "./icons.ts";
 import { draftTranslateHtml } from "./composeTranslate.ts";
 
@@ -193,6 +194,7 @@ export function messengerShellHtml(): string {
               <button type="button" class="rm-attach-item" data-attach="voice">${renderIcon("mic", { className: "icon-sm" })}<span>Record Voice / Push-to-Talk</span></button>
               <button type="button" class="rm-attach-item" data-attach="vnote">${renderIcon("video", { className: "icon-sm" })}<span>Record Video Message (60s)</span></button>
               <button type="button" class="rm-attach-item" data-attach="image">${renderIcon("image", { className: "icon-sm" })}<span>Send Photo / Image</span></button>
+              <button type="button" class="rm-attach-item" data-attach="gif" ${heavyAvailable("assets") ? "" : "hidden"}>${renderIcon("film", { className: "icon-sm" })}<span>GIF</span></button>
               <button type="button" class="rm-attach-item" data-attach="audio">${renderIcon("music", { className: "icon-sm" })}<span>Send Audio File / Memo</span></button>
               <button type="button" class="rm-attach-item" data-attach="file">${renderIcon("fileText", { className: "icon-sm" })}<span>Send Document / File</span></button>
               <button type="button" class="rm-attach-item" data-attach="mention">${renderIcon("user", { className: "icon-sm" })}<span>Mention someone (@)</span></button>

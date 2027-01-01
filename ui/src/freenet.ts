@@ -107,6 +107,7 @@ import {
 import { foldTrackComments, trackCommentsLog, TRACK_COMMENT_MAX_AT, type TrackComment } from "./logfold.ts";
 import { namesOf, registryKey, resolveName, sitesOf, zoneKey } from "./freenames.ts";
 import type { ContractKey } from "@freenetorg/freenet-stdlib";
+import { POST_IMAGE_MAX_CHARS } from "./avatar.ts";
 import { MEDIA_PREFIX, dataUrlBytes, keepMedia, mediaHashOf, mediaUris } from "./media.ts";
 import { revokeChatMediaInText, summarizeChatMediaText } from "./chatMedia.ts";
 import { shortenKey } from "./html.ts";
@@ -2575,17 +2576,21 @@ export class FreenetClient {
   }
 
   /** An image goes to its own contract and the post names it (the feed stays small). Offline or refused: the image
-   *  stays in the post, as before. */
+   *  stays in the post, as before; one too large for the feed (an animated GIF) fails the publish. */
   private async mediaRefOf(uri?: string): Promise<string | undefined> {
+    const inline = () => {
+      if (uri && uri.length > POST_IMAGE_MAX_CHARS) throw new Error("Image too large to keep in the post");
+      return uri;
+    };
     const bytes = uri && this.isConnected ? dataUrlBytes(uri) : null;
-    if (!bytes) return uri;
+    if (!bytes) return inline();
     try {
       const hash = await this.net.putMedia(bytes);
       keepMedia(hash, bytes); // shown at once, not fetched back
       return MEDIA_PREFIX + hash;
     } catch (e) {
       console.warn("[Freenet] Could not publish the image on its own, keeping it in the post:", e);
-      return uri;
+      return inline();
     }
   }
 
