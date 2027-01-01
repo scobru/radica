@@ -23,7 +23,7 @@ import { freetreeCard } from "./freetree.ts";
 import { sporeRadioCard } from "./sporeRadio.ts";
 import { fillFreetunes, freetunesCard } from "./freetunes.ts";
 import { freenamesCard, fillFreenames } from "./freenames.ts";
-import { promptDialog, showToast } from "./dialogs.ts";
+import { promptDialog, showRetryToast, showToast } from "./dialogs.ts";
 import { imeComposing } from "./messengerLogic.ts";
 import { t, tn, uiLocale } from "./i18n.ts";
 import { escapeHtml, safeUrl } from "./html.ts";
@@ -169,6 +169,7 @@ let redditViewMode: RedditViewMode = "card";
 let redditComposeFlair: PostCategory = "thought";
 let redditSearchQuery = "";
 let redditStagedFile: File | null = null;
+let redditPick: File | null = null; // the file being checked; null once the image is removed or published
 let redditStagedBlobUrl: string | null = null;
 let redditStagedNsfwScore = 0;
 const expandedRedditComments = new Set<string>();
@@ -179,6 +180,7 @@ function clearRedditStagedImage() {
     redditStagedBlobUrl = null;
   }
   redditStagedFile = null;
+  redditPick = null;
   redditStagedNsfwScore = 0;
   redditPostFile.value = "";
   redditPostPreview.style.display = "none";
@@ -813,7 +815,7 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
   redditPostImgBtn.addEventListener("click", () => redditPostFile.click());
   redditPostRemoveImg.addEventListener("click", () => clearRedditStagedImage());
 
-  redditPostFile.addEventListener("change", async () => {
+  redditPostFile.addEventListener("change", () => {
     const file = redditPostFile.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
@@ -821,21 +823,27 @@ export function initCommunitiesRail(deps: CommunitiesRailDeps) {
       redditPostFile.value = "";
       return;
     }
-    const { block, score } = await checkUploadImage(file);
-    if (redditPostFile.files?.[0] !== file) return; // another pick superseded this scan
-    if (block) {
-      showToast(block, "error");
-      clearRedditStagedImage();
-      return;
-    }
-    redditStagedFile = file;
-    if (redditStagedBlobUrl) URL.revokeObjectURL(redditStagedBlobUrl);
-    redditStagedBlobUrl = URL.createObjectURL(file);
-    redditPostPreviewImg.src = redditStagedBlobUrl;
-    redditPostPreview.style.display = "inline-block";
-    redditStagedNsfwScore = score;
+    redditPick = file;
+    const run = async () => {
+      if (redditPick !== file) return;
+      const { block, score, retry } = await checkUploadImage(file);
+      if (redditPick !== file) return; // removed, or another pick superseded this scan
+      if (block) {
+        clearRedditStagedImage();
+        redditPick = file; // still wanted, if Retry works
+        showRetryToast(block, retry, () => void run());
+        return;
+      }
+      redditStagedFile = file;
+      if (redditStagedBlobUrl) URL.revokeObjectURL(redditStagedBlobUrl);
+      redditStagedBlobUrl = URL.createObjectURL(file);
+      redditPostPreviewImg.src = redditStagedBlobUrl;
+      redditPostPreview.style.display = "inline-block";
+      redditStagedNsfwScore = score;
 
-    if (redditComposeFlair === "thought") setRedditComposeFlair("moment");
+      if (redditComposeFlair === "thought") setRedditComposeFlair("moment");
+    };
+    void run();
   });
 
   redditPublishBtn.addEventListener("click", async () => {

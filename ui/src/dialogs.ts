@@ -199,3 +199,16 @@ export function showToast(
   };
   setTimeout(leave, duration);
 }
+
+/** An on-device model could not load: `message` with a Retry button that loads it again (`load`), then finishes what was
+ *  interrupted (`again`). Without `load` a retry could never work: a plain error. */
+export function showRetryToast(message: string, load: (() => Promise<unknown>) | undefined, again: () => void): void {
+  if (!load) return showToast(message, "error");
+  showToast(message, "error", 15000, {
+    label: t("Retry"),
+    run: () => {
+      showToast(t("Loading the on-device model again…"), "info");
+      void load().catch(() => {}).then(again); // still failing: `again` says so
+    },
+  });
+}

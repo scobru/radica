@@ -1,7 +1,8 @@
 // Translate what I am writing before I publish it (post, comment, chat), on this device like the reading side.
 // A small 🌐 menu next to each box: pick a language, the box's text is replaced by the translation, "Undo" brings it back.
 import { onUiLang, t } from "./i18n.ts";
-import { LANGS, availableLangs, detectLang, readerLang, translateText } from "./translate.ts";
+import { showRetryToast } from "./dialogs.ts";
+import { LANGS, availableLangs, detectLang, readerLang, translateText, translationRetry } from "./translate.ts";
 
 // kept as written: code, attachments, Markdown and raw links, mentions (Radica's @Name, River's), #tags, line breaks
 const KEEP_RE = /```[\s\S]*?```|`[^`\n]+`|\[radica-cm1:[^\]]+\]|@\[[^\]\n]{1,64}\]\(rv:[0-9A-Za-z]+\)|\[[^\]\n]*\]\([^)\s]+\)|(?:https?:\/\/|www\.)[^\s<>"']+|@\S+|#[\p{L}\p{N}_]+|\n/gu;
@@ -59,6 +60,27 @@ export function undoDraftTranslate(box: Box): boolean {
   return true;
 }
 
+/** Replace `text`, still in the box of the menu `sel`, with its translation. */
+async function translateDraft(sel: HTMLSelectElement, from: string, to: string, text: string): Promise<void> {
+  // by id: a Retry may come after a redraw replaced the box
+  const box = document.getElementById(sel.dataset.for ?? "") as HTMLTextAreaElement | HTMLInputElement | null;
+  if (!box || box.value !== text) return;
+  sel.disabled = true;
+  sel.options[0].textContent = "⏳";
+  try {
+    const translated = await translateKeeping(text, from, to);
+    if (box.value !== text) return; // I kept typing meanwhile: my words win
+    noteDraftTranslate(box, text, translated, to);
+    box.value = translated;
+    box.dispatchEvent(new Event("input", { bubbles: true })); // the box's own handlers: resize, draft
+  } catch (err) {
+    showRetryToast(t("Could not translate: {error}", { error: (err as Error)?.message || String(err) }), translationRetry(from, to), () => void translateDraft(sel, from, to, text));
+  } finally {
+    sel.disabled = false;
+    sel.options[0].textContent = "🌐";
+  }
+}
+
 /** One listener for every 🌐 menu on the page, wherever and whenever it is drawn. */
 export function initDraftTranslate(toast: (msg: string, type?: "info" | "warning" | "error") => void): void {
   // the post composer's and the Messenger's menus are drawn once
@@ -69,17 +91,13 @@ export function initDraftTranslate(toast: (msg: string, type?: "info" | "warning
       sel.querySelector('option[value="undo"]')!.textContent = t("↩ Undo");
     });
   });
-  document.addEventListener("change", async (e) => {
+  document.addEventListener("change", (e) => {
     const sel = (e.target as HTMLElement).closest?.<HTMLSelectElement>("select.draft-translate");
     if (!sel) return;
     const to = sel.value;
     sel.value = "";
     const box = document.getElementById(sel.dataset.for ?? "") as HTMLTextAreaElement | HTMLInputElement | null;
     if (!box || !to) return;
-    const set = (v: string) => {
-      box.value = v;
-      box.dispatchEvent(new Event("input", { bubbles: true })); // the box's own handlers: resize, draft
-    };
     if (to === "undo") {
       if (!undoDraftTranslate(box)) toast(t("Nothing to undo."), "info");
       return;
@@ -89,18 +107,6 @@ export function initDraftTranslate(toast: (msg: string, type?: "info" | "warning
     // too short to tell: I am most likely writing in my own language
     const from = detectLang(text) ?? readerLang();
     if (from === to) return toast(t("This already reads as {lang}.", { lang: LANGS[to] }), "info");
-    sel.disabled = true;
-    sel.options[0].textContent = "⏳";
-    try {
-      const translated = await translateKeeping(text, from, to);
-      if (box.value !== text) return; // I kept typing meanwhile: my words win
-      noteDraftTranslate(box, text, translated, to);
-      set(translated);
-    } catch (err) {
-      toast(t("Could not translate: {error}", { error: (err as Error)?.message || String(err) }), "error");
-    } finally {
-      sel.disabled = false;
-      sel.options[0].textContent = "🌐";
-    }
+    void translateDraft(sel, from, to, text);
   });
 }

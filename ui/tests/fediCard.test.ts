@@ -6,7 +6,7 @@
 // only, with Report and Hide author on every card (moderation layer 3).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fediCardDomId, fediCardHtml, fediCardKey, fediCardSig, fediHash, type FediCardView } from "../src/fediCard.ts";
+import { fediCardDomId, fediCardHtml, fediCardKey, fediCardSig, fediHash, paintFediPicture, type FediCardView, type FediPictureView } from "../src/fediCard.ts";
 import { fediItemOf, type FediItem, type FediMyReply, type FediNote } from "../src/fediFeed.ts";
 import type { InboxEntry } from "../src/fedlinkWire.ts";
 
@@ -153,4 +153,18 @@ test("fediCardSig: changes with the note, my like, my replies and the time label
   assert.equal(new Set(changed).size, changed.length);
   // the signature in the HTML is the one computed for that view
   assert.ok(fediCardHtml(item, view({ liked: true })).includes(`data-fedi-sig="${fediCardSig(item, view({ liked: true }))}"`));
+});
+
+test("paintFediPicture: Retry only on a picture the scanner could not check, never a flagged one", () => {
+  const made: { tag: string; dataset: Record<string, string>; textContent: string }[] = [];
+  const el = (tag: string): any => ({ tag, dataset: {}, textContent: "", classList: { add() {}, remove() {} }, append() {}, setAttribute() {}, removeAttribute() {}, replaceChildren() {} });
+  const ownerDocument = { createElement: (tag: string) => (made.push(el(tag)), made.at(-1)) };
+  const att = { kind: "image", url: "https://a.example/p.png", description: "", contract: null } as unknown as FediItem["attachments"][number];
+  const buttons = (view: FediPictureView) => {
+    made.length = 0;
+    paintFediPicture({ ...el("div"), ownerDocument }, att, view, "https://a.example/1");
+    return made.filter((e) => e.tag === "button").map((e) => [e.dataset.fediAct, e.textContent]);
+  };
+  assert.deepEqual(buttons({ state: "unverified", retry: true }), [["retry-media", "Retry"]]);
+  for (const view of [{ state: "unverified" }, { state: "unverified", retry: false }, { state: "blocked" }, { state: "loading" }] as FediPictureView[]) assert.deepEqual(buttons(view), []);
 });
