@@ -113,6 +113,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-171` | Link the Hive repository beside GitHub | 🟢 DONE (2026-12-30) | Low | [`tasks/171-hive-links.md`](tasks/171-hive-links.md) |
 | `TASK-176` | Emoji and reactions through the Telegram and Matrix bridges | 🟢 DONE (2027-01-01) | Medium | [`tasks/176-bridge-emoji-reactions.md`](tasks/176-bridge-emoji-reactions.md) |
 | `TASK-177` | Message requests by Linfa level | 🟢 DONE (2027-01-01) | Medium | [`tasks/177-message-requests-linfa.md`](tasks/177-message-requests-linfa.md) |
+| `TASK-179` | Boards missing from the "Save to a board" window | 🟢 DONE (2027-01-01) | High | [`tasks/179-boards-missing-in-save-window.md`](tasks/179-boards-missing-in-save-window.md) |
 | `TASK-175` | Charts tab on the Living Tree page | 🟢 DONE (2027-01-01) | Medium | [`tasks/175-tree-charts.md`](tasks/175-tree-charts.md) |
 | `TASK-174` | Retry when the on-device models do not load | 🟢 DONE (2026-12-31) | Medium | [`tasks/174-retry-local-models.md`](tasks/174-retry-local-models.md) |
 | `TASK-173` | Vertical videos only in Moments, not in Tube | 🟢 DONE (2026-12-31) | Medium | [`tasks/173-vertical-videos-moments.md`](tasks/173-vertical-videos-moments.md) |

@@ -5,6 +5,7 @@ import { maskProfanity } from "./moderation.ts";
 import { safeStorage } from "./storage.ts";
 
 export const BOARD_PREFIX = "radica-board:";
+const MAX_PUBLISHED_ITEMS = 24;
 
 export interface BoardItem {
   postId: string;
@@ -103,7 +104,7 @@ export function serializeBoardPostCaption(board: CuratedBoard): string {
     owner: board.owner,
     title: board.title,
     description: board.description,
-    items: board.items.slice(0, 24).map((i) => ({
+    items: board.items.slice(0, MAX_PUBLISHED_ITEMS).map((i) => ({
       postId: i.postId,
       author: i.author,
       captionPreview: i.captionPreview,
@@ -180,6 +181,39 @@ export function saveLocalBoards(pubkey: string, boards: CuratedBoard[]): void {
   } catch {
     // ignore storage quota errors
   }
+}
+
+export function upsertLocalBoard(pubkey: string, board: CuratedBoard): void {
+  const boards = loadLocalBoards(pubkey);
+  const idx = boards.findIndex((b) => b.id === board.id);
+  if (idx >= 0) boards[idx] = board;
+  else boards.unshift(board);
+  saveLocalBoards(pubkey, boards);
+}
+
+/** Merges the board snapshots in a person's own post captions with their local boards, newest first. */
+export function mergeBoards(captions: string[], pubkey: string): CuratedBoard[] {
+  const merged = new Map<string, CuratedBoard>();
+  for (const caption of captions) {
+    const board = parseBoardPostCaption(caption);
+    if (!board) continue;
+    const seen = merged.get(board.id);
+    // The caption's owner is free text: the post's author is the owner.
+    if (!seen || board.updatedAt > seen.updatedAt) merged.set(board.id, { ...board, owner: pubkey });
+  }
+  for (const local of loadLocalBoards(pubkey)) {
+    const published = merged.get(local.id);
+    // A private local copy always wins: a public one in its place would publish its items on the next save.
+    if (!published || local.visibility === "private" || local.updatedAt >= published.updatedAt) {
+      merged.set(local.id, local);
+    } else if (published.items.length >= MAX_PUBLISHED_ITEMS) {
+      // shortcut: a full snapshot may be cut, so an item removed elsewhere can return; upgrade when snapshots carry the full count.
+      const keys = new Set(published.items.map((i) => `${i.author}:${i.postId}`));
+      const missing = local.items.filter((i) => !keys.has(`${i.author}:${i.postId}`));
+      merged.set(local.id, { ...published, items: [...published.items, ...missing] });
+    }
+  }
+  return [...merged.values()].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function renderBoardSummaryCardHtml(board: CuratedBoard, maskBadWords = true, isOwner = false): string {
