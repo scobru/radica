@@ -31,7 +31,7 @@ describe("normalizeState / roomState", () => {
     });
     assert.equal(s.since, "s1");
     assert.deepEqual(Object.keys(s.rooms), ["a"]);
-    assert.deepEqual(s.rooms.a, { floor: 5, cursor: 5, seen: ["x"], mx2rad: { $e: "m" }, announced: true, keyProof: "p", links: {}, used: {}, codes: [], gap: 0 });
+    assert.deepEqual(s.rooms.a, { floor: 5, cursor: 5, seen: ["x"], mx2rad: { $e: "m" }, announced: true, keyProof: "p", links: {}, used: {}, codes: [], gap: 0, out: {}, reacts: {}, sentReacts: {}, reactSeq: 0 });
     assert.equal(s.queue.length, 2);
   });
   it("an old bridge.json loads without `mod`; a saved one survives, a broken one is cleaned (TASK-164)", () => {
@@ -417,5 +417,201 @@ describe("account links: a code seen in public is used up", () => {
     w.take([say("@al:hs", line)]);
     settle(w.s, { [U]: req(h) });
     assert.equal(w.rs.links[U], undefined);
+  });
+});
+
+describe("reactions (TASK-176)", () => {
+  const T = NOW + 1000;
+  const state = (over = {}) => {
+    const s = R.normalizeState({ rooms: { [RID]: { floor: NOW - 100, reactFloor: NOW, ...over } } });
+    return { s, rs: s.rooms[RID] };
+  };
+  const react = (author, messageId, emoji, ts, extra = {}) => ({ id: `r${++n}`, author, ts, body: JSON.stringify({ type: "chat_react", roomId: RID, messageId, emoji, on: true, ...extra }) });
+  // events carry what the network's own `reaction` would answer
+  const net = { reaction: (ev) => ev.r ?? null };
+  const ev = (r, extra = {}) => ({ type: "m.reaction", sender: r.who, event_id: r.ev, origin_server_ts: NOW, r, ...extra });
+  const redact = (redacts) => ({ type: "m.room.redaction", event_id: "$z", sender: "@a:hs", origin_server_ts: NOW, redacts });
+  const take = (s, ...events) => R.takeReactions(s, RID, { events }, "@bot:hs", net);
+  const people = (emoji, k, from = 0) => Object.fromEntries(Array.from({ length: k }, (_, i) => [`@p${from + i}:hs`, { [emoji]: `$r${from + i}` }]));
+
+  /** A log that holds one entry per author and id, as the contract does; `publish` = one tick of the bridge. */
+  function group(...entries) {
+    const log = new Map(entries.map((e) => [`${e.author}:${e.id}`, e]));
+    const g = {
+      log, entries: () => [...log.values()], now: T,
+      put: (...es) => es.forEach((e) => log.set(`${e.author}:${e.id}`, e)),
+      plan: (rs) => R.planReactions(g.entries(), room, rs, ME),
+      publish(rs, max = Infinity) {
+        const plan = g.plan(rs).slice(0, max);
+        for (const { id, after, body } of plan) {
+          assert.match(id, /^chat_react:\d{1,3}$/);
+          assert.ok(Number(id.slice(11)) < R.REACT_SLOTS);
+          const ts = Math.max(++g.now, after + 1);
+          assert.ok(ts > (log.get(`${ME}:${id}`)?.ts ?? 0), "the contract keeps the newest");
+          log.set(`${ME}:${id}`, { id, author: ME, ts, body: JSON.stringify(body) });
+        }
+        return plan.map(({ id, body: b }) => [Number(id.slice(11)), b.messageId, b.emoji, b.on, b.n]);
+      },
+    };
+    return g;
+  }
+
+  it("state: saved fields survive a restart, an old file gets them empty, broken rows go without becoming 'nobody left'", () => {
+    const saved = { out: { $o: "m1" }, reacts: { $o: { "@a:hs": { "👍": "$r" } }, $e: {} }, sentReacts: { $o: { "🔥": "$s" }, $n: {} }, reactFloor: 7, reactSeq: 3 };
+    const { rs } = state(JSON.parse(JSON.stringify(saved)));
+    for (const k of Object.keys(saved)) assert.deepEqual(rs[k], saved[k], k);
+    const old = R.normalizeState({ rooms: { [RID]: { floor: 5 } } });
+    const back = R.roomState(old, RID, NOW);
+    assert.deepEqual([back.out, back.reacts, back.sentReacts, back.reactSeq, back.reactFloor, back.floor], [{}, {}, {}, 0, NOW, 5]);
+    const broken = state({
+      out: { a: 1, b: "", c: "m" }, sentReacts: { a: 1, b: { x: "$1", "👍": 2, "🔥": "" } }, reactFloor: "x", reactSeq: 1.5,
+      reacts: { a: null, b: [], c: { p: 1 }, d: { p: { text: "$1" } }, e: { p: { "👍": "$1", bad: "$2" }, q: {} }, f: { p: { "\u2764": "$1" } } },
+    }).rs;
+    assert.deepEqual(broken.out, { c: "m" });
+    assert.deepEqual(broken.sentReacts, { b: { "🔥": "" } });
+    assert.deepEqual(broken.reacts, { e: { p: { "👍": "$1" } } });
+    assert.deepEqual(["reactFloor" in broken, broken.reactSeq], [false, 0]);
+  });
+
+  it("in: taken on relayed, posted and queued messages only; the bot, marked, old and unknown ones are not", () => {
+    const { s, rs } = state({ mx2rad: { $a: "m1" }, out: { $o: "m2" } });
+    s.queue.push({ room: RID, eventId: "$q", text: "t" }, { room: "other", eventId: "$x", text: "t" });
+    const add = (on, i, extra) => ev({ on, who: "@a:hs", add: "👍", ev: `$${i}` }, extra);
+    take(s, add("$a", 1), add("$o", 2), add("$q", 3), add("$x", 4), add("$none", 5), add("__proto__", 6),
+      add("$a", 7, { sender: "@bot:hs" }), { ...add("$a", 8), content: { "org.radica.bridge": {} } }, add("$a", 9, { origin_server_ts: 1 }), null, {});
+    assert.deepEqual(rs.reacts, { $a: { "@a:hs": { "👍": "$1" } }, $o: { "@a:hs": { "👍": "$2" } }, $q: { "@a:hs": { "👍": "$3" } } });
+    R.pruneReactions(s, RID);
+    assert.ok(rs.reacts.$q, "kept while its message waits");
+    s.queue = [];
+    R.pruneReactions(s, RID);
+    assert.deepEqual(Object.keys(rs.reacts), ["$a", "$o"]);
+  });
+
+  it("in: removed by event or by a new list; a redacted message is unknown, not 'nobody'", () => {
+    const { s, rs } = state({ mx2rad: { $a: "m1", $b: "m2" } });
+    take(s, ev({ on: "$a", who: "@a:hs", add: "👍", ev: "$1" }), ev({ on: "$a", who: "@a:hs", add: "🔥", ev: "$2" }), ev({ on: "$b", who: "7", set: ["👍", "🔥"] }));
+    take(s, redact("$1"), redact("$unknown"), redact(undefined));
+    assert.deepEqual(rs.reacts.$a, { "@a:hs": { "🔥": "$2" } });
+    take(s, redact("$2"), ev({ on: "$b", who: "7", set: ["🎉"] }));
+    assert.deepEqual(rs.reacts, { $a: {}, $b: { 7: { "🎉": "" } } });
+    take(s, ev({ on: "$b", who: "7", set: [] }), redact("$a"));
+    assert.deepEqual(rs.reacts, { $b: {} });
+  });
+
+  it("in: add, change, remove; written once, in the same slot, and only for messages in the log", () => {
+    const { rs } = state({ mx2rad: { $a: "m1", $gone: "m2", $evicted: "m3" }, reacts: { $a: people("👍", 2), $gone: people("👍", 1), $evicted: people("👍", 1) } });
+    const g = group(chat(ME, "m1", NOW), chat(ME, "m2", NOW), del(C, "m2", NOW + 1));
+    assert.deepEqual(g.publish(rs), [[0, "m1", "👍", true, 2]]);
+    assert.deepEqual(g.publish(rs), []);
+    rs.reacts.$a = { ...people("👍", 3), x: { "🔥": "" } };
+    assert.deepEqual(g.publish(rs), [[0, "m1", "👍", true, 3], [1, "m1", "🔥", true, 1]]);
+    rs.reacts.$a = {};
+    assert.deepEqual(g.publish(rs).map((p) => p.slice(0, 4)), [[0, "m1", "👍", false], [1, "m1", "🔥", false]]);
+    assert.deepEqual(g.publish(rs), []);
+    rs.reacts.$a = people("🔥", 1);
+    assert.deepEqual(g.publish(rs), [[1, "m1", "🔥", true, 1]], "back on, in the slot it had");
+    delete rs.reacts.$a;
+    assert.deepEqual(g.publish(rs), [], "unknown is not a removal");
+    assert.ok(!JSON.stringify(g.entries()).includes("@p"), "no outside id in the log");
+  });
+
+  it("in: a crash after some appends repeats nothing and finishes the rest", () => {
+    const { rs } = state({ mx2rad: { $a: "m1" }, reacts: { $a: { ...people("👍", 2), ...people("🔥", 1, 5), ...people("🎉", 1, 8) } } });
+    const g = group(chat(ME, "m1", NOW));
+    const first = g.publish(rs, 2);
+    const again = R.normalizeState(JSON.parse(JSON.stringify({ rooms: { [RID]: rs } }))).rooms[RID];
+    const rest = g.publish(again);
+    assert.equal(rest.length, 1);
+    assert.equal(new Set([...first, ...rest].map((p) => p[2])).size, 3);
+    assert.deepEqual(g.publish(again), []);
+  });
+
+  it("in: at most 20 emoji on a message, the most used", () => {
+    const emoji = Array.from({ length: 25 }, (_, i) => String.fromCodePoint(0x1f600 + i));
+    const { rs } = state({ mx2rad: { $a: "m1" }, reacts: { $a: Object.fromEntries(emoji.flatMap((e, i) => [[`p${i}`, { [e]: "" }], ...(i >= 5 ? [[`q${i}`, { [e]: "" }]] : [])])) } });
+    const g = group(chat(ME, "m1", NOW));
+    assert.deepEqual(new Set(g.publish(rs).map((p) => p[2])), new Set(emoji.slice(5)));
+    assert.deepEqual(g.publish(rs), []);
+  });
+
+  it("in: the cap on people drops the oldest message whole and publishes no removal; one message alone keeps its first ones", () => {
+    const { s, rs } = state({ mx2rad: { $a: "m1", $none: "m3", $b: "m2" }, reacts: { $none: {}, $a: people("👍", R.REACTS_MAX - 1) } });
+    const g = group(chat(ME, "m1", NOW), chat(ME, "m2", NOW + 1));
+    g.publish(rs);
+    take(s, ev({ on: "$b", who: "@x:hs", add: "🔥", ev: "$x" }), ev({ on: "$b", who: "@y:hs", add: "🔥", ev: "$y" }));
+    assert.deepEqual(Object.keys(rs.reacts), ["$none", "$b"]);
+    assert.deepEqual(g.publish(rs), [[1, "m2", "🔥", true, 2]]);
+
+    const one = state({ mx2rad: { $a: "m1" }, reacts: { $a: people("👍", R.REACTS_MAX) } });
+    take(one.s, ev({ on: "$a", who: "@new:hs", add: "👍", ev: "$n" }), ev({ on: "$a", who: "@p0:hs", add: "👍", ev: "$again" }));
+    assert.equal(Object.keys(one.rs.reacts.$a).length, R.REACTS_MAX);
+    assert.equal(one.rs.reacts.$a["@p0:hs"]["👍"], "$again");
+  });
+
+  it("in: the 501st pair takes the slot of the oldest message, an older one waits; an off slot is used first", () => {
+    const k = R.REACT_SLOTS;
+    const ids = Array.from({ length: k + 2 }, (_, i) => i);
+    const { rs } = state({ mx2rad: Object.fromEntries(ids.map((i) => [`$${i}`, `m${i}`])), reacts: Object.fromEntries(ids.slice(1, k + 1).map((i) => [`$${i}`, people("👍", 1)])) });
+    const g = group(...ids.map((i) => chat(ME, `m${i}`, NOW + i)));
+    assert.equal(g.publish(rs).length, k);
+    assert.deepEqual(g.publish(rs), []);
+    rs.reacts.$0 = people("👍", 1);
+    assert.deepEqual(g.publish(rs), [], "older than every message shown");
+    rs.reacts[`$${k + 1}`] = people("👍", 1);
+    const [[slot, id]] = g.publish(rs);
+    assert.equal(id, `m${k + 1}`);
+    assert.ok(!g.entries().some((e) => e.author === ME && e.id.startsWith("chat_react:") && JSON.parse(e.body).messageId === "m1"), "m1 was the oldest");
+    assert.deepEqual(g.publish(rs), [], "m1 does not take it back");
+    rs.reacts[`$${k}`] = {};
+    const off = g.publish(rs)[0][0];
+    assert.notEqual(off, slot);
+    assert.deepEqual(g.publish(rs).map((p) => p.slice(0, 2)), [[off, "m1"]], "the free slot goes to the one that waited");
+    assert.ok(g.entries().filter((e) => e.id.startsWith("chat_react:")).length <= k);
+  });
+
+  it("in: a slot about an evicted message is free again", () => {
+    const { rs } = state({ mx2rad: { $a: "m1", $b: "m2" }, reacts: { $a: people("👍", 1) } });
+    const old = chat(ME, "m1", NOW);
+    const g = group(old, chat(ME, "m2", NOW + 1));
+    g.publish(rs);
+    g.log.delete(`${ME}:${old.id}`);
+    rs.reacts.$b = people("🔥", 1);
+    assert.deepEqual(g.publish(rs), [[0, "m2", "🔥", true, 1]]);
+    assert.deepEqual(g.publish(rs), []);
+  });
+
+  const sel = (entries, rs, r = room) => R.selectReactions(entries, r, rs, ME);
+  it("out: members and other bridges, most used first; own, strangers', old, malformed and deleted ones are not", () => {
+    const { rs } = state({ mx2rad: { $a: "m1" }, out: { $o: "m2", $d: "m3" } });
+    const log = [
+      chat(ME, "m1", NOW), chat(U, "m2", NOW), chat(U, "m3", NOW), del(U, "m3", NOW + 1),
+      react(U, "m1", "👍", T, { n: 50 }), react(B2, "m1", "🔥", T, { n: 3 }), react(M, "m1", "👍", T), react(ME, "m1", "🎉", T, { n: 9 }), react(X, "m1", "😍", T),
+      react(C, "m1", "💯", NOW - 1), react(C, "m1", "ok", T), react(C, "m1", "😢", T, { roomId: "other" }), react(C, "m1", "😡", T, { on: "yes" }),
+      react(C, "m2", "\u2764", T), react(U, "m3", "👍", T),
+    ];
+    assert.deepEqual(sel(log, rs), [{ on: "$a", want: ["🔥", "👍"] }, { on: "$o", want: ["❤️"] }]);
+    const without = { ...room, members: [C, ME, B2] };
+    assert.deepEqual(sel(log, rs, without), [{ on: "$a", want: ["🔥"] }, { on: "$o", want: ["❤️"] }], "kicked members do not count");
+  });
+
+  it("out: taken back is a removal, evicted from the log is not; a tie stays with what is shown", () => {
+    const { rs } = state({ out: { $o: "m2" }, sentReacts: { $o: { "👍": "$s" } } });
+    const m = chat(U, "m2", NOW);
+    assert.deepEqual(sel([m], rs), [{ on: "$o", want: ["👍"] }], "entry gone");
+    assert.deepEqual(sel([m, react(U, "m2", "👍", T, { on: false })], rs), [{ on: "$o", want: [] }]);
+    assert.deepEqual(sel([m, react(U, "m2", "🔥", T), react(U, "m2", "👍", T + 1)], rs), [{ on: "$o", want: ["👍", "🔥"] }]);
+    assert.deepEqual(sel([m, react(U, "m2", "🔥", T)], rs), [{ on: "$o", want: ["🔥", "👍"] }]);
+    assert.deepEqual(sel([], rs), [], "the message itself left the log: nothing to do");
+  });
+
+  it("a message id or an event called __proto__ touches nothing else", () => {
+    const { s, rs } = state({ out: { $o: "__proto__" }, mx2rad: { $a: "constructor" } });
+    const log = [chat(U, "__proto__", NOW), chat(U, "constructor", NOW), react(U, "__proto__", "👍", T), react(U, "constructor", "🔥", T)];
+    assert.deepEqual(sel(log, rs), [{ on: "$a", want: ["🔥"] }, { on: "$o", want: ["👍"] }]);
+    take(s, ev({ on: "$o", who: "@a:hs", add: "👍", ev: "$1" }), ev({ on: "__proto__", who: "@a:hs", add: "👍", ev: "$2" }), ev({ on: "toString", who: "@a:hs", add: "👍", ev: "$3" }));
+    assert.deepEqual(Object.keys(rs.reacts), ["$o"]);
+    assert.deepEqual(group(...log).publish(rs), [[0, "__proto__", "👍", true, 1]]);
+    assert.deepEqual(Object.keys(Object.prototype), []);
+    assert.equal({}["👍"], undefined);
   });
 });

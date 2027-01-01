@@ -10,13 +10,16 @@ import {
   matrixToRadica,
   radicaToMatrix,
   skipOutbound,
+  reactionCount,
+  reactionEmoji,
   MAX_NAME,
   MAX_TEXT,
 } from "../../shared/bridge.js";
 import { createImages } from "../../bridge-telegram/src/images.js";
 import { openChatMedia, parseChatMedia, sealChatMedia } from "../src/chatMedia.ts";
 import { mediaHashOf } from "../src/media.ts";
-import { roomBridges, isBridgeSender, bridgedView, isRoomMessageHidden, maskedRelay, bridgeDisplayName, BRIDGE_NAME } from "../src/bridge.ts";
+import { roomBridges, isBridgeSender, bridgedView, isRoomMessageHidden, maskedRelay, bridgeDisplayName, reactionTotal, BRIDGE_NAME } from "../src/bridge.ts";
+import { CHAT_REACTIONS } from "../src/logfold.ts";
 
 const B = "b".repeat(64); // bridge key
 const U = "e".repeat(64); // plain member
@@ -291,5 +294,61 @@ describe("Radica images to Telegram (TASK-169)", () => {
     const out = await images.open(tag, async (h: string) => (h === hash ? sealed : null));
     assert.deepEqual(Uint8Array.from(out as Uint8Array), bytes);
     assert.equal(scanned[0], out, "the bytes scanned are the bytes sent");
+  });
+});
+
+describe("Emoji and reactions (TASK-176)", () => {
+  const ZWJ = "\u200d";
+  const family = `👨${ZWJ}👩${ZWJ}👧`;
+  const joined = [family, `🏳\ufe0f${ZWJ}🌈`, `❤\ufe0f${ZWJ}🔥`, `👩🏽${ZWJ}💻`, `👨${ZWJ}👩${ZWJ}👧${ZWJ}👦`];
+
+  it("the 16 of the picker keep their spelling, with or without U+FE0F", () => {
+    for (const e of CHAT_REACTIONS) {
+      assert.equal(reactionEmoji(e), e);
+      assert.equal(reactionEmoji(e.replaceAll("\ufe0f", "")), e);
+      assert.equal(reactionEmoji(`${e.replaceAll("\ufe0f", "")}\ufe0f`), e);
+    }
+  });
+  it("joined, toned, flag and keycap emoji are one; the result is stable", () => {
+    for (const e of [...joined, "👍🏽", "🇮🇹", "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}", "1\ufe0f\u20e3", "#\u20e3"]) {
+      const c = reactionEmoji(e);
+      assert.ok(c, e);
+      assert.equal(reactionEmoji(c), c);
+      assert.equal(reactionEmoji(e.replaceAll("\ufe0f", "")), c, e);
+    }
+    assert.equal(reactionEmoji("#\u20e3"), "#\ufe0f\u20e3");
+  });
+  it("text, two emoji, pieces, custom keys and non-strings are refused", () => {
+    const bad = ["", "a", "1", "ok", ":+1:", "👍👍", "👍 ", " 👍", "👍a", "🇮", "🇮🇹🇫🇷", ZWJ, `👍${ZWJ}`, `${ZWJ}👍`, "🏽", "\ufe0f", "\u20e3", "mxc://hs/abc", "<b>", "__proto__",
+      Array(5).fill("👩").join(ZWJ), "🏴\u{e0068}\u{e0069}\u{e007f}", "👍\n", "👍\u202e", null, undefined, 1, {}, ["👍"]];
+    for (const b of bad) assert.equal(reactionEmoji(b), "", JSON.stringify(b));
+  });
+  it("U+200D stays inside an emoji only, in both directions", () => {
+    for (const e of joined) {
+      assert.equal(cleanText(`a ${e}b${e}`), `a ${e}b${e}`);
+      assert.equal(matrixToRadica(msg({ msgtype: "m.text", body: e }), BOT, "Al"), `[Matrix] Al: ${e}`);
+      assert.equal(radicaToMatrix({ id: "m", sender: U, text: e }, "Al", "r")!.content.body, `Al: ${e}`);
+    }
+    for (const [dirty, clean] of [[`a${ZWJ}b`, "ab"], [`${ZWJ}👩${ZWJ}`, "👩"], [`👩${ZWJ}${ZWJ}👧`, "👩👧"], [`👩${ZWJ}a`, "👩a"], [`1${ZWJ}👩`, "1👩"], [`👩\u200b${ZWJ}👧`, "👩👧"]]) {
+      assert.equal(cleanText(dirty), clean, JSON.stringify(dirty));
+    }
+    assert.equal(cleanName(`a${ZWJ}b`), "a b");
+    assert.equal(cleanText("x".repeat(MAX_TEXT - 2) + family).endsWith(ZWJ), false, "cut inside an emoji");
+  });
+  it("a Matrix sticker is its text; redacted, own and marked ones are dropped", () => {
+    const sticker = (content: object, extra = {}) => matrixToRadica(msg(content as Record<string, unknown>, { type: "m.sticker", ...extra }), BOT, "Al");
+    assert.equal(sticker({ body: "wave", url: "mxc://hs/1" }), "[Matrix] Al: wave (sticker)");
+    for (const body of [undefined, "", "  ", 5]) assert.equal(sticker({ body, url: "mxc://hs/1" }), "[Matrix] Al: (sticker)");
+    for (const c of [{}, { body: "wave" }, { url: "" }, { url: 5 }, { url: "mxc://hs/1", "org.radica.bridge": {} }]) assert.equal(sticker(c), null, JSON.stringify(c));
+    assert.equal(sticker({ url: "mxc://hs/1" }, { sender: BOT }), null);
+  });
+  it("only a bridge of the room counts for more than one", () => {
+    for (const n of [1, 3, 9999]) assert.equal(reactionCount(n), n);
+    for (const n of [0, -1, 1.5, 10_000, NaN, Infinity, "3", null, undefined, {}]) assert.equal(reactionCount(n), 1);
+    const room = { bridges: { [B]: "k" } };
+    assert.equal(reactionTotal([B, U], { [B]: 3, [U]: 50 }, room), 4);
+    assert.equal(reactionTotal([B, U], { [B]: 3 }, {}), 2, "a removed bridge is one again");
+    assert.equal(reactionTotal([B, U], undefined, room), 2);
+    assert.equal(reactionTotal([B], { [B]: 1e9 }, room), 1);
   });
 });

@@ -138,7 +138,7 @@ describe("sendPhoto", () => {
 
   it("one multipart request with the chat, the plain caption and the exact bytes", async () => {
     const { c, calls } = client(() => ok({ message_id: 7 }));
-    assert.equal(await c.sendPhoto(CHAT, jpeg, "Ann: a *b*"), "7");
+    assert.equal(await c.sendPhoto(CHAT, jpeg, "Ann: a *b*"), `${CHAT}:7`);
     assert.equal(calls.length, 1);
     const [url, { body, headers }] = calls[0];
     assert.ok(url.endsWith("/sendPhoto") && !headers, "fetch writes the multipart header");

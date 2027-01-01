@@ -29,6 +29,7 @@ import { personaName } from "./crypto.ts";
 import { normalizeHandle } from "./handles.ts";
 import { plainMentions, renderChatText } from "./caption.ts";
 import { CHAT_REACTIONS } from "./logfold.ts";
+import { reactionEmoji } from "../../shared/bridge.js";
 import { safeStorage } from "./storage.ts";
 import { initSidebarResize } from "./sidebarResize.ts";
 import { durable } from "./durable.ts";
@@ -67,7 +68,7 @@ import {
 } from "./chatMedia.ts";
 import { createChatVoiceController } from "./chatVoiceController.ts";
 import { analyzeImageFile, maskProfanity, NSFW_BLOCK } from "./moderation.ts";
-import { bridgeDisplayName, isBridgeSender, maskedRelay, NET_NAMES } from "./bridge.ts";
+import { bridgeDisplayName, isBridgeSender, maskedRelay, NET_NAMES, reactionTotal } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
 import { formatTtlLabel } from "./secretChat.ts";
@@ -1243,19 +1244,28 @@ export function createMessengerChat(deps: MessengerDeps) {
       const cardsHtml = mediaCardsHtml + embeddedCards;
       if (cardsHtml || mediaItems.length > 0) hasEmbeddedCards = true;
 
-      // Reactions (only protocol-valid CHAT_REACTIONS)
-      const reactionEntries = Object.entries(m.reactions ?? {}).filter(
-        ([emoji, who]) => CHAT_REACTIONS.includes(emoji) && who.length > 0
-      );
+      // Reactions: any single emoji (never text), the 20 most used
+      const reactionEntries = Object.entries(m.reactions ?? {})
+        .filter(([emoji, who]) => reactionEmoji(emoji) === emoji && who.length > 0)
+        .map(([emoji, who]) => ({ emoji, who, total: reactionTotal(who, m.reactionCounts?.[emoji], st.privateRoom) }))
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 20);
       const hasReactions = reactionEntries.length > 0;
       const reactionsHtml = hasReactions
         ? `<div class="rm-reactions-row">
             ${reactionEntries
-              .map(([emoji, who]) => {
+              .map(({ emoji, who, total }) => {
                 const iReacted = who.includes(me);
-                const names = who.map((pk) => (pk === me ? t("You") : deps.getAuthorDisplayName(pk))).join(", ");
+                const names = who
+                  .map((pk) => {
+                    if (pk === me) return t("You");
+                    const name = bridgeDisplayName(st.privateRoom, pk, deps.getAuthorDisplayName(pk));
+                    const n = reactionTotal([pk], m.reactionCounts?.[emoji], st.privateRoom);
+                    return n > 1 ? `${name} (${n})` : name;
+                  })
+                  .join(", ");
                 return `<button type="button" class="rm-react-pill ${iReacted ? "mine" : ""}" data-react-emoji="${escapeHtml(emoji)}" data-room-id="${escapeHtml(openId)}" data-msg-id="${escapeHtml(m.id)}" title="${escapeHtml(names)}">
-                  <span>${emoji}</span><span>${who.length}</span>
+                  <span>${emoji}</span><span>${total}</span>
                 </button>`;
               })
               .join("")}

@@ -170,6 +170,20 @@ again, and the bridge can no longer revoke the badges it signed.
 **Updating.** An older bridge relays the code in clear, so Radica shows the Link button only once the bridge announces support.
 Redeploy the bridge to turn it on; nothing to configure. If you go back to an older version, it drops the links from `bridge.json`.
 
+## Reactions
+
+Reactions pass both ways, with nothing to set.
+
+- Radica shows each emoji with the number of people who chose it on Matrix. That emoji and its count go in the group's log, which
+  **anyone who can read the log sees in clear**, without names or ids. The ids of who reacted are in `bridge.json`: private data, as above.
+- On Matrix the bot reacts in its own name: one reaction per emoji stands for everybody in Radica who chose it, and it is removed
+  when nobody there has it any more.
+- Only standard emoji: custom emoji are ignored. Joined emoji (families, flags, skin tones) stay whole, in messages too.
+- Only messages the bridge carried, in either direction, and only reactions made after the updated bridge first started.
+- At most 10 updates a minute per group in each direction; the rest follow in the next minutes. Messages always go first.
+
+**Updating.** Redeploy the bridge. Nothing to configure.
+
 ## Telegram, WhatsApp, Signal… through mautrix
 
 1. Install the mautrix bridge for that network on your homeserver and log it into **your own** account there
@@ -184,7 +198,7 @@ encrypt portals; v1 of this bridge refuses those).
 
 ## Limits (v1)
 
-- Text only. Media becomes a placeholder: `sent an image (not bridged)` towards Radica, `[media, open in Radica]` towards
+- Text and [reactions](#reactions) only. A sticker becomes `its text (sticker)`, other media a placeholder: `sent an image (not bridged)` towards Radica, `[media, open in Radica]` towards
   Matrix.
 - Matrix messages appear in Radica as `[Matrix] Name: text`, posted by the bridge member; Radica readers can Report or
   Hide the bridge, not single Matrix senders.

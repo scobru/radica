@@ -18,7 +18,7 @@ accept this.
    password: keep it out of git and logs.
 2. **Privacy mode off.** Still in @BotFather: `/setprivacy` -> your bot -> **Disable**. Then add the bot to the group
    (if it was already there, **remove it and add it again**, or the change does not apply). Making the bot a group
-   admin also works.
+   admin also works, and is needed for [reactions](#reactions) from Telegram.
 3. **Chat id.** Send a message in the group, then, before starting the bridge, open
    `https://api.telegram.org/bot<token>/getUpdates` and read `message.chat.id` (a negative number, supergroups start
    with `-100`). That URL contains your token: do not share it or the page.
@@ -164,6 +164,22 @@ the attester's image check too.
 **Updating.** Redeploy the bridge. If the group also has a Matrix bridge, update both: an older Matrix bridge still relays a tag
 typed by hand as if it were a checked image.
 
+## Reactions
+
+Reactions pass both ways. Nothing to set, but **the bot must be a group admin**: Telegram tells only admins about reactions.
+Without it, reactions from Radica still show on Telegram, and those from Telegram do not arrive.
+
+- Radica shows each emoji with the number of people who chose it on Telegram. That emoji and its count go in the group's log, which
+  **anyone who can read the log sees in clear**, without names or ids. The ids of who reacted are in `bridge.json`: private data, as above.
+- On Telegram the bot reacts in its own name, for everybody in Radica. A bot can set **one reaction per message**, from Telegram's
+  own list: it shows the most used one that is on the list. A few are swapped for a near one (😂 becomes 🤣, 😮 becomes 😱,
+  ✅ becomes 👌, 🥳 becomes 🎉); an emoji with no equivalent is not sent.
+- Only standard emoji: custom emoji are ignored. Joined emoji (families, flags, skin tones) stay whole, in messages too.
+- Only messages the bridge carried, in either direction, and only reactions made after the updated bridge first started.
+- At most 10 updates a minute per group in each direction; the rest follow in the next minutes. Messages always go first.
+
+**Updating.** Redeploy the bridge. Then make the bot a group admin, if it is not one yet.
+
 ## Moderate the Telegram group
 
 Optional, off by default. The bot reads the Telegram group's messages with an AI model, by the same rules as Radica's AI helper, The Gardener,
@@ -227,7 +243,7 @@ the moderation: also remove the pair from `TELEGRAM_ROOMS`.
 
 ## Limits (v1)
 
-- Text both ways, plus [stickers and photos](#stickers-and-photos) from Telegram and images from Radica. Videos, files, voice notes, edits and
+- Text and [reactions](#reactions) both ways, plus [stickers and photos](#stickers-and-photos) from Telegram and images from Radica. Videos, files, voice notes, edits and
   deletes are not bridged (what the bot removes when it [moderates](#moderate-the-telegram-group) also goes in Radica). Any other Radica
   attachment shows on Telegram as `[media, open in Radica]`. No channels, no River rooms.
 - Telegram messages appear as `[Telegram] Name: text`, posted by the bridge member: Radica readers can Report a

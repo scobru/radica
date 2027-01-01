@@ -133,6 +133,51 @@ describe("sync parsing", () => {
   });
 });
 
+describe("reactions (TASK-176)", () => {
+  const ROOM = "!r:hs", ON = "$m/1";
+  const last = (calls) => calls.map((c) => [c.init.method, c.url.replace("https://hs.org/_matrix/client/v3/rooms/!r%3Ahs/", ""), JSON.parse(c.init.body)]);
+
+  it("the sync filter asks for messages, stickers and reactions, 100 events", () => {
+    const { timeline } = syncFilter(["!a:hs"]).room;
+    assert.equal(timeline.limit, 100);
+    for (const t of ["m.room.message", "m.sticker", "m.reaction", "m.room.redaction"]) assert.ok(timeline.types.includes(t), t);
+    assert.equal(syncFilter([], 0).room.timeline.limit, 0);
+  });
+  it("adds first, with the bridge marker, then redacts; the thumbs are sent with U+FE0F", async () => {
+    const { client, calls } = stub([[200, { event_id: "$n1" }], [200, { event_id: "$n2" }], [200, { event_id: "$n3" }], [200, {}]]);
+    const had = { "🔥": "$old/1", "😂": "" };
+    await client.react(ROOM, ON, ["👍", "👎", "❤️"], had, 0);
+    const sent = last(calls);
+    assert.deepEqual(sent.map(([m, p]) => [m, p.replace(/[0-9a-f]{64}$/, "TXN")]), [
+      ...Array(3).fill(["PUT", "send/m.reaction/TXN"]), ["PUT", "redact/%24old%2F1/TXN"],
+    ], "nothing to redact for one the server refused");
+    assert.deepEqual(sent.slice(0, 3).map(([, , b]) => b["m.relates_to"]), ["👍\ufe0f", "👎\ufe0f", "❤\ufe0f"].map((key) => ({ rel_type: "m.annotation", event_id: ON, key })));
+    assert.ok(sent.slice(0, 3).every(([, , b]) => Object.hasOwn(b, "org.radica.bridge")));
+    assert.deepEqual(had, { "👍": "$n1", "👎": "$n2", "❤️": "$n3" }, "kept under Radica's spelling");
+  });
+  it("the same seq gives the same txn, another seq, emoji or message a new one", async () => {
+    const { client, calls } = stub([[200, { event_id: "$n" }]]);
+    for (const [on, emoji, seq] of [[ON, "👍", 0], [ON, "👍", 0], [ON, "👍", 1], [ON, "🔥", 0], ["$other", "👍", 0]]) await client.react(ROOM, on, [emoji], {}, seq);
+    const txns = calls.map((c) => c.url.split("/").at(-1));
+    assert.equal(txns[0], txns[1]);
+    assert.equal(new Set(txns).size, 4);
+  });
+  it("400 and 403 are final; 429, 5xx and network errors throw at once and keep what was done", async () => {
+    for (const status of [400, 403]) {
+      const { client, calls } = stub([[status, { errcode: "M_X" }]]);
+      const had = {};
+      await client.react(ROOM, ON, ["👍"], had, 0);
+      assert.deepEqual([had, calls.length], [{ "👍": "" }, 1]);
+    }
+    for (const bad of [[429, { retry_after_ms: 9000 }], [502, {}], new TypeError("net")]) {
+      const { client, calls, sleeps } = stub([[200, { event_id: "$n" }], bad]);
+      const had = { "😂": "$x" };
+      await assert.rejects(client.react(ROOM, ON, ["👍", "🔥"], had, 0));
+      assert.deepEqual([had, calls.length, sleeps], [{ "👍": "$n", "😂": "$x" }, 2, []]);
+    }
+  });
+});
+
 describe("matrixHint", () => {
   const HS = "https://gitter.im";
   it("404 points at the client API base URL, 401 at the token, else empty", () => {
