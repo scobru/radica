@@ -548,7 +548,8 @@ html[data-ui="modern"] body:not(.messenger-mode) #feed-view > .composer-card {
 }
 html[data-ui="modern"] body:not(.messenger-mode) .composer-card .composer-tabs,
 html[data-ui="modern"] body:not(.messenger-mode) .composer-card #living-toggle-btn,
-html[data-ui="modern"] body:not(.messenger-mode) .composer-card #poll-toggle-btn {
+html[data-ui="modern"] body:not(.messenger-mode) .composer-card #poll-toggle-btn,
+html[data-ui="modern"] body:not(.messenger-mode) .composer-card #composer-gif-btn {
   display: none !important;
 }
 html[data-ui="modern"] body:not(.messenger-mode) .composer-card .composer-input {
@@ -589,6 +590,10 @@ html[data-ui="modern"] body:not(.messenger-mode) .ml-tool-btn:hover,
 html[data-ui="modern"] body:not(.messenger-mode) .ml-tool-btn.active {
   background: var(--primary-soft);
   color: var(--primary);
+}
+html[data-ui="modern"] body:not(.messenger-mode) #ml-comp-gif-btn {
+  font-size: 0.72rem;
+  font-weight: 800;
 }
 html[data-ui="modern"] body:not(.messenger-mode) .ml-tool-btn .lv-leaf {
   width: 17px;

@@ -1,12 +1,17 @@
 // Radica GIF Picker
-// Provides a curated library of reaction GIFs across popular categories, real-time tag search,
-// and custom GIF/image URL insertion.
+// Lists GIFShare's GIFs and pictures (read by gifshare.ts, each preview scanned before it shows), a curated library of
+// reaction GIFs across popular categories, real-time search, and custom GIF/image URL insertion.
 
+import { maskText } from "./caption.ts";
+import { showToast } from "./dialogs.ts";
+import { GIFSHARE_SITE, gifShareFile, gifSharePreview, listGifShare, previewVerdict, searchGifShare, type GetContract, type GifShareItem } from "./gifshare.ts";
 import { clearHeavyFailure, ensureHeavy, heavyAvailable, heavyReason, heavyUrl } from "./heavyAssets.ts";
 import { escapeHtml } from "./html.ts";
 import { msg, t } from "./i18n.ts";
+import { limiter } from "./limit.ts";
 import { imeComposing } from "./messengerLogic.ts";
-import { atCustomDomain } from "./nodeAddress.ts";
+import { analyzeImageFile, scanRetry } from "./moderation.ts";
+import { atCustomDomain, nodeOrigin } from "./nodeAddress.ts";
 
 export interface GifItem {
   id: string;
@@ -235,7 +240,18 @@ export const CURATED_GIFS: GifItem[] = [
 
 let activeModal: HTMLElement | null = null;
 
-export function openGifPicker(options: { onSelect: (url: string) => void }): void {
+const SHARE_BATCH = 12;
+/** Scanned GIFShare previews by file hash, for the page session: reopening the picker does not scan them again. */
+const checkedPreviews = new Map<string, { verdict: "show" | "blur" | "drop"; url: string }>();
+const scanInTurn = limiter(1); // the model is heavy: one batch at a time, each in order
+
+interface ShareTile {
+  item: GifShareItem;
+  el: HTMLButtonElement;
+}
+
+/** `onSelect` gets a File for a GIFShare item, a string for a stock GIF (`./gifs/…`) or a pasted link. */
+export function openGifPicker(options: { getContract: GetContract; onSelect: (pick: string | File) => void }): void {
   closeGifPicker();
 
   const modal = document.createElement("div");
@@ -245,11 +261,18 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
   modal.setAttribute("aria-modal", "true");
   modal.setAttribute("aria-label", t("Choose a GIF"));
 
-  let activeCategory: "all" | "reactions" | "emotions" | "memes" = "all";
+  let activeCategory: "gifshare" | "all" | "reactions" | "emotions" | "memes" = "gifshare";
   let searchQuery = "";
   // At a custom domain the stock GIFs come over the node's WebSocket (TASK-124): null while they download.
   let gifsReady: boolean | null = atCustomDomain() ? null : true;
   let gifsProgress = "";
+
+  let shareItems: GifShareItem[] | null | undefined; // undefined: loading, null: GIFShare cannot be reached
+  let shareTiles: ShareTile[] = [];
+  let shareWaiting: GifShareItem[] = []; // found, not listed yet
+  const sharePreviews = new Map<string, Promise<Blob | null>>(); // downloads in progress, shared by redraws
+  let gridSeq = 0; // bumped when the grid is redrawn: older scans stop
+  let pickSeq = 0; // bumped by a redraw or another choice: an older download is dropped
 
   modal.innerHTML = `
     <div class="gif-picker-modal">
@@ -267,19 +290,26 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       </div>
 
       <div class="gif-picker-tabs">
-        <button type="button" class="gif-tab active" data-cat="all">${t("All")}</button>
-        <button type="button" class="gif-tab" data-cat="reactions">${t("Reactions")}</button>
-        <button type="button" class="gif-tab" data-cat="emotions">${t("Emotions")}</button>
-        <button type="button" class="gif-tab" data-cat="memes">${t("Memes")}</button>
+        <button type="button" class="gif-tab active" data-cat="gifshare" aria-pressed="true" translate="no">GIFShare</button>
+        <button type="button" class="gif-tab" data-cat="all" aria-pressed="false">${t("All")}</button>
+        <button type="button" class="gif-tab" data-cat="reactions" aria-pressed="false">${t("Reactions")}</button>
+        <button type="button" class="gif-tab" data-cat="emotions" aria-pressed="false">${t("Emotions")}</button>
+        <button type="button" class="gif-tab" data-cat="memes" aria-pressed="false">${t("Memes")}</button>
       </div>
 
-      <div class="gif-picker-grid"></div>
+      <div class="gif-picker-grid" tabindex="-1"></div>
+      <div class="gif-picker-note" role="status"></div>
+      <div class="gif-picker-footer">
+        <a href="${escapeHtml(`${nodeOrigin()}/v1/contract/web/${GIFSHARE_SITE}/`)}" target="_blank" rel="noopener">by GIFShare</a>
+      </div>
     </div>
   `;
 
   const input = modal.querySelector<HTMLInputElement>(".gif-picker-input")!;
   const useUrlBtn = modal.querySelector<HTMLButtonElement>(".gif-picker-use-url-btn")!;
   const grid = modal.querySelector<HTMLElement>(".gif-picker-grid")!;
+  const note = modal.querySelector<HTMLElement>(".gif-picker-note")!;
+  const footer = modal.querySelector<HTMLElement>(".gif-picker-footer")!;
   const closeBtn = modal.querySelector<HTMLButtonElement>(".gif-picker-close")!;
   const tabBtns = modal.querySelectorAll<HTMLButtonElement>(".gif-tab");
 
@@ -301,7 +331,181 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
     return safeDirectUrl(q) !== null;
   }
 
+  function loadShare() {
+    shareItems = undefined;
+    void listGifShare(options.getContract)
+      .catch((e: unknown) => (console.warn("[GIFShare] list failed:", e), null))
+      .then((items) => {
+        shareItems = items;
+        if (activeModal === modal && activeCategory === "gifshare" && !safeDirectUrl(searchQuery)) renderGrid();
+      });
+  }
+
+  function renderShare() {
+    const state = (text: string, more = "") => (grid.innerHTML = `<div class="gif-empty-state" role="status"><p>${text}</p>${more}</div>`);
+    if (shareItems === undefined) return void state(t("Loading GIFs from GIFShare…"));
+    if (shareItems === null) {
+      return void state(t("GIFShare could not be reached."), `<button type="button" class="btn-secondary btn-sm gif-share-reload">${t("Retry")}</button>`);
+    }
+    if (!shareItems.length) return void state(t("There are no GIFs on GIFShare yet."));
+    shareWaiting = searchGifShare(shareItems, searchQuery).filter((i) => checkedPreviews.get(i.blob)?.verdict !== "drop");
+    if (!shareWaiting.length) return void state(t("No matching GIFs found."));
+    grid.replaceChildren();
+    addShareTiles();
+  }
+
+  /** Lists the next batch, before the "Show more" button, and starts checking it. */
+  function addShareTiles() {
+    const batch = shareWaiting.splice(0, SHARE_BATCH).map((item): ShareTile => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "gif-item";
+      el.disabled = true; // until its preview is checked
+      el.dataset.blob = item.blob;
+      const name = maskText(item.title).trim() || t("GIF Preview");
+      el.title = name;
+      el.innerHTML = `<span class="gif-item-wait">${t("Checking preview…")}</span><span class="gif-item-title">${escapeHtml(name)}</span>`;
+      return { item, el };
+    });
+    shareTiles.push(...batch);
+    let more = grid.querySelector<HTMLButtonElement>(".gif-show-more");
+    if (!more) {
+      more = document.createElement("button");
+      more.type = "button";
+      more.className = "btn-secondary btn-sm gif-show-more";
+      grid.append(more);
+    }
+    more.before(...batch.map((b) => b.el));
+    if (shareWaiting.length) more.textContent = t("Show more ({n} left)", { n: shareWaiting.length });
+    else {
+      if (more === document.activeElement) grid.focus({ preventScroll: true });
+      more.remove();
+    }
+    void checkShareTiles(batch);
+  }
+
+  function sharePreview(item: GifShareItem): Promise<Blob | null> {
+    let p = sharePreviews.get(item.blob);
+    if (!p) {
+      p = gifSharePreview(options.getContract, item).catch(() => {
+        sharePreviews.delete(item.blob);
+        return null;
+      });
+      sharePreviews.set(item.blob, p);
+    }
+    return p;
+  }
+
+  const setWait = (el: HTMLElement, text: string) => {
+    const wait = el.querySelector(".gif-item-wait");
+    if (wait) wait.textContent = text;
+  };
+
+  /** Strangers' pictures: no <img> exists before its preview is scanned on this device. */
+  async function checkShareTiles(batch: ShareTile[]) {
+    const seq = gridSeq;
+    const stale = () => seq !== gridSeq || activeModal !== modal;
+    for (const { item } of batch) if (!checkedPreviews.has(item.blob)) void sharePreview(item); // downloads start together
+    await scanInTurn(async () => {
+      let failed = false;
+      for (const [i, tile] of batch.entries()) {
+        if (stale()) return;
+        const { item, el } = tile;
+        if (!checkedPreviews.has(item.blob)) {
+          const preview = await sharePreview(item);
+          if (stale()) return;
+          const scan = preview && (await analyzeImageFile(preview));
+          const verdict = scan ? previewVerdict(scan) : "unverified";
+          if (preview && verdict !== "unverified") {
+            checkedPreviews.set(item.blob, { verdict, url: verdict === "drop" ? "" : URL.createObjectURL(preview) });
+          }
+          if (stale()) return;
+          sharePreviews.delete(item.blob);
+          if (scan?.label === "Unmoderated") { // no scanner at all: the next ones would fail too
+            batch.slice(i).forEach((b) => setWait(b.el, t("Preview unavailable")));
+            const load = scanRetry();
+            showNote(t("The on-device scanner is unavailable, so this image cannot be verified."), load && (() => load()));
+            return;
+          }
+          if (verdict === "unverified") { // not downloaded, or a broken picture: it must not stop the others
+            failed = true;
+            setWait(el, t("Preview unavailable"));
+            continue;
+          }
+        }
+        showShareTile(tile);
+      }
+      if (failed) showNote(t("Some previews could not be loaded."), () => Promise.resolve());
+      if (shareTiles.length) return;
+      if (shareWaiting.length) addShareTiles(); // the whole batch was left out
+      else renderGrid();
+    });
+  }
+
+  function showShareTile(tile: ShareTile) {
+    const { verdict, url } = checkedPreviews.get(tile.item.blob)!;
+    if (verdict === "drop") {
+      tile.el.remove();
+      shareTiles = shareTiles.filter((s) => s !== tile);
+      return;
+    }
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = tile.el.title;
+    img.decoding = "async";
+    tile.el.querySelector(".gif-item-wait")?.replaceWith(img);
+    tile.el.classList.toggle("gif-item-blur", verdict === "blur");
+    tile.el.disabled = false;
+  }
+
+  /** The line under the grid; its Retry runs `load`, then checks the previews that are still missing. */
+  function showNote(text: string, load?: () => Promise<unknown>) {
+    note.textContent = text;
+    if (!load) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-secondary btn-sm";
+    btn.textContent = t("Retry");
+    btn.addEventListener("click", async () => {
+      const seq = gridSeq;
+      const left = shareTiles.filter((s) => s.el.disabled);
+      left.forEach((s) => setWait(s.el, t("Checking preview…")));
+      note.replaceChildren();
+      grid.focus({ preventScroll: true }); // the button is gone
+      await load().catch(() => {});
+      if (seq === gridSeq && activeModal === modal) void checkShareTiles(left);
+    });
+    note.append(" ", btn);
+  }
+
+  async function pickShare({ item, el }: ShareTile) {
+    if (el.hasAttribute("aria-busy")) return;
+    const idle = (tile: HTMLElement) => {
+      tile.removeAttribute("aria-busy");
+      tile.querySelector(".gif-item-wait")?.remove();
+    };
+    grid.querySelectorAll<HTMLElement>(".gif-item[aria-busy]").forEach(idle);
+    const seq = ++pickSeq;
+    el.setAttribute("aria-busy", "true");
+    el.insertAdjacentHTML("beforeend", `<span class="gif-item-wait" role="status">${t("Downloading…")}</span>`);
+    const file = await gifShareFile(options.getContract, item).catch((e: unknown) => (console.warn("[GIFShare] download failed:", e), null));
+    if (seq !== pickSeq || activeModal !== modal) return;
+    if (!file) {
+      idle(el);
+      showToast(t("This GIF could not be downloaded from GIFShare."), "error");
+      return;
+    }
+    options.onSelect(file);
+    closeGifPicker();
+  }
+
   function renderGrid() {
+    gridSeq++;
+    pickSeq++;
+    shareTiles = [];
+    shareWaiting = [];
+    note.replaceChildren();
+    footer.hidden = activeCategory !== "gifshare";
     const rawQ = searchQuery.trim();
     const q = rawQ.toLowerCase();
     const directUrl = safeDirectUrl(rawQ);
@@ -336,6 +540,8 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
     }
 
     useUrlBtn.style.display = "none";
+
+    if (activeCategory === "gifshare") return renderShare();
 
     if (gifsReady !== true) {
       grid.innerHTML = `
@@ -383,8 +589,10 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
   // Category switching
   tabBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      tabBtns.forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
+      tabBtns.forEach((b) => {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
       activeCategory = btn.dataset.cat as any;
       renderGrid();
     });
@@ -425,7 +633,16 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       input.focus(); // the button is gone
       return;
     }
+    if ((e.target as HTMLElement).closest(".gif-share-reload")) {
+      loadShare();
+      renderGrid();
+      input.focus(); // the button is gone
+      return;
+    }
+    if ((e.target as HTMLElement).closest(".gif-show-more")) return addShareTiles();
     const item = (e.target as HTMLElement).closest<HTMLElement>(".gif-item");
+    const tile = item && shareTiles.find((s) => s.el === item);
+    if (tile) return void pickShare(tile);
     if (!item || !item.dataset.url) return;
     options.onSelect(item.dataset.url);
     closeGifPicker();
@@ -448,18 +665,19 @@ export function openGifPicker(options: { onSelect: (url: string) => void }): voi
       if (activeModal !== modal) return removeEventListener("radica:heavy", onHeavy);
       if (container !== "assets" || state !== "loading" || progress == null) return;
       gifsProgress = ` ${Math.round(progress * 100)}%`;
-      if (!safeDirectUrl(searchQuery)) renderGrid(); // a pasted link's preview stays put
+      if (activeCategory !== "gifshare" && !safeDirectUrl(searchQuery)) renderGrid(); // a pasted link's preview stays put
     };
     addEventListener("radica:heavy", onHeavy);
     void ensureHeavy("assets").then((ok) => {
       removeEventListener("radica:heavy", onHeavy);
       gifsReady = ok;
-      if (activeModal === modal) renderGrid();
+      if (activeModal === modal && activeCategory !== "gifshare") renderGrid();
     });
   }
 
   activeModal = modal;
   document.body.appendChild(modal);
+  loadShare();
   renderGrid();
   if (gifsReady === null) loadGifs();
   setTimeout(() => input.focus(), 50);

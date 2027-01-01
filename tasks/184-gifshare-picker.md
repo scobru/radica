@@ -154,7 +154,7 @@ export function openGifPicker(options: { getContract: GetContract; onSelect: (pi
 - Choosing: tile busy ("Downloading…"), `gifShareFile`, then `onSelect(file)` and close. A counter bumped by close, another
   choice, a tab change and a search drops late results. Failure: toast "This GIF could not be downloaded from GIFShare.",
   picker stays open.
-- Footer `.gif-picker-footer`, only on the GIFShare tab: one link, `t("by {name}", { name: "GIFShare" })` (existing key), to
+- Footer `.gif-picker-footer`, only on the GIFShare tab: one link with the literal text `by GIFShare` in every language (the maintainer's words), to
   `${nodeOrigin()}/v1/contract/web/${GIFSHARE_SITE}/`, `target="_blank" rel="noopener"`.
 - **main.ts**: both callers pass `getContract: (id, urgent) => freenet.appContract(id, false, urgent)`. Comment: string ->
   `stageCommentUrl`, `File` -> `stageCommentFile`.
@@ -201,12 +201,12 @@ Radica publishes its own copy of the one you choose."
 ## Tasks
 File ownership: core has `gifshare.ts`, `moderation.ts`, `avatar.ts`, `freenet.ts`; ui has every other production file named
 above, including all of `main.ts` and `gifPicker.ts`; test has `ui/tests/`, `ui/e2e/`, `CHANGELOG.md`, `docs/`.
-- [ ] [core] core-1: `ui/src/gifshare.ts` with the interface above (keys, list, search, preview, verified file, verdict)
-- [ ] [core] core-2: `analyzeImageFile` samples GIF frames; `sampleFrames`
-- [ ] [core] core-3: `postImageDataUri` and the exported cap in `avatar.ts`; `mediaRefOf` refuses an oversize inline fallback
-- [ ] [ui] ui-1: GIFShare tab, scanned tiles, states, download, footer in `gifPicker.ts`, with CSS and strings (after: core-1 to run; the interface is enough to start)
-- [ ] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
-- [ ] [ui] ui-3: `updates.ts` entry (2027-01-01) and the `#guide-modal` item with its 5 translations (after: ui-2)
+- [x] [core] core-1: `ui/src/gifshare.ts` with the interface above (keys, list, search, preview, verified file, verdict)
+- [x] [core] core-2: `analyzeImageFile` samples GIF frames; `sampleFrames`
+- [x] [core] core-3: `postImageDataUri` and the exported cap in `avatar.ts`; `mediaRefOf` refuses an oversize inline fallback
+- [x] [ui] ui-1: GIFShare tab, scanned tiles, states, download, footer in `gifPicker.ts`, with CSS and strings (after: core-1 to run; the interface is enough to start)
+- [x] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
+- [x] [ui] ui-3: `updates.ts` entry (2027-01-01) and the `#guide-modal` item with its 5 translations (after: ui-2)
 - [ ] [test] test-1: `tests/gifshare.test.ts`: the 4 key vectors; list order, caps, deleted, video, oversize and malformed entries; one shard failing vs all; preview with magic, without, truncated, empty; file with wrong hash, wrong size, unknown type; verdict thresholds. `sampleFrames` in `moderation.test.ts`; oversize inline fallback throws (after: core-1, core-2, core-3)
 - [ ] [test] test-2: update what the change moves: `i18nBuild.test.ts` key counts (3540 and 313 today), `getContract` in the `openGifPicker` call of `e2e/popup-focus.spec.ts`; a source check that `gifPicker.ts` scans a preview before creating its image (after: ui-3)
 - [ ] [test] test-3: `e2e/gifshare.spec.ts`: stub `freenet.appContract` (as `freetunes-feed.spec.ts`) and the scanner (as `moderation.spec.ts`); list, search, blur, drop, scanner down, unreachable, footer; a pick in a comment and in the composer in both layouts; a GIF after a video; an animated GIF keeps its exact bytes in the post (after: ui-2)

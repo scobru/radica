@@ -146,7 +146,7 @@ import { renderIcon, type IconName } from "./icons";
 import { getNativeAppMode, hasNativeBridge, openExternalUrl } from "./platformBridge.ts";
 import { safeStorage } from "./storage";
 import { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, formatBytes, oldestToFree } from "./feedsize";
-import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile } from "./avatar";
+import { generateDefaultAvatar, compressAvatarFile, compressPostImageFile, postImageDataUri } from "./avatar";
 import { initUiLang, loadGuide, msg, onUiLang, t, tn, translateDom, uiLocale } from "./i18n.ts";
 import { notifLabel } from "./notifText.ts";
 
@@ -3037,6 +3037,9 @@ function removeStagedCommentMedia(postId: string) {
   renderCommentStaging(postId);
 }
 
+/** How the GIF picker reads GIFShare's public contracts. */
+const gifShareContract = (id: string, urgent?: boolean) => freenet.appContract(id, false, urgent);
+
 function stageCommentUrl(postId: string, url: string) {
   const trimmed = url.trim();
   if (!trimmed) return;
@@ -5320,8 +5323,10 @@ function bindPostCardListeners(container: HTMLElement) {
       const pid = el.dataset.postId;
       if (pid) {
         openGifPicker({
-          onSelect: (url) => {
-            stageCommentUrl(pid, url);
+          getContract: gifShareContract,
+          onSelect: (pick) => {
+            if (typeof pick === "string") stageCommentUrl(pid, pick);
+            else void stageCommentFile(pid, pick);
           },
         });
       }
@@ -5739,8 +5744,9 @@ async function scanStaged(items: (File | HTMLImageElement)[]) {
 }
 
 // File Picker for Moments with Desert Ant On-Device Scan
-postFilePicker.addEventListener("change", async (e) => {
-  const files = Array.from((e.target as HTMLInputElement).files ?? []);
+postFilePicker.addEventListener("change", () => void stageComposerFiles(Array.from(postFilePicker.files ?? [])));
+
+async function stageComposerFiles(files: File[]) {
   if (!files.length) return;
 
   const video = files.find((f) => classifyMomentFile(f) === "video");
@@ -5754,17 +5760,21 @@ postFilePicker.addEventListener("change", async (e) => {
   const seq = composerMediaSeq;
   setExtraMedia([]);
   if (video) return void stageVideo(video);
+  dropStagedVideo();
   if (images.length > MAX_CAROUSEL) showToast(t("Up to {n} photos per post: the first {n} are kept.", { n: MAX_CAROUSEL }), "warning");
   const picked = images.slice(0, MAX_CAROUSEL);
 
   try {
     // Compress and downscale Moment images to lightweight web format (~2-4 KB)
-    const compressed = await Promise.all(picked.map((f) => compressPostImageFile(f)));
+    const compressed = await Promise.all(picked.map(postImageDataUri));
     if (seq !== composerMediaSeq) return;
     postMediaUrl.value = compressed[0];
     imagePreview.src = compressed[0];
     setExtraMedia(compressed.slice(1));
     imagePreviewContainer.style.display = "flex";
+    if (picked.some((f, i) => f.type === "image/gif" && !compressed[i].startsWith("data:image/gif"))) {
+      showToast(t("The GIF is posted as a still picture: it is too large, or this browser cannot check its frames."), "warning");
+    }
 
     await scanStaged(picked);
   } catch (err) {
@@ -5773,7 +5783,30 @@ postFilePicker.addEventListener("change", async (e) => {
     showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");
     clearImageBtn.click(); // also what was staged before: its own scan may have been dropped
   }
-});
+}
+
+/** A GIF chosen for the post: a text post becomes a Moment, an event takes it as its cover. */
+async function stageComposerGif(pick: string | File) {
+  if (activeComposerType === "thought") document.querySelector<HTMLButtonElement>('.composer-tab[data-type="moment"]')!.click();
+  postFilePicker.value = ""; // the same device file can be picked again after the GIF
+  if (typeof pick !== "string") return stageComposerFiles([pick]);
+  if (!STOCK_GIF.test(pick)) {
+    postMediaUrl.value = pick;
+    postMediaUrl.dispatchEvent(new Event("change"));
+    return;
+  }
+  const seq = composerMediaSeq;
+  try {
+    const res = await fetch(heavyUrl(pick));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const file = new File([await res.blob()], pick.split("/").pop()!, { type: "image/gif" });
+    if (seq === composerMediaSeq) await stageComposerFiles([file]);
+  } catch (err) {
+    if (seq === composerMediaSeq) showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");
+  }
+}
+document.getElementById("composer-gif-btn")!.addEventListener("click", () => openGifPicker({ getContract: gifShareContract, onSelect: (pick) => void stageComposerGif(pick) }));
+if (!heavyAvailable("assets")) document.querySelectorAll("#composer-gif-btn, #ml-comp-gif-btn").forEach((b) => b.remove());
 
 let stagedPosterObjUrl = "";
 function revokePosterUrl() {
@@ -5783,11 +5816,15 @@ function revokePosterUrl() {
   }
 }
 
-/** Scan a video frame by frame (blocked: never encoded), then encode it for the post. */
-async function stageVideo(file: File) {
+function dropStagedVideo() {
   stagedVideo = null;
   stagedVideoPoster = null;
   revokePosterUrl();
+}
+
+/** Scan a video frame by frame (blocked: never encoded), then encode it for the post. */
+async function stageVideo(file: File) {
+  dropStagedVideo();
   postMediaUrl.value = "";
   const seq = composerMediaSeq;
   try {
@@ -5822,6 +5859,7 @@ postMediaUrl.addEventListener("change", async () => {
   setPublishBtnScanning();
   const seq = composerMediaSeq;
   setExtraMedia([]);
+  dropStagedVideo();
 
   try {
     const compressed = await compressPostImageFile(val);
@@ -5849,9 +5887,7 @@ clearImageBtn.addEventListener("click", () => {
   postFilePicker.value = "";
   postMediaUrl.value = "";
   setExtraMedia([]);
-  stagedVideo = null;
-  stagedVideoPoster = null;
-  revokePosterUrl();
+  dropStagedVideo();
   imagePreview.src = "";
   imagePreviewContainer.style.display = "none";
   if (moderationStatus) moderationStatus.style.display = "none";
@@ -6158,9 +6194,7 @@ publishBtn.addEventListener("click", async () => {
   safeStorage.removeItem(draftKey(currentIdentity.pubkey));
   postMediaUrl.value = "";
   setExtraMedia([]);
-  stagedVideo = null;
-  stagedVideoPoster = null;
-  revokePosterUrl();
+  dropStagedVideo();
   composerMediaSeq++;
   postLocation.value = "";
   postEventDate.value = postEventEnd.value = postEventCap.value = postEventRoom.value = "";
