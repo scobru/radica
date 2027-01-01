@@ -10,6 +10,8 @@ const main: Record<string, string> = {
   "Freenet node unreachable: {error}": "Freenet-Node nicht erreichbar: {error}",
   "Successfully signed in with Viso persona: {name}!": "Erfolgreich mit der Viso-Persona {name} angemeldet!",
   "Viso sign-in failed: {error}": "Anmeldung mit Viso fehlgeschlagen: {error}",
+  "You revoked Radica's access in Viso, so what you write from here is hidden from others. Sign out and sign in with Viso again to go on.": "Du hast Radicas Zugriff in Viso widerrufen. Was du von hier schreibst, ist deshalb für andere ausgeblendet. Melde dich ab und wieder mit Viso an, um weiterzumachen.",
+  "this person revoked Radica's access in Viso. They can read new messages after they sign in to Radica again.": "diese Person hat Radicas Zugriff in Viso widerrufen. Sie kann neue Nachrichten lesen, sobald sie sich wieder bei Radica anmeldet.",
   "Your Viso sign-in carries your node's address, and it is published with what you post. Sign out and sign in with Viso again to replace it with a generic one.": "Deine Viso-Anmeldung enthält die Adresse deines Nodes, die zusammen mit deinen Beiträgen veröffentlicht wird. Melde dich ab und erneut mit Viso an, um sie durch eine allgemeine Adresse zu ersetzen.",
   "Guest": "Gast",
   "@read-only": "@nur-lesen",

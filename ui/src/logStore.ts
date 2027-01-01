@@ -7,6 +7,7 @@ import { REFRESH_EVERY_MS, shouldFetch, type Change } from "./refresh.ts";
 import { dmParticipants, logOwner, survivesStrictVerify } from "../../shared/legacyFilter.js";
 import type { UserIdentity } from "./types.ts";
 import type { Cert } from "./whoiam.ts";
+import type { Revocations } from "./visoRevocations.ts";
 
 export interface LogStorageLike {
   getItem(key: string): string | null;
@@ -33,6 +34,8 @@ export interface LogStoreDeps {
   onSynced?: (name: string) => void;
   /** Read-only old entries of `name` for readers only (TASK-154): never stored or pushed. The same array while unchanged. */
   frozen?: (name: string) => LogEntry[];
+  /** Viso app key revocations: entries signed under a void certificate are kept and synced, but no reader gets them. */
+  revocations?: Pick<Revocations, "isVoid" | "version">;
   grind?: (msgOf: (nonce: number) => string) => number;
   verify?: (msg: string, sig: string, author: string, cert?: Cert) => Promise<boolean>;
   now?: () => number;
@@ -56,6 +59,7 @@ export class LogStore {
 
   private recordCache = new Map<string, { raw: string; obj: Record<string, LogEntry>; list: LogEntry[] }>();
   private mergedCache = new Map<string, { stored: LogEntry[]; frozen: LogEntry[]; list: LogEntry[] }>();
+  private validCache = new Map<string, { all: LogEntry[]; version: number; list: LogEntry[] }>();
   private foldCache = new Map<string, { entries: LogEntry[]; value: unknown }>();
   private verifiedEntries = new WeakMap<LogEntry, string>();
   private lastRefresh = new Map<string, number>();
@@ -100,8 +104,21 @@ export class LogStore {
     return this.recordCache.get(name)?.list ?? NO_ENTRIES;
   }
 
-  /** What readers get: the stored entries, plus the frozen ones whose key has none. */
+  /** What readers get: `allEntries` without those whose Viso certificate is revoked. */
   public entries(name: string): LogEntry[] {
+    const all = this.allEntries(name);
+    const { revocations } = this.deps;
+    if (!revocations) return all;
+    const hit = this.validCache.get(name);
+    if (hit?.all === all && hit.version === revocations.version) return hit.list;
+    const valid = all.filter((e) => !revocations.isVoid(e.author, e.cert));
+    const list = valid.length === all.length ? all : valid;
+    this.validCache.set(name, { all, version: revocations.version, list });
+    return list;
+  }
+
+  /** The stored entries, plus the frozen ones whose key has none; also those signed under a revoked certificate. */
+  public allEntries(name: string): LogEntry[] {
     const stored = this.stored(name);
     const frozen = this.deps.frozen?.(name);
     if (!frozen?.length) return stored;
@@ -134,6 +151,7 @@ export class LogStore {
   public clearCache(): void {
     this.recordCache.clear();
     this.mergedCache.clear();
+    this.validCache.clear();
     this.foldCache.clear();
   }
 
@@ -143,6 +161,10 @@ export class LogStore {
 
   public hasLoaded(name: string): boolean {
     return this.loadedLogs.has(name);
+  }
+
+  public loadedNames(): string[] {
+    return [...this.loadedLogs];
   }
 
   public markLoaded(name: string): void {
@@ -293,7 +315,7 @@ export class LogStore {
     const { admissible, signed } = this.checksOf(name);
     const out: LogEntry[] = [];
     for (const [k, e] of Object.entries(remote)) {
-      if (admissible(e) && k === `${e.author}:${e.id}` && (await signed(e))) out.push(e);
+      if (admissible(e) && k === `${e.author}:${e.id}` && (await signed(e)) && !this.deps.revocations?.isVoid(e.author, e.cert)) out.push(e);
     }
     return out;
   }

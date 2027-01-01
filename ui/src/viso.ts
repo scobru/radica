@@ -6,7 +6,7 @@ import { sha512 } from "@noble/hashes/sha2.js";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bitsOf, challengeBytes, checkProof } from "./ante.ts";
 import { fromBase58, toBase58 } from "./base58.ts";
-import { asBytes, asNumber, asString, cborDecode, cborEncode, mapGet } from "./cbor.ts";
+import { asBytes, asNumber, asString, cborDecode, cborEncode, mapGet, type CborValue } from "./cbor.ts";
 import { appPath } from "./whoiam.ts";
 import { TESTNET } from "./testnetConfig.ts";
 import { msg } from "./i18n.ts";
@@ -414,6 +414,30 @@ export async function verifiedPohs(
   return [...(await verifiedPohBadges(entries, issuers)).keys()];
 }
 
+/** Whether the persona signed `slot` as its slot `name`. */
+function slotSigOk(pkHex: string, name: string, slot: CborValue | undefined): Promise<boolean> {
+  const n = enc.encode(name);
+  const msg = cat(enc.encode("whoiam-slot-v1"), hex(pkHex), u32le(n.length), n, u64le(asNumber(mapGet(slot, "time_ms"))), blake3(asBytes(mapGet(slot, "bytes"))));
+  return ed.verifyAsync(asBytes(mapGet(slot, "sig")), msg, hex(pkHex));
+}
+
+/** The app keys the persona revoked (`revoked:<app key>` slots it signed), each with the time up to which its certificates
+ *  are void. None for a destroyed persona: its state carries no slots, and destroying it voids no certificate. */
+export async function visoRevokedOf(state: Uint8Array, pkHex: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const slots = mapGet(cborDecode(state), "slots");
+  if (!(slots instanceof Map)) return out;
+  for (const [name, slot] of slots.entries()) {
+    const key = typeof name === "string" ? /^revoked:([0-9a-f]{64})$/.exec(name)?.[1] : undefined;
+    if (!key) continue;
+    try {
+      const bytes = asBytes(mapGet(slot, "bytes"));
+      if (bytes.length === 1 && bytes[0] === 0x31 && (await slotSigOk(pkHex, name as string, slot))) out.set(key, asNumber(mapGet(slot, "time_ms")));
+    } catch {} // one malformed slot must not hide the others
+  }
+  return out;
+}
+
 /** The signed profile in a persona's identity state, or null (no profile, a destroyed persona, a bad signature). */
 export async function visoProfileOf(state: Uint8Array, pkHex: string): Promise<{ name: string; bio: string } | null> {
   try {
@@ -422,11 +446,8 @@ export async function visoProfileOf(state: Uint8Array, pkHex: string): Promise<{
     const slot = mapGet(mapGet(s, "slots"), "profile");
     if (!slot) return null;
     const bytes = asBytes(mapGet(slot, "bytes"));
-    const time = asNumber(mapGet(slot, "time_ms"));
     if (!bytes.length) return null; // a deleted profile
-    const name = enc.encode("profile");
-    const msg = cat(enc.encode("whoiam-slot-v1"), hex(pkHex), u32le(name.length), name, u64le(time), blake3(bytes));
-    if (!(await ed.verifyAsync(asBytes(mapGet(slot, "sig")), msg, hex(pkHex)))) return null;
+    if (!(await slotSigOk(pkHex, "profile", slot))) return null;
     const p = cborDecode(bytes);
     // Viso's own limits (64 and 280 characters); plain text, never markup
     return { name: [...asString(mapGet(p, "name"))].slice(0, 64).join("").trim(), bio: [...asString(mapGet(p, "bio"))].slice(0, 280).join("") };
