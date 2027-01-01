@@ -479,7 +479,7 @@ test("on a phone the picker fits the screen and its GIFs can be reached", async 
   await expect(page.locator("#image-preview-container")).toBeVisible();
 });
 
-// ---- the Messenger, and the 50% limit where nothing can be blurred (requirements 10-12) ----
+// ---- the Messenger, and the 60% limit where nothing can be blurred (requirements 10-12) ----
 const stage = (p: Page) => p.locator("#rm-media-stage");
 const refused = (p: Page) => p.locator(".toast", { hasText: "This GIF may be sensitive, and it cannot be blurred here." });
 const [PEER, OTHER] = ["5a", "6b"].map((b) => bytesToHex(ed25519.getPublicKey(hexToBytes(b.repeat(32))))); // real keys: messages to them are encrypted
@@ -592,14 +592,14 @@ test("a GIF sent in a group reaches another member encrypted, its bytes unchange
   await other.context().close();
 });
 
-test("chat: a GIF at 50% or more is refused, a stock GIF and a photo at 60% are not", async ({ page }) => {
+test("chat: a GIF at 60% or more is refused, a stock GIF and a photo at 60% are not", async ({ page }) => {
   const scan = await stubScanner(page);
   await signIn(page);
   await fakeGifShare(page, LIST.slice(0, 1));
   await openDm(page, PEER);
   const file = page.locator("#rm-file-image");
 
-  scan.frames = [0.1, 0.5];
+  scan.frames = [0.1, 0.6];
   await openChatPicker(page);
   await tile(page, "Happy").click();
   await expect(refused(page)).toHaveCount(1);
@@ -676,7 +676,7 @@ test("chat: a GIF chosen for one conversation never lands in another", async ({ 
   await expect(stage(page)).toBeHidden();
 });
 
-test("comment: a GIF at 50% or more is refused, a stock GIF and a photo at 60% are not", async ({ page }) => {
+test("comment: a GIF at 60% or more is refused, a stock GIF and a photo at 60% are not", async ({ page }) => {
   const scan = await stubScanner(page);
   await signIn(page);
   await fakeGifShare(page, LIST.slice(0, 1));

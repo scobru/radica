@@ -69,7 +69,7 @@ import {
 import { createChatVoiceController } from "./chatVoiceController.ts";
 import { openGifPicker, STOCK_GIF, stockGifFile } from "./gifPicker.ts";
 import type { GetContract } from "./gifshare.ts";
-import { analyzeImageFile, maskProfanity, NSFW_BLOCK, NSFW_SENSITIVE } from "./moderation.ts";
+import { analyzeImageFile, maskProfanity, NSFW_BLOCK, NSFW_GIF_NO_BLUR } from "./moderation.ts";
 import { bridgeDisplayName, isBridgeSender, maskedRelay, NET_NAMES, reactionTotal } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
@@ -2336,7 +2336,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   const stageChatGif = async (pick: string | File, conv: string) => {
     if (activeConvKey() !== conv || composerInputEl.disabled) return;
     const busyText = t("Optimizing photo for Freenet…");
-    if (typeof pick !== "string") return stageChatImage(pick, busyText, NSFW_SENSITIVE);
+    if (typeof pick !== "string") return stageChatImage(pick, busyText, NSFW_GIF_NO_BLUR);
     if (!STOCK_GIF.test(pick)) {
       composerInputEl.value += (composerInputEl.value ? "\n" : "") + pick;
       composerInputEl.focus();
@@ -2347,7 +2347,7 @@ export function createMessengerChat(deps: MessengerDeps) {
     const stale = () => chatImagePick !== mine || activeConvKey() !== conv;
     try {
       const file = await stockGifFile(pick);
-      if (!stale()) await stageChatImage(file, busyText, NSFW_BLOCK); // ours: the scanner rates harmless ones over 50%
+      if (!stale()) await stageChatImage(file, busyText, NSFW_BLOCK); // ours, known to be harmless
     } catch (err: any) {
       if (!stale()) deps.showToast(t("Failed to process image: {error}", { error: err.message || String(err) }), "error");
     }

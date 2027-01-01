@@ -9,7 +9,7 @@ import { compressPostImageFile, postImageDataUri } from "./avatar.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { msg, onUiLang, t, uiLocale } from "./i18n.ts";
 import { renderIcon } from "./icons.ts";
-import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, NSFW_SENSITIVE, scanRetry, type ImageModerationResult } from "./moderation.ts";
+import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, NSFW_GIF_NO_BLUR, scanRetry, type ImageModerationResult } from "./moderation.ts";
 import { createFragmentedMp4Streamer, frameBlockReason, isFragmentedMp4 } from "./mediaStream.ts";
 import { getNativeVoiceBridge, type NativeVoiceBridge } from "./platformBridge.ts";
 import { decodeFEC } from "freenet-blob";
@@ -918,11 +918,11 @@ function measureImageDimensions(src: string): Promise<{ width: number; height: n
 }
 
 /** Scans and encodes a picture for a chat. A GIF keeps its bytes (animated) when it fits and this browser can scan its
- *  frames, else it becomes a still; chats have no blur, so a GIF is refused from `NSFW_SENSITIVE` on. */
+ *  frames, else it becomes a still; chats have no blur, so a GIF is refused from `NSFW_GIF_NO_BLUR` on. */
 export async function prepareChatImageFile(
   file: File | Blob,
   scan = analyzeImageFile,
-  limit = file.type === "image/gif" ? NSFW_SENSITIVE : NSFW_BLOCK
+  limit = file.type === "image/gif" ? NSFW_GIF_NO_BLUR : NSFW_BLOCK
 ): Promise<PreparedChatMedia> {
   if (file.type && !file.type.startsWith("image/")) {
     throw new Error(t("Selected file is not an image."));

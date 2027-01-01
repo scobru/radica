@@ -209,6 +209,8 @@ export const NSFW_SENSITIVE = 0.5;
 export const NSFW_BLOCK = 0.8;
 /** Post videos: the worst of many frames decides, and the model rates plain slides up to 0.53, so 0.5 marks harmless clips. */
 export const NSFW_SENSITIVE_VIDEO = 0.6;
+/** GIFs in chats and comments, which have no blur: refused from here. The worst frame decides, as for videos (4 of 12 harmless GIFs pass 0.5). */
+export const NSFW_GIF_NO_BLUR = 0.6;
 
 /** True when a post's media is marked sensitive by default (`video`: the score is a video's worst frame). */
 export const isSensitiveScore = (score: number, video = false): boolean => score >= (video ? NSFW_SENSITIVE_VIDEO : NSFW_SENSITIVE);

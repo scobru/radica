@@ -215,14 +215,15 @@ above, including all of `main.ts` and `gifPicker.ts`; test has `ui/tests/`, `ui/
 
 ## Addendum: Messenger and stricter GIFs (2027-01-01)
 Maintainer, 2027-01-01, answered "ok" to: add a **GIF** entry to the Messenger's attach menu in this PR, and refuse GIFs the
-scanner rates 50% or more in chats and comments, which have no blur. Photos keep their thresholds. This replaces
+scanner rates 50% or more in chats and comments, which have no blur. Photos keep their thresholds. Later the same day the maintainer raised it to **60%**
+(`NSFW_GIF_NO_BLUR`), because 4 of 12 harmless GIFs scored 50% or more. This replaces
 "the Messenger" in Out of scope.
 
 10. The attach menu (one composer for private chats, groups, community chats and rooms) has **GIF**, which opens the same
     picker. The choice is staged like a photo and sent encrypted as today (`[radica-cm1:img:image/gif:…]`, no new format).
 11. A GIF stays animated in chat when it is at most `MAX_CHAT_MEDIA_PLAIN` and the browser has `ImageDecoder`, also when
     picked from the device, pasted or dropped; otherwise it is a still, as today.
-12. In chats and comments a GIF, or any item picked from GIFShare, rated `NSFW_SENSITIVE` or more is refused with "This GIF may
+12. In chats and comments a GIF, or any item picked from GIFShare, rated `NSFW_GIF_NO_BLUR` or more is refused with "This GIF may
     be sensitive, and it cannot be blurred here." Radica's own stock GIFs keep the 80% limit: the scanner rates 4 of 12
     harmless ones over 50%. Posts keep blur as they are.
 
@@ -230,19 +231,19 @@ scanner rates 50% or more in chats and comments, which have no blur. Photos keep
 ```ts
 // moderation.ts (core): a 4th toast text when limit <= score < NSFW_BLOCK; default unchanged for every other caller
 checkUploadImage(file, scan?, limit = NSFW_BLOCK)
-// chatMedia.ts (core): GIF bytes kept (requirement 11); default limit is NSFW_SENSITIVE for image/gif, else NSFW_BLOCK
+// chatMedia.ts (core): GIF bytes kept (requirement 11); default limit is NSFW_GIF_NO_BLUR for image/gif, else NSFW_BLOCK
 prepareChatImageFile(file, scan?, limit?)
 ```
 UI: `messengerShell.ts` item `data-attach="gif"` after the photo one (hidden when `!heavyAvailable("assets")`), handled in
 `messengerChat.ts`: `openGifPicker` (dependency `getContract`), dropped if the conversation changed while the picker was
-open. `File` -> `stageChatImage` with `NSFW_SENSITIVE`; `./gifs/…` -> fetched as a `File` as in `stageComposerGif` (share the
-helper) with `NSFW_BLOCK`; a link -> added to the message text. `main.ts` `stageCommentFile`: limit `NSFW_SENSITIVE` for
+open. `File` -> `stageChatImage` with `NSFW_GIF_NO_BLUR`; `./gifs/…` -> fetched as a `File` as in `stageComposerGif` (share the
+helper) with `NSFW_BLOCK`; a link -> added to the message text. `main.ts` `stageCommentFile`: limit `NSFW_GIF_NO_BLUR` for
 `image/gif` and for picks from GIFShare. Catalogue keys `GIF` (also fixes the i18n e2e failure), and the new toast. Update
 the `updates.ts` entry and the Guide item, in every language, to name the Messenger and the refusal.
 
 - [x] [core] core-4: `checkUploadImage` limit, `prepareChatImageFile` keeps GIFs
 - [x] [ui] ui-4: attach menu GIF, `stageChatImage` limit, comment limit, `GIF` key, texts (after: core-4)
-- [x] [test] test-5: unit and e2e for requirements 10-12 (private chat and a group or room; animated bytes received unchanged; 50-80% refused in chat and comment, stock GIF and photo at 60% accepted); key counts; i18n e2e; docs and changelog (after: ui-4)
+- [x] [test] test-5: unit and e2e for requirements 10-12 (private chat and a group or room; animated bytes received unchanged; 60-80% refused in chat and comment, stock GIF and photo at 60% accepted); key counts; i18n e2e; docs and changelog (after: ui-4)
 
 ## Verification (2027-01-01)
 - `tsc` and `npm run build`: pass. `npm test`: 2228 of 2228.

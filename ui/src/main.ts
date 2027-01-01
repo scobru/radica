@@ -108,7 +108,7 @@ import { dayKey, dueReminders, eventReminderId, eventsByDay, eventWindow, format
 import { isPostDeletedInCommunity } from "./logfold";
 import { NET_NAMES, type BridgeBadges, type BridgeNet } from "./bridge.ts";
 import { renderAnteBadgeHtml, renderBridgeBadgesHtml, renderBridgeUsersHtml, renderPohProviderBadgesHtml, renderPostSubMetaHtml, renderTrustBadgeHtml } from "./badges.ts";
-import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, isSensitiveScore, checkUploadImage, scanRetry } from "./moderation";
+import { analyzeImageFile, analyzeTextContent, maskProfanity, personalDataIn, type ImageModerationResult, NSFW_SENSITIVE, NSFW_BLOCK, NSFW_GIF_NO_BLUR, isSensitiveScore, checkUploadImage, scanRetry } from "./moderation";
 import {
   HIDDEN_USERS_KEY,
   TRUSTED_BLOCKLISTS_KEY,
@@ -3104,8 +3104,8 @@ function stageCommentUrl(postId: string, url: string) {
   renderCommentStaging(postId);
 }
 
-/** `limit`: comments have no blur, so a GIF is refused from NSFW_SENSITIVE on. */
-async function stageCommentFile(postId: string, file: File, limit = file.type === "image/gif" ? NSFW_SENSITIVE : NSFW_BLOCK) {
+/** `limit`: comments have no blur, so a GIF is refused from NSFW_GIF_NO_BLUR on. */
+async function stageCommentFile(postId: string, file: File, limit = file.type === "image/gif" ? NSFW_GIF_NO_BLUR : NSFW_BLOCK) {
   if (!file.type.startsWith("image/")) {
     showToast(t("Only image files are supported."), "error");
     return;
@@ -5393,7 +5393,7 @@ function bindPostCardListeners(container: HTMLElement) {
           getContract: gifShareContract,
           onSelect: (pick) => {
             if (typeof pick === "string") stageCommentUrl(pid, pick);
-            else void stageCommentFile(pid, pick, NSFW_SENSITIVE);
+            else void stageCommentFile(pid, pick, NSFW_GIF_NO_BLUR);
           },
         });
       }

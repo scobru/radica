@@ -114,7 +114,7 @@ test("moderation: index.html provides a single header refresh button for blockli
   assert.doesNotMatch(html, /id="mod-refresh-btn"/, "duplicate queue refresh button should not exist");
 });
 
-import { checkUploadImage, NSFW_BLOCK, NSFW_SENSITIVE } from "../src/moderation.ts";
+import { checkUploadImage, NSFW_BLOCK, NSFW_GIF_NO_BLUR } from "../src/moderation.ts";
 
 test("checkUploadImage: blocks at NSFW_BLOCK and above, passes below, fails closed", async () => {
   const img = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
@@ -133,11 +133,11 @@ test("checkUploadImage: blocks at NSFW_BLOCK and above, passes below, fails clos
 test("checkUploadImage: a lower limit refuses from there on with its own reason, and changes nothing else", async () => {
   const img = new Blob([new Uint8Array([1])], { type: "image/gif" });
   const at = async (score: number, limit?: number, unverified?: boolean) => (await checkUploadImage(img, async () => ({ isNSFW: false, label: "", score, unverified }), limit)).block;
-  assert.equal(await at(0.49, NSFW_SENSITIVE), null);
-  assert.match((await at(0.5, NSFW_SENSITIVE))!, /may be sensitive/);
-  assert.match((await at(0.79, NSFW_SENSITIVE))!, /may be sensitive/);
-  assert.match((await at(0.8, NSFW_SENSITIVE))!, /adult content/);
-  assert.match((await at(0, NSFW_SENSITIVE, true))!, /cannot be verified/);
+  assert.equal(await at(0.59, NSFW_GIF_NO_BLUR), null);
+  assert.match((await at(0.6, NSFW_GIF_NO_BLUR))!, /may be sensitive/);
+  assert.match((await at(0.79, NSFW_GIF_NO_BLUR))!, /may be sensitive/);
+  assert.match((await at(0.8, NSFW_GIF_NO_BLUR))!, /adult content/);
+  assert.match((await at(0, NSFW_GIF_NO_BLUR, true))!, /cannot be verified/);
   assert.equal(await at(0.79), null); // photos and posts as before
 });
 
