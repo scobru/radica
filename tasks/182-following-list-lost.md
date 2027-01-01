@@ -1,4 +1,4 @@
-# TASK-179: The people I follow (roots) must not disappear
+# TASK-182: The people I follow (roots) must not disappear
 
 ## Context & Goal
 GitHub issue #636: after closing the browser (Firefox ESR) the people I follow keep disappearing; every other setting is kept.
@@ -26,7 +26,7 @@ the following list does not: it exists only in the feed contract. Found by readi
 - No contract or wire change. Lists already overwritten on the network cannot be recovered by this task: say so in the update.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2027-01-01)
 
 ## Reality check (2027-01-01)
 Found by reading the code, not yet reproduced: the tester's failing tests (test-1, test-2) are the proof. All four causes are in the code as described. Corrections and additions:
@@ -83,9 +83,10 @@ New term in `CONTEXT.md`: **Kept follow list**.
 - [x] [core] core-2: `freenet.ts`, `testnet/seedWorker.ts`: `FollowingUnreadError`, `setFollow` (replaces `toggleFollow`), wiring of the restore. after: core-1
 - [x] [ui] ui-1: `main.ts`, `musicPage.ts`: `takeFollows`, `setFollow`, the 6 call sites; 3 strings in 5 languages. (signatures above, can start in parallel with core)
 - [x] [ui] ui-2: `updates.ts` entry. after: ui-1
-- [ ] [test] test-1: `feedStore.test.ts` / `feedStoreOwnSave.test.ts`: stale read keeps and re-pushes the newest list (also from the kept copy only, and on "no such feed"); at most 3 pushes when the network stays old or refuses; a newer network list with fewer people wins; nothing written while `mayKeepFollowing` is false, then `followingRestored` catches up both ways; badly signed copy ignored; list with an older `following_cert` accepted; v3 list byte-equal after `migrateOwnFeed`, v2 signed again. after: core-1
-  > note (builder): `feedStore.test.ts` line 314 (`pushedDeltas.length, 1`) now gets 2. Its `getText` always answers the v1 list although the re-signed one was pushed, so the newest list is pushed again, as planned. Update the expected count or let the fake network keep what was pushed.
-- [ ] [test] test-2: new `ui/tests/setFollow.test.ts` (set up as `updateProfile.test.ts`): unread and no answer throws and signs nothing; the read list is kept; `force`; `null` answer; stored list without an answer; no publish when already in the wanted state; two calls at once keep both; date later than a future-dated list. after: core-2
-- [ ] [test] test-3: `stateBackup.test.ts` (newer wins whole, unsigned refused), `durable.test.ts` (key restored; failed first start, then a good one, does not overwrite). after: core-1
-- [ ] [test] test-4: e2e: `live-radio.spec.ts` accepts the question on the first follow; one short test that the page drops a person unfollowed elsewhere. after: core-2, ui-1
-- [ ] [test] test-5: `npm test`, `npm run build`, the e2e specs touched; `CHANGELOG.md`, `docs/FEATURES.md` if it describes follows; close the spec and its `ISSUES.md` row. after: all
+- [x] [test] test-1: `feedStore.test.ts` / `feedStoreOwnSave.test.ts`: stale read keeps and re-pushes the newest list (also from the kept copy only, and on "no such feed"); at most 3 pushes when the network stays old or refuses; a newer network list with fewer people wins; nothing written while `mayKeepFollowing` is false, then `followingRestored` catches up both ways; badly signed copy ignored; list with an older `following_cert` accepted; v3 list byte-equal after `migrateOwnFeed`, v2 signed again. after: core-1
+  > note (builder): `feedStore.test.ts` line 314 (`pushedDeltas.length, 1`) now gets 2. Its `getText` always answers the v1 list although the re-signed one was pushed, so the newest list is pushed again, as planned. Update the expected count or let the fake network keep what was pushed. Done: the fake network keeps it.
+  > proof (tester): `setFollow.test.ts`, "issue 636": with the code of `a5fbd99` the published list holds only the last person followed, both when the read fails and when it is slow; now it holds all four.
+- [x] [test] test-2: new `ui/tests/setFollow.test.ts` (set up as `updateProfile.test.ts`): unread and no answer throws and signs nothing; the read list is kept; `force`; `null` answer; stored list without an answer; no publish when already in the wanted state; two calls at once keep both; date later than a future-dated list. after: core-2
+- [x] [test] test-3: `stateBackup.test.ts` (newer wins whole, unsigned refused), `durable.test.ts` (key restored; failed first start, then a good one, does not overwrite). after: core-1
+- [x] [test] test-4: e2e: `live-radio.spec.ts` accepts the question on the first follow; one short test that the page drops a person unfollowed elsewhere. after: core-2, ui-1
+- [x] [test] test-5: `npm test`, `npm run build`, the e2e specs touched; `CHANGELOG.md`, `docs/FEATURES.md` if it describes follows; close the spec and its `ISSUES.md` row. after: all

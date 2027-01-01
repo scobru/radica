@@ -73,7 +73,7 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_mail_contacts_", durable: true, hashSafe: "soft" }, // Legacy alias kept for compatibility
   { prefix: "radica_mail_welcomed_", durable: true, hashSafe: "soft" },
   { prefix: "radica_contact_cards_", durable: true },
-  { prefix: "radica_following_", durable: true }, // feedStore.ts: my newest signed following list (TASK-179)
+  { prefix: "radica_following_", durable: true }, // feedStore.ts: my newest signed following list (TASK-182)
   { prefix: "radica_saved_posts_", durable: true },
   { prefix: "radica_boards_", durable: true },
   { prefix: "radica_welcomed_", durable: true },

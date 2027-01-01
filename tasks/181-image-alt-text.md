@@ -22,7 +22,7 @@ GitHub issue #629: let people add alt text to the images in their posts, for acc
 - The real post id is known only when `publishPost` resolves: append then. If it fails the post stays, with a message.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2027-01-01)
 
 ## Reality check (2027-01-01)
 Nothing of this has shipped. The design notes hold, with these corrections:
@@ -78,7 +78,7 @@ New term in `CONTEXT.md`: **Picture description**.
 - [x] [ui] ui-1: `main.ts`, `communitiesRail.ts`, CSS: descriptions in every place above, card signature, lightbox. (signatures above, can start in parallel with core-1)
 - [x] [ui] ui-2: `main.ts`, `index.html`, CSS: fields in the composer and in Edit post, publishing. after: ui-1
 - [x] [ui] ui-3: 3 strings and the guide paragraph in 5 languages, `#guide-modal`, `updates.ts`. after: ui-2
-- [ ] [test] test-1: `logfold.test.ts`: newest wins, another author's entry does not count, each invalid form ignored, `[]` clears, one slot per post in `compactLog`, `foldPostEdits` unaffected. after: core-1
-- [ ] [test] test-2: new `ui/tests/postAlts.test.ts` (client set up as in `updateProfile.test.ts`): limits, no write when unchanged or empty, a second change reuses the entry id. after: core-1
-- [ ] [test] test-3: e2e in `ui/e2e/app.spec.ts`: two pictures with descriptions, the right `alt` on each, the text in the lightbox, HTML in a description shown as text, change one in Edit post without the "edited" mark. after: ui-2
-- [ ] [test] test-4: `npm test` (i18n coverage), `npm run build`; `CHANGELOG.md`, `docs/FEATURES.md`; close the spec and its `ISSUES.md` row. after: all
+- [x] [test] test-1: `logfold.test.ts`: newest wins, another author's entry does not count, each invalid form ignored, `[]` clears, one slot per post in `compactLog`, `foldPostEdits` unaffected. after: core-1
+- [x] [test] test-2: new `ui/tests/postAlts.test.ts` (client set up as in `updateProfile.test.ts`): limits, no write when unchanged or empty, a second change reuses the entry id. after: core-1
+- [x] [test] test-3: e2e in `ui/e2e/app.spec.ts`: two pictures with descriptions, the right `alt` on each, the text in the lightbox, HTML in a description shown as text, change one in Edit post without the "edited" mark. after: ui-2
+- [x] [test] test-4: `npm test` (i18n coverage), `npm run build`; `CHANGELOG.md`, `docs/FEATURES.md`; close the spec and its `ISSUES.md` row. after: all

@@ -12,7 +12,7 @@ GitHub issue #631: clicking a name in the Activity panel ("Foo liked your commen
 - Bridge senders and system rows (event reminders, moderation) that have no profile stay text: check how other lists decide.
 
 ## Status
-🟡 IN_PROGRESS
+🟢 DONE (2027-01-01)
 
 ## Reality check (2027-01-01)
 Nothing of this has shipped. The claims hold. Findings:
@@ -34,7 +34,7 @@ New terms in `CONTEXT.md`: none.
 ## Tasks
 - [x] [ui] ui-1: `main.ts`, `shortcuts.ts`, `05-flat-panels.css`: name button and Enter on focused buttons.
 - [x] [ui] ui-2: `updates.ts` entry. after: ui-1
-- [ ] [test] test-1: `shortcuts.test.ts`: Enter on a focused button in Activity is left to the browser, Enter on a selected row works as before. after: ui-1
+- [x] [test] test-1: `shortcuts.test.ts`: Enter on a focused button in Activity is left to the browser, Enter on a selected row works as before. after: ui-1
   > note (ui): Enter on a row selected with j/k calls `item.click()`, but no listener acts on a click on the row itself, so it opens nothing. It was so before this task and is left as it is.
-- [ ] [test] test-2: `ui/e2e/moderation.spec.ts` (it already builds notifications): the name opens the profile by click and by Enter, Activity closes, the row stays unread; a `fedi:` and a mail sender are not buttons. after: ui-1
-- [ ] [test] test-3: `npm test`, `npm run build`; `CHANGELOG.md`; close the spec and its `ISSUES.md` row. after: all
+- [x] [test] test-2: `ui/e2e/moderation.spec.ts` (it already builds notifications): the name opens the profile by click and by Enter, Activity closes, the row stays unread; a `fedi:` and a mail sender are not buttons. after: ui-1
+- [x] [test] test-3: `npm test`, `npm run build`; `CHANGELOG.md`; close the spec and its `ISSUES.md` row. after: all

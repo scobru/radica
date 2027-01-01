@@ -398,7 +398,8 @@ body:has(> .lightbox) {
 }
 
 .lightbox .lightbox-alt { max-height: 20vh; overflow-y: auto; }
-.lightbox .lightbox-alt[hidden] { display: none; }
+.lightbox .lightbox-alt[hidden],
+.lightbox .lightbox-caption:empty { display: none; }
 
 /* Lightbox caption at the bottom, readable on mobile */
 @media (max-width: 480px) {
