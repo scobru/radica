@@ -275,7 +275,7 @@ test("a cold link to a post past its time says so and never shows it", async ({ 
   expect(await page.evaluate(() => (window as any).__flashed)).toBe(false);
 });
 
-/** The texts under `root` with a WCAG contrast below 4.5 against what is really behind them, tints composed. */
+/** The visible texts (a closed menu keeps the colours of the last theme) under `root` with a WCAG contrast below 4.5 against what is really behind them, tints composed. */
 async function lowContrast(page: Page, root: string): Promise<string[]> {
   return page.evaluate((root) => {
     const ctx = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
@@ -285,7 +285,7 @@ async function lowContrast(page: Page, root: string): Promise<string[]> {
     };
     const lum = (rgb: number[]) => rgb.map((v) => ((v /= 255), v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
     const texts = [...document.querySelectorAll<HTMLElement>(`${root}, ${root} *`)].filter(
-      (e) => e.getClientRects().length && !(e as HTMLButtonElement).disabled && [...e.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent!)),
+      (e) => e.checkVisibility() && !(e as HTMLButtonElement).disabled && [...e.childNodes].some((n) => n.nodeType === 3 && /[\p{L}\p{N}]/u.test(n.textContent!)),
     );
     if (!texts.length) return [`${root}: no text on the page`];
     return texts.flatMap((el) => {
