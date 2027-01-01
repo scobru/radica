@@ -1,4 +1,4 @@
-// TASK-180: what a Viso persona signed under a revoked certificate is hidden from readers, never deleted or pushed differently.
+// TASK-184: what a Viso persona signed under a revoked certificate is hidden from readers, never deleted or pushed differently.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import * as ed from "@noble/ed25519";

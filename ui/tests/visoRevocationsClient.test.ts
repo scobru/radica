@@ -1,4 +1,4 @@
-// TASK-180: a revocation learned while a conversation is open takes the void messages out of it, and nothing is sealed to
+// TASK-184: a revocation learned while a conversation is open takes the void messages out of it, and nothing is sealed to
 // a person who revoked the only key they had. The real `FreenetClient` without network (hooks as in dmWakeup.test.ts).
 import test from "node:test";
 import assert from "node:assert/strict";

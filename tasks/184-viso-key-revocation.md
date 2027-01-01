@@ -1,4 +1,4 @@
-# TASK-180: Honour Viso app key revocations
+# TASK-184: Honour Viso app key revocations
 
 ## Context & Goal
 Scobru (2027-01-01) asked for a PR that makes Radica honour the revocations made in Viso ("Authorized apps", scobru/viso PR 29), frontend only. Today a key revoked in Viso can still write in Radica and everybody sees it.
