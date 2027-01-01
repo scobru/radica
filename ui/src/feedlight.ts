@@ -1,11 +1,12 @@
 import type { Post, ProfileInfo } from "./types.ts";
 import { overlayFeed } from "./feedmerge.ts";
+import type { Cert } from "./whoiam.ts";
 
 /** Posts kept per other person when drawing the timeline: it is paged 20 at a time, so older ones are never on the first screens. */
 export const PEER_POSTS = 60;
 
 /** What the page needs of another person's feed: their newest posts and their profile; `text`: the feed with a delta applied. */
-export type LightFeed = { posts: Post[]; profile?: ProfileInfo; text?: string; total?: number; following?: string[] };
+export type LightFeed = { posts: Post[]; profile?: ProfileInfo; text?: string; total?: number; following?: string[]; followingCert?: Cert };
 
 /** The stored feed `raw` with `delta` (from a change notification) applied, as JSON text. */
 export function mergeFeedText(raw: string, delta: string): string {
@@ -40,7 +41,7 @@ export function lightFeed(raw: string, n = PEER_POSTS): LightFeed {
   const all = (Object.values(feed.posts ?? {}) as Post[]).filter(isCanonicalPost);
   const posts = all.sort((a, b) => b.timestamp - a.timestamp).slice(0, n);
   const following = Array.isArray(feed.following) ? feed.following.filter((k: unknown) => typeof k === "string") : [];
-  return { posts, profile: feed.profile ?? undefined, total: all.length, following };
+  return { posts, profile: feed.profile ?? undefined, total: all.length, following, followingCert: feed.following_cert ?? undefined };
 }
 
 let worker: Worker | undefined;
@@ -95,7 +96,7 @@ function lightFeed(raw, n = PEER_POSTS) {
   const all = Object.values(feed.posts ?? {}).filter(isCanonicalPost);
   const posts = all.sort((a, b) => b.timestamp - a.timestamp).slice(0, n);
   const following = Array.isArray(feed.following) ? feed.following.filter((k) => typeof k === "string") : [];
-  return { posts, profile: feed.profile ?? undefined, total: all.length, following };
+  return { posts, profile: feed.profile ?? undefined, total: all.length, following, followingCert: feed.following_cert ?? undefined };
 }
 self.onmessage = (e) => {
   let feed = { posts: [] };

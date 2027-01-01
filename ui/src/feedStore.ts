@@ -23,6 +23,8 @@ import {
 import { shouldFetch, type Change } from "./refresh.ts";
 import type { SnapshotPosts } from "./legacySnapshot.ts";
 import type { Comment, FeedState, Post, ProfileInfo, UserIdentity } from "./types.ts";
+import type { Revocations } from "./visoRevocations.ts";
+import type { Cert } from "./whoiam.ts";
 
 export { FEED_BUDGET, FEED_SHOW, FEED_TARGET, feedBytes, oldestToFree } from "./feedsize.ts";
 export { GONE_MESSAGE, whyGone, type WhyGone } from "./postGone.ts";
@@ -50,6 +52,8 @@ export interface FeedStoreDeps {
   mayKeepFollowing?: () => boolean;
   /** Read-only old comments and likes of a feed for readers only (TASK-154): never stored or pushed. The same object while unchanged. */
   frozen?: (owner: string) => SnapshotPosts | undefined;
+  /** Viso app key revocations: what is signed under a void certificate is kept and synced, but no reader gets it. */
+  revocations?: Pick<Revocations, "isVoid" | "version">;
   verify?: FeedVerifyFn;
   yieldToMain?: () => Promise<void>;
   lightFeed?: (raw: string, delta?: string) => Promise<LightFeed>;
@@ -121,12 +125,12 @@ export class FeedStore {
   private feedCache = new Map<string, { raw: string; feed: FeedState }>();
   private verifiedRaw = new Map<string, { raw: string; canonical: boolean }>();
   private peerPostsCache = new Map<string, { raw: string; posts: Post[] }>();
-  private peerFollowing = new Map<string, string[]>();
+  private peerFollowing = new Map<string, { list: string[]; cert?: Cert }>();
   private answered = new Map<string, boolean>(); // owner -> whether the network had a feed, when last read this session
   private postTotals = new Map<string, number>();
+  private shownCache = new WeakMap<object, { frozen?: SnapshotPosts; version: number; out: unknown }>(); // by the stored posts object
   private keptList?: { key: string; raw: string; list?: FollowList; ok?: Promise<boolean> }; // the kept follow list as last parsed and verified
   private followingPushes = new Map<string, number>(); // list signature -> times pushed by `pushFollowing`
-  private frozenCache = new WeakMap<object, { frozen: SnapshotPosts; out: unknown }>(); // by the posts object without the copy
 
   constructor(deps: FeedStoreDeps) {
     this.deps = deps;
@@ -152,7 +156,8 @@ export class FeedStore {
   }
 
   public followingOf(pubkey: string): string[] {
-    return this.peerFollowing.get(pubkey) ?? [];
+    const f = this.peerFollowing.get(pubkey);
+    return f && !this.isVoid(pubkey, f.cert) ? f.list : [];
   }
 
   /** The network answered for `owner`'s feed this session (also "no such feed") and the answer is stored. */
@@ -164,7 +169,7 @@ export class FeedStore {
   public followingKnown(owner: string): string[] | undefined {
     const found = this.answered.get(owner);
     if (found === undefined) return undefined;
-    if (owner !== this.deps.me()) return found ? this.peerFollowing.get(owner) : [];
+    if (owner !== this.deps.me()) return found ? this.followingOf(owner) : [];
     const key = `${FEED_KEY_PREFIX}${owner}`; // my own: as stored, so with what I changed since
     const raw = this.deps.storage.getItem(key);
     if (!raw) return [];
@@ -181,7 +186,7 @@ export class FeedStore {
   }
 
   public followersOf(pubkey: string): string[] {
-    return [...this.peerFollowing].filter(([k, f]) => k !== pubkey && f.includes(pubkey)).map(([k]) => k);
+    return [...this.peerFollowing.keys()].filter((k) => k !== pubkey && this.followingOf(k).includes(pubkey));
   }
 
   private async ensureVerifiedStored(
@@ -301,14 +306,14 @@ export class FeedStore {
       }
       const l = json !== text || !light ? await this.lightFeed(json) : light;
       this.peerPostsCache.set(owner, { raw: json, posts: l.posts });
-      this.peerFollowing.set(owner, l.following ?? []);
+      this.peerFollowing.set(owner, { list: l.following ?? [], cert: l.followingCert });
       this.postTotals.set(owner, l.total ?? l.posts.length);
       profile = l.profile;
     }
     const key = `${FEED_KEY_PREFIX}${owner}`;
     const same = this.deps.storage.getItem(key) === json;
     if (!same) this.deps.storage.setItem(key, json);
-    if (profile) this.deps.onPeerProfile(owner, profile);
+    if (profile) this.tellProfile(owner, profile);
     if (!same) this.deps.onChanged();
     if (mine) {
       if (staleFollowing) this.pushFollowing(mine);
@@ -433,24 +438,56 @@ export class FeedStore {
     this.schedule(() => void this.refresh(feed.owner, true), 0);
   }
 
-  /** `posts` of `owner`'s feed with the frozen records merged in, on copies; `posts` itself when there is nothing to add. */
-  private withFrozen<T extends Post[] | FeedState["posts"]>(owner: string, posts: T): T {
+  private isVoid(author: string, cert?: Cert): boolean {
+    return !!this.deps.revocations?.isVoid(author, cert);
+  }
+
+  private tellProfile(owner: string, profile: ProfileInfo): void {
+    if (owner === this.deps.me() || !this.isVoid(owner, profile.cert)) this.deps.onPeerProfile(owner, profile);
+  }
+
+  /** `p` without the comments and likes signed under a void certificate, or `p` itself when it has none. */
+  private withoutVoid(p: Post): Post {
+    const comments = Object.entries(p.comments ?? {});
+    const likes = Object.entries(Array.isArray(p.likes) ? {} : (p.likes ?? {}));
+    const validComments = comments.filter(([, c]) => !this.isVoid(c.author, c.cert));
+    const validLikes = likes.filter(([liker, l]) => !this.isVoid(liker, l.cert));
+    if (validComments.length === comments.length && validLikes.length === likes.length) return p;
+    return { ...p, comments: Object.fromEntries(validComments), likes: Object.fromEntries(validLikes) };
+  }
+
+  /** `posts` of `owner`'s feed as readers get them: with the frozen records merged in and without what a revoked Viso
+   *  certificate signed, on copies; `posts` itself when nothing changes. */
+  private shown<T extends Post[] | FeedState["posts"]>(owner: string, posts: T): T {
     const frozen = this.deps.frozen?.(owner);
-    if (!frozen) return posts;
-    const hit = this.frozenCache.get(posts);
-    if (hit?.frozen === frozen) return hit.out as T;
+    const version = this.deps.revocations?.version ?? 0;
+    if (!frozen && !this.deps.revocations) return posts;
+    const hit = this.shownCache.get(posts);
+    if (hit && hit.frozen === frozen && hit.version === version) return hit.out as T;
     const all = Object.entries<Post>(posts as Record<string, Post>);
-    const merged = all.map(([id, p]) => [id, withOld(p, frozen[p.id])] as const);
-    const out = merged.every(([, p], i) => p === all[i][1]) ? posts : Array.isArray(posts) ? merged.map(([, p]) => p) : Object.fromEntries(merged);
-    this.frozenCache.set(posts, { frozen, out });
+    const shown = all.filter(([, p]) => !this.isVoid(p.author, p.cert)).map(([id, p]) => [id, this.withoutVoid(withOld(p, frozen?.[p.id]))] as const);
+    const same = shown.length === all.length && shown.every(([, p], i) => p === all[i][1]);
+    const out = same ? posts : Array.isArray(posts) ? shown.map(([, p]) => p) : Object.fromEntries(shown);
+    this.shownCache.set(posts, { frozen, version, out });
     return out as T;
   }
 
-  /** What readers get of a feed: the stored one, with the frozen old comments and likes. */
+  /** What readers get of a feed: the stored one, with the frozen old comments and likes, without what a revoked Viso
+   *  certificate signed. My own profile and follow list stay even then: `resignVoided` signs them again, and saving them
+   *  from an empty start would erase them. */
   public async getFeed(ownerPubkey: string): Promise<FeedState> {
     const feed = await this.storedFeed(ownerPubkey);
-    feed.posts = this.withFrozen(ownerPubkey, feed.posts);
+    feed.posts = this.shown(ownerPubkey, feed.posts);
+    if (ownerPubkey !== this.deps.me()) {
+      if (this.isVoid(ownerPubkey, feed.profile?.cert)) delete feed.profile;
+      if (this.isVoid(ownerPubkey, feed.following_cert)) feed.following = [];
+    }
     return feed;
+  }
+
+  /** Whether `owner`'s stored profile is there but signed under a void certificate. */
+  public async profileVoided(owner: string): Promise<boolean> {
+    return this.isVoid(owner, (await this.storedFeed(owner)).profile?.cert);
   }
 
   /** Load parsed feed for `ownerPubkey`, keeping `posts` reference stable for `sizedPosts` checks while isolating `following`. */
@@ -476,13 +513,13 @@ export class FeedStore {
         if (kept) Object.assign(out, followListOf(kept));
         const profile = await this.newestProfile(ownerPubkey, out.profile);
         if (profile) out.profile = profile;
-        if (out.profile) this.deps.onPeerProfile(ownerPubkey, out.profile);
+        if (out.profile) this.tellProfile(ownerPubkey, out.profile);
         void this.refresh(ownerPubkey);
         return out;
       } catch {}
     }
     const profile = await this.newestProfile(ownerPubkey);
-    if (profile) this.deps.onPeerProfile(ownerPubkey, profile);
+    if (profile) this.tellProfile(ownerPubkey, profile);
     const out: FeedState = { owner: ownerPubkey, posts: {}, following: [], ...(profile && { profile }) };
     const kept = await this.keptFollowing(out);
     if (kept) Object.assign(out, followListOf(kept));
@@ -508,19 +545,19 @@ export class FeedStore {
     const canonical = pubkey !== this.deps.me();
     const hit = this.peerPostsCache.get(pubkey);
     const vHit = this.verifiedRaw.get(pubkey);
-    if (hit?.raw === raw && vHit?.raw === raw && vHit.canonical === canonical) return this.withFrozen(pubkey, hit.posts);
+    if (hit?.raw === raw && vHit?.raw === raw && vHit.canonical === canonical) return this.shown(pubkey, hit.posts);
     let rawToUse: string;
     try {
       rawToUse = (await this.ensureVerifiedStored(pubkey, raw, canonical)).raw;
     } catch {
       return [];
     }
-    const { posts, profile, total, following } = await this.lightFeed(rawToUse);
+    const { posts, profile, total, following, followingCert } = await this.lightFeed(rawToUse);
     this.peerPostsCache.set(pubkey, { raw: rawToUse, posts });
-    this.peerFollowing.set(pubkey, following ?? []);
+    this.peerFollowing.set(pubkey, { list: following ?? [], cert: followingCert });
     this.postTotals.set(pubkey, total ?? posts.length);
-    if (profile) this.deps.onPeerProfile(pubkey, profile);
-    return this.withFrozen(pubkey, posts);
+    if (profile) this.tellProfile(pubkey, profile);
+    return this.shown(pubkey, posts);
   }
 
   /** Save `feed` locally and enqueue verified `delta` to push in background. */
@@ -578,6 +615,38 @@ export class FeedStore {
     if (encPubChanged || hasContent) {
       await this.saveFeed(feed);
     }
+    await this.resignVoided(identity);
+  }
+
+  /** After I revoked Radica's key in Viso and signed in again: my profile and follow list, one record each, are signed
+   *  again with the new certificate. Hidden, people would lose my name and the key to write to me, and I my follows.
+   *  Posts stay void: whoever had the key may have written them. */
+  public async resignVoided(identity: UserIdentity): Promise<void> {
+    const me = identity.pubkey;
+    if (this.isVoid(me, identity.cert)) return; // this session is the revoked one
+    const voided = (f: FeedState) => ({
+      profile: !!f.profile && this.isVoid(me, f.profile.cert),
+      following: !!f.following_sig && this.isVoid(me, f.following_cert),
+    });
+    const before = voided(await this.storedFeed(me));
+    if (!before.profile && !before.following) return;
+    if (!(await this.refresh(me, true, true))) return; // an old copy signed now would beat a newer one on the network
+    const feed = await this.storedFeed(me);
+    const { profile, following } = voided(feed);
+    const delta: FeedState = { owner: me, posts: {}, following: [] };
+    const after = (ts = 0) => Math.max(this.now(), ts + 1); // the newest date wins, even when this device's clock is behind
+    if (profile) {
+      const pr: ProfileInfo = { ...feed.profile!, enc_pub: identity.encPub, cert: identity.cert, updated_at: after(feed.profile!.updated_at), v: 3 };
+      pr.sig = await identity.sign(profileMsg4(me, pr));
+      feed.profile = delta.profile = pr;
+    }
+    if (following) {
+      const at = after(feed.following_updated_at);
+      const signed = { following: feed.following, following_updated_at: at, following_cert: identity.cert, following_v: 3, following_sig: await identity.sign(followingMsg3(me, at, feed.following)) };
+      Object.assign(feed, signed);
+      Object.assign(delta, signed);
+    }
+    if (profile || following) await this.saveFeed(feed, delta);
   }
 
   /** One-time re-sign of own feed into length-prefixed v3 format. */
@@ -589,6 +658,10 @@ export class FeedStore {
     const posts: Record<string, Post> = {};
     for (const p of Object.values(feed.posts)) {
       if (p.author !== me) continue;
+      if (this.isVoid(me, p.cert)) {
+        posts[p.id] = p; // signing it again would make a revoked record valid
+        continue;
+      }
       const comments: Record<string, Comment> = {};
       for (const [k, c] of Object.entries(p.comments || {})) {
         if (await verifyFeedComment(me, p.id, k, c, this.verify)) comments[k] = c;

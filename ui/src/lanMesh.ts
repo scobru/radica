@@ -26,8 +26,8 @@ export function meshPacket(message: ChatMessage, cert?: Cert): string {
   return JSON.stringify({ v: 1, message, ...(cert ? { cert } : {}) });
 }
 
-/** A packet from the LAN, checked: the message, marked `via_lan`, or null. */
-export async function acceptMeshPacket(raw: unknown, me: string, isBlocked: (pubkey: string) => boolean): Promise<ChatMessage | null> {
+/** A packet from the LAN, checked: the message, marked `via_lan`, or null. `isVoid`: the Viso certificate is revoked. */
+export async function acceptMeshPacket(raw: unknown, me: string, isBlocked: (pubkey: string) => boolean, isVoid: (pubkey: string, cert?: Cert) => boolean = () => false): Promise<ChatMessage | null> {
   if (!me || typeof raw !== "string" || raw.length > MESH_MAX_BYTES) return null;
   let p: { v?: unknown; message?: Partial<ChatMessage>; cert?: Cert };
   try {
@@ -43,7 +43,7 @@ export async function acceptMeshPacket(raw: unknown, me: string, isBlocked: (pub
   // only the two people's own conversation: a signed message must not be filed into my chat with someone else
   if (dmPeerOf(room_id, me) !== sender || isBlocked(sender)) return null;
   const ok = await verifyAuthorSignature(formatChatMessageSignatureMessage(id, room_id, sender, recipient, text, timestamp), sig, sender, p.cert);
-  return ok ? ({ ...m, via_lan: true } as ChatMessage) : null;
+  return ok && !isVoid(sender, p.cert) ? ({ ...m, via_lan: true } as ChatMessage) : null;
 }
 
 // shortcut: the resend queue is in memory, so a message sent just before the app closes is not broadcast again; it
@@ -104,7 +104,7 @@ export function helloPacket(h: Hello, sig: string, cert?: Cert): string {
 }
 
 /** A hello from the LAN, checked (signed by its key, fresh, not me, not blocked): the card, or null. */
-export async function acceptHello(raw: unknown, me: string, isBlocked: (pubkey: string) => boolean, now = Date.now()): Promise<ContactCard | null> {
+export async function acceptHello(raw: unknown, me: string, isBlocked: (pubkey: string) => boolean, now = Date.now(), isVoid: (pubkey: string, cert?: Cert) => boolean = () => false): Promise<ContactCard | null> {
   if (typeof raw !== "string" || raw.length > 4096) return null;
   let p: { v?: unknown; hello?: Partial<Hello>; sig?: unknown; cert?: Cert };
   try {
@@ -119,7 +119,7 @@ export async function acceptHello(raw: unknown, me: string, isBlocked: (pubkey: 
   if (typeof name !== "string" || name.length > 64 || typeof ts !== "number" || Math.abs(now - ts) > HELLO_FRESH_MS) return null;
   if (pubkey === me || isBlocked(pubkey)) return null;
   const ok = await verifyAuthorSignature(helloSigMessage({ pubkey, encPub, name, ts }), p.sig, pubkey, p.cert);
-  return ok ? { pubkey, encPub, name } : null;
+  return ok && !isVoid(pubkey, p.cert) ? { pubkey, encPub, name } : null;
 }
 
 /** Broadcast once, with no resend (a hello is sent again on its own schedule). */

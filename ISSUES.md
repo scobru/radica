@@ -193,6 +193,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-152` | Switch FreeTunes directory reader to hardened contract | 🟢 DONE (2026-12-28) | High | [`tasks/152-freetunes-hardened-directory.md`](tasks/152-freetunes-hardened-directory.md) |
 | `TASK-155` | Articles whose post holds only the link show as "Untitled Article" | 🟢 DONE (2026-12-29) | Medium | [`tasks/155-article-title-from-bare-token.md`](tasks/155-article-title-from-bare-token.md) |
 | `TASK-172` | Online dot on direct messages (optional, mutual follows only) | 🟢 DONE | Medium | [`tasks/172-online-dot.md`](tasks/172-online-dot.md) |
+| `TASK-184` | Honour Viso app key revocations (client only) | 🟢 DONE (2027-01-01) | High | [`tasks/184-viso-key-revocation.md`](tasks/184-viso-key-revocation.md) |
 
 ---
 
