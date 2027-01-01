@@ -28,6 +28,7 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_viso_epriv", sensitive: true },
   { prefix: "radica_viso_url", sensitive: true },
   { prefix: "radica_viso_nokey", sensitive: true },
+  { prefix: "radica_viso_revoked", sensitive: true }, // visoRevocations.ts: public data, but a link must not be able to inject it and hide people
   { prefix: "river_key_", sensitive: true, durable: true },
   { prefix: "river_join_", sensitive: true, durable: true },
   { prefix: "freenet_room_key_", sensitive: true, durable: true },

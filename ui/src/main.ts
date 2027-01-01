@@ -10302,8 +10302,13 @@ async function init() {
     syncBusy = true;
     try { await syncBody(); } finally { syncBusy = false; if (syncAgain) { syncAgain = false; void syncPass(); } }
   });
+  let toldRevoked = false;
   async function syncBody() {
     renderMigrationBanners();
+    if (!toldRevoked && freenet.sessionRevoked()) {
+      toldRevoked = true;
+      showToast(t("You revoked Radica's access in Viso, so what you write from here is hidden from others. Sign out and sign in with Viso again to go on."), "error", 15000);
+    }
     // my feed can arrive from the network after startup (fresh sandbox, empty local cache): take profile and follows from it
     const mine = await freenet.getFeed(currentIdentity!.pubkey);
     if (mine.profile && (!currentProfile || (mine.profile.updated_at ?? 0) > (currentProfile.updated_at ?? 0))) {

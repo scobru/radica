@@ -53,6 +53,7 @@ import { safeStorage } from "./storage.ts";
 import { getCallsEnabled, hasMessageFrom, parseCallSignal, pendingCallEntries, type CallSignal } from "./calls.ts";
 import { FreenetNetwork, contractKey, type ContractId } from "./network.ts";
 import { createVisoLookup } from "./visoLookup.ts";
+import { createRevocations } from "./visoRevocations.ts";
 import { cleanWallets, type Wallets } from "./wallets.ts";
 import { CURRENT, BEFORE_DM_SPLIT } from "./legacy.ts";
 import { explorePeerKeys } from "./circleMode.ts";
@@ -225,6 +226,13 @@ export class FreenetClient {
   );
   /** Viso identity contracts, one lookup per persona for the session whoever asks (badges, profiles, ante, GhostKey). */
   private visoLookup = createVisoLookup((pk) => this.net.visoIdentity(pk));
+  /** App keys revoked in Viso: what they signed is hidden from every reader below (feeds, logs, LAN). */
+  private revocations = createRevocations({
+    lookup: (pk) => this.visoLookup.get(pk),
+    isConnected: () => this.isConnected,
+    storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
+    onRevoked: (pk) => void this.keyRevoked(pk).catch((e) => console.warn("[Freenet] Could not apply a Viso revocation:", e)),
+  });
   private mailWatch = new Map<string, () => void>();
 
   /** Subscribe to a Freenet Mail inbox (this persona's own): `onChange` runs when the node says it changed, so new mail
@@ -277,6 +285,7 @@ export class FreenetClient {
   });
   private logs = new LogStore({
     frozen: (name) => (/^(dm|room)\//.test(name) ? this.oldChats : this.legacy).log(name),
+    revocations: this.revocations,
     storage: {
       getItem: (k) => localStorage.getItem(k),
       setItem: (k, v) => localStorage.setItem(k, v),
@@ -322,6 +331,7 @@ export class FreenetClient {
   });
   private feeds = new FeedStore({
     frozen: (owner) => this.legacy.feed(owner),
+    revocations: this.revocations,
     storage: {
       getItem: (k) => localStorage.getItem(k),
       setItem: (k, v) => localStorage.setItem(k, v),
@@ -411,13 +421,14 @@ export class FreenetClient {
     }
     // the LAN mesh (lanMesh.ts): a checked message is handled as if another tab had sent it
     onMeshPacket(async (raw) => {
-      const card = await acceptHello(raw, this.me, (pk) => this.blockedBy(this.me).has(pk));
+      const isVoid = this.revocations.isVoid;
+      const card = await acceptHello(raw, this.me, (pk) => this.blockedBy(this.me).has(pk), Date.now(), isVoid);
       if (card) {
         this.nearby.set(card.pubkey, { card, seen: Date.now() });
         this.notifyListeners();
         return;
       }
-      const message = await acceptMeshPacket(raw, this.me, (pk) => this.blockedBy(this.me).has(pk));
+      const message = await acceptMeshPacket(raw, this.me, (pk) => this.blockedBy(this.me).has(pk), isVoid);
       if (message) this.handlePeerEvent({ type: "chat", message });
     });
 
@@ -875,6 +886,7 @@ export class FreenetClient {
   private startOwnInboxPoll(): void {
     if (this.ownInboxTimer) return;
     this.ownInboxTimer = setInterval(() => {
+      this.revocations.recheck();
       const me = this.me;
       if (!me || !this.isConnected) return;
       const now = Date.now();
@@ -924,6 +936,7 @@ export class FreenetClient {
     }
     const switched = this.me !== identity.pubkey;
     this.me = identity.pubkey;
+    this.sessionRevoked(); // asks about my own persona first
     if (switched) {
       this.presenceAsked.clear();
       this.presenceOpened.clear();
@@ -960,6 +973,33 @@ export class FreenetClient {
     this.startPresence();
     this.joinedReady = this.restoreJoined();
     void this.publishOwnCommunities(identity.pubkey);
+  }
+
+  /** This device's Viso sign-in was revoked: what it writes is hidden by everyone who checks, until a new sign-in. */
+  public sessionRevoked(): boolean {
+    return !!this.identity && this.revocations.isVoid(this.identity.pubkey, this.identity.cert);
+  }
+
+  /** `pk` revoked an app key in Viso: take back what this page already took from records it signed. The stores filter by
+   *  themselves on the next read. */
+  private async keyRevoked(pk: string): Promise<void> {
+    for (const [id, p] of Object.entries(this.peerCache)) if (this.revocations.isVoid(p.author, p.cert)) delete this.peerCache[id];
+    for (const name of this.logs.loadedNames())
+      if (/^(inbox|dm|room)\//.test(name) && this.logs.allEntries(name).some((e) => e.author === pk)) this.applyLog(name);
+    if (pk === this.me) {
+      if (this.identity) await this.feeds.resignVoided(this.identity);
+    } else if (await this.feeds.profileVoided(pk)) {
+      delete this.knownPeers[pk];
+      this.peerBios.delete(pk);
+    }
+    this.notifyListeners();
+  }
+
+  /** Before sealing to `pk`: a persona that revoked the key its profile names, and has not signed in to Radica since, has
+   *  no key it could read the message with. */
+  private async assertReadable(pk: string): Promise<void> {
+    if ((await this.feeds.profileVoided(pk)) && !this.contactCard(pk) && !this.deviceKeys(pk).length)
+      throw new Error(t("this person revoked Radica's access in Viso. They can read new messages after they sign in to Radica again."));
   }
 
   /** Communities I created before they lived on the network: publish them once. Without the copy of the old records an
@@ -2160,11 +2200,12 @@ export class FreenetClient {
       const room = foldRoom(entries, id, undefined, expectedCreator);
       if (room) this.privateRooms.mergeFoldedRoom(id, room);
       const isRoomMod = (pk: string) => !!room && (pk === room.creator || (room.moderators ?? []).includes(pk));
-      this.writeChat(id, foldChat(entries, id, (a, m) => a === m.sender || isRoomMod(a), (sender) => this.isBlocked(sender)), entries);
+      this.writeChat(id, foldChat(entries, id, (a, m) => a === m.sender || isRoomMod(a), (sender) => this.isBlocked(sender)), this.logs.allEntries(name));
     }
   }
 
-  /** Messages from the log, plus local ones the log has not received yet. */
+  /** Messages from the log, plus local ones the log has not received yet. `entries`: all of the log's, also those hidden for
+   *  a revoked Viso certificate, or their messages would count as not received and stay. */
   private writeChat(roomId: string, fromLog: ChatMessage[], entries: LogEntry[]): void {
     const inLog = new Set(entries.map((e) => /"id":"([^"]+)"/.exec(e.body)?.[1]).filter(Boolean)); // ids of the messages entries carry
     const local = this.readJson<ChatMessage[]>(`freenet_chat_${roomId}`, "[]");
@@ -2324,7 +2365,8 @@ export class FreenetClient {
     const peer = this.me ? dmPeerOf(roomId, this.me) : null;
     if (!peer) return;
     // anyone can append to a log: in a conversation's, only its two people count
-    const own = this.logEntries(`dm/${roomId}`).filter((e) => e.author === this.me || e.author === peer);
+    const ofUs = (e: LogEntry) => e.author === this.me || e.author === peer;
+    const own = this.logEntries(`dm/${roomId}`).filter(ofUs);
     const inbox = this.logEntries(`inbox/${this.me}`);
     const entries = [...own, ...inbox, ...this.dmHistory()];
     const read = mergeReadMarks(localReadMarks(localStorage), foldChatRead(inbox, this.me));
@@ -2343,7 +2385,8 @@ export class FreenetClient {
       else if (b.type === "chat_read" && e.author === peer && b.room === roomId && typeof b.upto === "number") this.savePeerReadUpto(roomId, peer, b.upto);
     }
     // only I can take someone's message out of my own view; a sender takes theirs out for both
-    this.writeChat(roomId, foldChat(entries, roomId, (a, m) => a === this.me || a === m.sender || secret, (sender) => this.isBlocked(sender), (a, m) => a === m.sender || a === m.recipient), entries);
+    this.writeChat(roomId, foldChat(entries, roomId, (a, m) => a === this.me || a === m.sender || secret, (sender) => this.isBlocked(sender), (a, m) => a === m.sender || a === m.recipient),
+      [...this.logs.allEntries(`dm/${roomId}`).filter(ofUs), ...this.logs.allEntries(`inbox/${this.me}`), ...this.allDmHistory()]);
   }
 
   /** A new log contract: the logs cached here are compacted as the network's are (an inbox's conversations move to
@@ -2373,6 +2416,10 @@ export class FreenetClient {
   }
 
   private dmHistory(): LogEntry[] {
+    return this.allDmHistory().filter((e) => !this.revocations.isVoid(e.author, e.cert));
+  }
+
+  private allDmHistory(): LogEntry[] {
     return Object.values(this.readJson<Record<string, LogEntry>>(`freenet_dm_history_${this.me}`, "{}"));
   }
 
@@ -3275,6 +3322,7 @@ export class FreenetClient {
     const id = `msg_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
     const timestamp = Date.now();
 
+    await this.assertReadable(recipientPubkey);
     const sealed = await this.sealDirect(identity, recipientPubkey, text);
     const { text: encryptedText, to_enc_pub: toEncPub, copies } = sealed;
 
@@ -3508,6 +3556,7 @@ export class FreenetClient {
     id?: string
   ): Promise<ChatMessage> {
     await this.secretReady; // a session made before the saved one is back would replace it
+    await this.assertReadable(recipientPubkey);
     return sendSecretChatMessage(this.secretTransport, identity, recipientPubkey, text, ttlSeconds, replyTo, id);
   }
 
@@ -3750,7 +3799,7 @@ export class FreenetClient {
     this.storedNameTried.add(pk);
     if (!raw) return;
     const profile = (await lightFeedAsync(raw)).profile;
-    if (!profile || !(await verifyFeedProfile(pk, profile))) return;
+    if (!profile || !(await verifyFeedProfile(pk, profile)) || this.revocations.isVoid(pk, profile.cert)) return;
     if (!profile.display_name && !profile.avatar_url) return;
     const k = this.knownPeers[pk];
     if (k?.display_name && !k.display_name.startsWith("Persona @") && k.avatar_url) return; // learned meanwhile
