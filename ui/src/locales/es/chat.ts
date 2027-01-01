@@ -255,6 +255,8 @@ const chat: Record<string, string> = {
   "GIFs are unavailable here: {reason}": "Los GIF no están disponibles aquí: {reason}",
   "Tip: Paste any direct GIF link in the search box to insert it!": "Consejo: ¡pega cualquier enlace directo de GIF en el cuadro de búsqueda para insertarlo!",
   "No matching GIFs found.": "No se encontraron GIF que coincidan.",
+  "GIF": "GIF",
+  "This GIF may be sensitive, and it cannot be blurred here.": "Este GIF puede ser sensible y aquí no se puede difuminar.",
   "Loading GIFs from GIFShare…": "Cargando GIF de GIFShare…",
   "GIFShare could not be reached.": "No se pudo acceder a GIFShare.",
   "There are no GIFs on GIFShare yet.": "Todavía no hay GIF en GIFShare.",

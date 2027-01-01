@@ -5,11 +5,11 @@
 
 import { bytesToHex, hexToBytes } from "./crypto.ts";
 import { mediaHashOf } from "./media.ts";
-import { compressPostImageFile } from "./avatar.ts";
+import { compressPostImageFile, postImageDataUri } from "./avatar.ts";
 import { escapeHtml as esc } from "./html.ts";
 import { msg, onUiLang, t, uiLocale } from "./i18n.ts";
 import { renderIcon } from "./icons.ts";
-import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, scanRetry, type ImageModerationResult } from "./moderation.ts";
+import { analyzeImageFile, checkUploadImage, NSFW_BLOCK, NSFW_SENSITIVE, scanRetry, type ImageModerationResult } from "./moderation.ts";
 import { createFragmentedMp4Streamer, frameBlockReason, isFragmentedMp4 } from "./mediaStream.ts";
 import { getNativeVoiceBridge, type NativeVoiceBridge } from "./platformBridge.ts";
 import { decodeFEC } from "freenet-blob";
@@ -917,13 +917,20 @@ function measureImageDimensions(src: string): Promise<{ width: number; height: n
   });
 }
 
-export async function prepareChatImageFile(file: File | Blob, scan = analyzeImageFile): Promise<PreparedChatMedia> {
+/** Scans and encodes a picture for a chat. A GIF keeps its bytes (animated) when it fits and this browser can scan its
+ *  frames, else it becomes a still; chats have no blur, so a GIF is refused from `NSFW_SENSITIVE` on. */
+export async function prepareChatImageFile(
+  file: File | Blob,
+  scan = analyzeImageFile,
+  limit = file.type === "image/gif" ? NSFW_SENSITIVE : NSFW_BLOCK
+): Promise<PreparedChatMedia> {
   if (file.type && !file.type.startsWith("image/")) {
     throw new Error(t("Selected file is not an image."));
   }
-  const { block, retry } = await checkUploadImage(file, scan);
+  const { block, retry } = await checkUploadImage(file, scan, limit);
   if (block) throw Object.assign(new Error(block), { retry });
-  let dataUri = await compressPostImageFile(file, 1280, 0.82);
+  const keepGif = file.type === "image/gif" && file.size <= MAX_CHAT_MEDIA_PLAIN && typeof ImageDecoder !== "undefined";
+  let dataUri = keepGif ? await postImageDataUri(file) : await compressPostImageFile(file, 1280, 0.82);
   let decoded = dataUriToBytesAndMime(dataUri);
   if (!decoded || decoded.bytes.byteLength > MAX_CHAT_MEDIA_PLAIN) {
     dataUri = await compressPostImageFile(file, 860, 0.7);

@@ -214,14 +214,17 @@ export const NSFW_SENSITIVE_VIDEO = 0.6;
 export const isSensitiveScore = (score: number, video = false): boolean => score >= (video ? NSFW_SENSITIVE_VIDEO : NSFW_SENSITIVE);
 
 /** Upload image gate. `block` null = the image may be uploaded; otherwise the toast text explaining why not. Fails closed.
- * `retry` (only when the scan did not run): loads the scanner again; the image must then be checked again. */
+ * `retry` (only when the scan did not run): loads the scanner again; the image must then be checked again.
+ * `limit`: a lower score that refuses a GIF where it cannot be blurred (chats, comments). */
 export async function checkUploadImage(
   file: Blob,
   scan: (f: Blob) => Promise<ImageModerationResult> = analyzeImageFile,
+  limit = NSFW_BLOCK,
 ): Promise<{ block: string | null; score: number; retry?: () => Promise<boolean> }> {
   const res = await scan(file).catch(() => null);
   if (!res || res.unverified) return { block: t("The on-device scanner is unavailable, so this image cannot be verified."), score: 0, retry: scanRetry() };
   if (res.score >= NSFW_BLOCK) return { block: t("Image flagged for adult content."), score: res.score };
+  if (res.score >= limit) return { block: t("This GIF may be sensitive, and it cannot be blurred here."), score: res.score };
   return { block: null, score: res.score };
 }
 

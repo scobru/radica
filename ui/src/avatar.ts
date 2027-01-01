@@ -237,7 +237,7 @@ export async function compressPostImageFile(
 
 /** A post picture as a data: URI. A GIF keeps its bytes, so it stays animated, when the media contract takes it and this
  *  browser can scan its frames (`analyzeImageFile`); otherwise it becomes a still. */
-export function postImageDataUri(file: File): Promise<string> {
+export function postImageDataUri(file: File | Blob): Promise<string> {
   if (file.type !== "image/gif" || file.size > 768 * 1024 || typeof ImageDecoder === "undefined") return compressPostImageFile(file);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

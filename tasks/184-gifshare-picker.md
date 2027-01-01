@@ -205,7 +205,7 @@ above, including all of `main.ts` and `gifPicker.ts`; test has `ui/tests/`, `ui/
 - [x] [core] core-2: `analyzeImageFile` samples GIF frames; `sampleFrames`
 - [x] [core] core-3: `postImageDataUri` and the exported cap in `avatar.ts`; `mediaRefOf` refuses an oversize inline fallback
 - [x] [ui] ui-1: GIFShare tab, scanned tiles, states, download, footer in `gifPicker.ts`, with CSS and strings (after: core-1 to run; the interface is enough to start)
-- [ ] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
+- [x] [ui] ui-2: `main.ts`: both callers, `stageComposerFiles`, `#composer-gif-btn`; `index.html`, `modernLayoutUi.ts`, modern CSS (after: ui-1, core-3)
   > fail: `e2e/i18n.spec.ts:34` "every fixed text … is translated": `it index.html: GIF` (and de, es, fr, pt). The text of `#composer-gif-btn` and `#ml-comp-gif-btn` is not in the catalogues; passes on master. If a key is added, `i18nBuild.test.ts` goes from 3549 to 3550.
 - [x] [ui] ui-3: `updates.ts` entry (2027-01-01) and the `#guide-modal` item with its 5 translations (after: ui-2)
 - [x] [test] test-1: `tests/gifshare.test.ts`: the 4 key vectors; list order, caps, deleted, video, oversize and malformed entries; one shard failing vs all; preview with magic, without, truncated, empty; file with wrong hash, wrong size, unknown type; verdict thresholds. `sampleFrames` in `moderation.test.ts`; oversize inline fallback throws (after: core-1, core-2, core-3)
@@ -241,8 +241,8 @@ helper) with `NSFW_BLOCK`; a link -> added to the message text. `main.ts` `stage
 `image/gif` and for picks from GIFShare. Catalogue keys `GIF` (also fixes the i18n e2e failure), and the new toast. Update
 the `updates.ts` entry and the Guide item, in every language, to name the Messenger and the refusal.
 
-- [ ] [core] core-4: `checkUploadImage` limit, `prepareChatImageFile` keeps GIFs
-- [ ] [ui] ui-4: attach menu GIF, `stageChatImage` limit, comment limit, `GIF` key, texts (after: core-4)
+- [x] [core] core-4: `checkUploadImage` limit, `prepareChatImageFile` keeps GIFs
+- [x] [ui] ui-4: attach menu GIF, `stageChatImage` limit, comment limit, `GIF` key, texts (after: core-4)
 - [ ] [test] test-5: unit and e2e for requirements 10-12 (private chat and a group or room; animated bytes received unchanged; 50-80% refused in chat and comment, stock GIF and photo at 60% accepted); key counts; i18n e2e; docs and changelog (after: ui-4)
 
 ## Status

@@ -241,7 +241,7 @@ import { dmPeerOf } from "./conversationState.ts";
 import { MASK_BAD_WORDS_KEY, getUiLayout, initAutoTranslate, initFullWidth, initPreferences, initTheme, initUiLayout, isAutoTranslateEnabled, reapplyDurablePreferences } from "./preferences.ts";
 import { createAutoTranslateScheduler, summarizeAuthorBadges } from "./modernLayout.ts";
 import { announceLayoutSwitch, closeModernComposeModal, initModernLayoutUi, syncModernLayoutUi } from "./modernLayoutUi.ts";
-import { openGifPicker } from "./gifPicker.ts";
+import { openGifPicker, STOCK_GIF, stockGifFile } from "./gifPicker.ts";
 import { cleanWallets, validateWalletForSave, WALLET_KINDS, walletUri, type Wallets } from "./wallets.ts";
 import { mergeLoadedWalletInputs, PROFILE_EXTRA_LOGS, shouldPersistProfileField } from "./profileExtras.ts";
 import { draftTranslateHtml, initDraftTranslate } from "./composeTranslate.ts";
@@ -3055,7 +3055,8 @@ function stageCommentUrl(postId: string, url: string) {
   renderCommentStaging(postId);
 }
 
-async function stageCommentFile(postId: string, file: File) {
+/** `limit`: comments have no blur, so a GIF is refused from NSFW_SENSITIVE on. */
+async function stageCommentFile(postId: string, file: File, limit = file.type === "image/gif" ? NSFW_SENSITIVE : NSFW_BLOCK) {
   if (!file.type.startsWith("image/")) {
     showToast(t("Only image files are supported."), "error");
     return;
@@ -3065,11 +3066,11 @@ async function stageCommentFile(postId: string, file: File) {
     return;
   }
   commentPicks.set(postId, file);
-  const { block, retry } = await checkUploadImage(file);
+  const { block, retry } = await checkUploadImage(file, undefined, limit);
   if (commentPicks.get(postId) !== file) return;
   if (block) {
     return showRetryToast(block, retry, () => {
-      if (commentPicks.get(postId) === file) void stageCommentFile(postId, file);
+      if (commentPicks.get(postId) === file) void stageCommentFile(postId, file, limit);
     });
   }
   removeStagedCommentMedia(postId);
@@ -5328,7 +5329,7 @@ function bindPostCardListeners(container: HTMLElement) {
           getContract: gifShareContract,
           onSelect: (pick) => {
             if (typeof pick === "string") stageCommentUrl(pid, pick);
-            else void stageCommentFile(pid, pick);
+            else void stageCommentFile(pid, pick, NSFW_SENSITIVE);
           },
         });
       }
@@ -5641,7 +5642,6 @@ function scannerOffMsg(kind: "image" | "video" | "media"): string {
 }
 
 // TASK-124: at a custom domain the image checks and stock GIFs come over the node's WebSocket on first need.
-const STOCK_GIF = /^\.?\/?gifs\//;
 globalThis.addEventListener?.("radica:heavy", (e) => {
   const { container, state, progress } = (e as CustomEvent<{ container: string; state: string; progress?: number }>).detail;
   if (container === "assets" && state === "ready") {
@@ -5799,9 +5799,7 @@ async function stageComposerGif(pick: string | File) {
   }
   const seq = composerMediaSeq;
   try {
-    const res = await fetch(heavyUrl(pick));
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const file = new File([await res.blob()], pick.split("/").pop()!, { type: "image/gif" });
+    const file = await stockGifFile(pick);
     if (seq === composerMediaSeq) await stageComposerFiles([file]);
   } catch (err) {
     if (seq === composerMediaSeq) showToast(t("Failed to process image: {error}", { error: (err as Error)?.message || String(err) }), "error");

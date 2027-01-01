@@ -67,7 +67,9 @@ import {
   type ChatMediaItem,
 } from "./chatMedia.ts";
 import { createChatVoiceController } from "./chatVoiceController.ts";
-import { analyzeImageFile, maskProfanity, NSFW_BLOCK } from "./moderation.ts";
+import { openGifPicker, STOCK_GIF, stockGifFile } from "./gifPicker.ts";
+import type { GetContract } from "./gifshare.ts";
+import { analyzeImageFile, maskProfanity, NSFW_BLOCK, NSFW_SENSITIVE } from "./moderation.ts";
 import { bridgeDisplayName, isBridgeSender, maskedRelay, NET_NAMES, reactionTotal } from "./bridge.ts";
 import { freenet } from "./freenet.ts";
 import { escapeHtml, safeUrl, shortenKey } from "./html.ts";
@@ -99,6 +101,8 @@ const NOTES_NAME = msg("Notes");
 export interface MessengerDeps {
   rootEl: HTMLElement;
   pollNet: PollNet;
+  /** How the GIF picker reads GIFShare's public contracts. */
+  getContract: GetContract;
   isVisible?: () => boolean;
   getIdentity: () => UserIdentity | null;
   getAllPrivateRooms: () => PrivateRoom[];
@@ -446,7 +450,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   const vnoteRecSendBtn = rootEl.querySelector("#rm-vnote-rec-send") as HTMLButtonElement;
 
   let stagedMedia: PreparedChatMedia | null = null;
-  let chatImagePick: File | null = null; // the photo being checked; null once other media is staged or removed
+  let chatImagePick: object | null = null; // the photo being checked (or a stock GIF being fetched); null once other media is staged or removed
   let uploadingMedia = false;
   let editingMessageId: string | null = null;
   // Media tokens of the message being edited, kept so an edit never drops existing attachments.
@@ -2304,7 +2308,7 @@ export function createMessengerChat(deps: MessengerDeps) {
   };
 
   /** Check a picked, dropped or pasted photo and stage it, unless the conversation or the staged media changed meanwhile. */
-  const stageChatImage = async (file: File, busyText: string) => {
+  const stageChatImage = async (file: File, busyText: string, limit?: number) => {
     const conv = activeConvKey();
     chatImagePick = file;
     const stale = () => chatImagePick !== file || activeConvKey() !== conv;
@@ -2312,7 +2316,7 @@ export function createMessengerChat(deps: MessengerDeps) {
       if (stale()) return;
       try {
         deps.showToast(busyText, "info");
-        const prep = await prepareChatImageFile(file);
+        const prep = await prepareChatImageFile(file, undefined, limit);
         if (stale()) {
           if (prep.previewUrl) URL.revokeObjectURL(prep.previewUrl);
           return;
@@ -2326,6 +2330,27 @@ export function createMessengerChat(deps: MessengerDeps) {
       }
     };
     await run();
+  };
+
+  /** A GIF chosen for the conversation `conv`, where the picker was opened: dropped if another one is open now. */
+  const stageChatGif = async (pick: string | File, conv: string) => {
+    if (activeConvKey() !== conv || composerInputEl.disabled) return;
+    const busyText = t("Optimizing photo for Freenet…");
+    if (typeof pick !== "string") return stageChatImage(pick, busyText, NSFW_SENSITIVE);
+    if (!STOCK_GIF.test(pick)) {
+      composerInputEl.value += (composerInputEl.value ? "\n" : "") + pick;
+      composerInputEl.focus();
+      composerInputEl.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    const mine = (chatImagePick = {});
+    const stale = () => chatImagePick !== mine || activeConvKey() !== conv;
+    try {
+      const file = await stockGifFile(pick);
+      if (!stale()) await stageChatImage(file, busyText, NSFW_BLOCK); // ours: the scanner rates harmless ones over 50%
+    } catch (err: any) {
+      if (!stale()) deps.showToast(t("Failed to process image: {error}", { error: err.message || String(err) }), "error");
+    }
   };
 
   const finishVnoteRecord = async () => {
@@ -2615,6 +2640,9 @@ export function createMessengerChat(deps: MessengerDeps) {
       deps.markPickingFile?.(45000);
       fileImageEl.value = "";
       fileImageEl.click();
+    } else if (kind === "gif") {
+      const conv = activeConvKey();
+      if (conv && !composerInputEl.disabled) openGifPicker({ getContract: deps.getContract, onSelect: (pick) => void stageChatGif(pick, conv) });
     } else if (kind === "audio") {
       deps.markPickingFile?.(45000);
       fileAudioEl.value = "";

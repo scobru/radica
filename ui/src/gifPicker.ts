@@ -238,6 +238,16 @@ export const CURATED_GIFS: GifItem[] = [
   },
 ];
 
+/** A stock GIF's path, as `onSelect` gives it; any other string is a pasted link. */
+export const STOCK_GIF = /^\.?\/?gifs\//;
+
+/** A stock GIF as a file, for the places that publish their own copy. */
+export async function stockGifFile(path: string): Promise<File> {
+  const res = await fetch(heavyUrl(path));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return new File([await res.blob()], path.split("/").pop()!, { type: "image/gif" });
+}
+
 let activeModal: HTMLElement | null = null;
 
 const SHARE_BATCH = 12;
