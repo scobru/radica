@@ -147,6 +147,12 @@ test("storageKeys: registry invariants keep sensitive keys out of window.name an
     assert.equal(isHashSafeStorageKey(k), false, `${k} must never be hash-safe`);
   }
 
+  // TASK-172: the online dot's switch and key: kept, but only for this device
+  assert.equal(isSensitiveStorageKey("radica_presence_me"), true);
+  assert.equal(isHashSafeStorageKey("radica_presence_me"), false);
+  assert.equal(isDurableStorageKey("radica_presence_me"), true);
+  assert.equal(STORAGE_KEY_RULES.find((r) => r.prefix === "radica_presence_")?.perDevice, true);
+
   assert.equal(isHashSafeStorageKey("radica_profile_me"), true);
   assert.equal(isHashSafeStorageKey("radica_pinned_chats_me"), true);
   assert.equal(isDurableStorageKey("radica_pinned_chats_me"), true);

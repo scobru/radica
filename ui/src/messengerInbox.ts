@@ -23,6 +23,9 @@ import { renderIcon } from "./icons.ts";
 import { type PrivateRoom } from "./types.ts";
 import type { MessengerDeps } from "./messengerChat.ts";
 
+/** The green dot on the avatar of a plain direct message (TASK-172). */
+export const onlineDotHtml = () => `<span class="rm-online-dot" role="img" aria-label="${t("Online")}" title="${t("Online")}"></span>`;
+
 /** Preview of a join event: stored in English, shown with `t()`. */
 const JOINED = msg("joined the room");
 
@@ -540,6 +543,7 @@ export function createInbox(ctx: InboxCtx) {
                   </div>
                 `;
             } else if (c.type === "dm") {
+              const online = !!c.peerPk && c.peerPk !== me && freenet.isPeerOnline(c.peerPk);
               const fallback = generateDefaultAvatar(c.avatarFallbackSeed || "radica");
               avatarHtml = `
                   <div class="rm-conv-avatar-wrap">
@@ -547,6 +551,7 @@ export function createInbox(ctx: InboxCtx) {
                     <span class="rm-avatar-subbadge" title="${t("E2EE Direct Messages")}">
                       <svg viewBox="0 0 24 24" class="svg-icon" style="width:10px;height:10px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                     </span>
+                    ${online ? onlineDotHtml() : ""}
                   </div>
                 `;
             } else {

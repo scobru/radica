@@ -120,6 +120,18 @@ export const STEPS = [
     harness: true,
   },
   {
+    // TASK-172: the online dot between Alice and Bob, who follow each other: both on, B off, B on, A unfollows and follows
+    // again. Dots take up to a few minutes each (a beat a minute, 150 s to expire), hence the timeout
+    id: "e2e-presence",
+    title: "E2E: online dot (both on, switched off, unfollowed)",
+    cmd: [...HEADLESS_NO_FEDLINK, "--b", "--script", "ui/testnet/e2e/presence.mjs"],
+    script: "ui/testnet/e2e/presence.mjs",
+    timeoutMin: 25,
+    kind: "required",
+    needs: ["build", "tools", "desktop-build"],
+    harness: true,
+  },
+  {
     id: "e2e-call",
     title: "E2E: call A to B (libp2p, rtc-node)",
     cmd: [...HEADLESS_NO_FEDLINK, "--b", "--script", "ui/testnet/e2e/call.mjs"],

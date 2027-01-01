@@ -26,6 +26,7 @@ export const BEFORE_DM_SPLIT = LEGACY.log.slice(LEGACY.log.indexOf("004279a5303a
  *  under log v2 (b607b0a, 2026-11-20), so nothing older holds them. Only add a log here if no earlier build wrote it. */
 export function legacyFor(id: string): string[] {
   if (id.startsWith("feed:")) return LEGACY.feed;
+  if (id.startsWith("log:presence/")) return []; // TASK-172: a beat is worth nothing minutes later, never carried
   // Born under log v3: probe v3 and later only (nothing older wrote them).
   if (id.startsWith("log:ftcomments/") || id === "log:people" || id.startsWith("log:notices/")) {
     return LEGACY.log.slice(0, LEGACY.log.indexOf("8fcda219199793fe05925782cd973175af513834eb5b7d18f39dfe81b5508458") + 1);
