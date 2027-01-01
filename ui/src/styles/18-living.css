@@ -1,0 +1,149 @@
+/* Living posts (livingCard.ts): the leaves and the water button on a card, the composer's toggle and note, the tree's leaf */
+:root { --lv-dry-text: #854d0e; }
+[data-theme="dark"] { --lv-dry-text: #eab308; }
+
+.lv-leaf {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: var(--linfa-leaf-0);
+  stroke: none;
+}
+.lv-leaf .vein {
+  fill: none;
+  stroke: var(--card-bg);
+  stroke-width: 1.6;
+}
+.lv-leaf.dry {
+  fill: var(--linfa-autumn-1);
+  transform: rotate(95deg);
+}
+.lv-leaf.off {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-muted) 45%, transparent);
+  stroke-width: 1.8;
+}
+.lv-leaf.off .vein { stroke: none; }
+
+.lv-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 10px 0 2px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+.lv-strip b {
+  color: var(--primary);
+  font-weight: 650;
+}
+.lv-strip.dry b { color: var(--lv-dry-text); }
+.lv-strip .author-clickable {
+  cursor: pointer;
+  font-weight: 600;
+}
+.gram-card.wot-shielded .lv-strip { display: none; }
+.lv-days {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* a tinted card reaches past the column, so its colour does not stop at the avatar's edge */
+.gram-card.lv-dry,
+.gram-card.lv-risen {
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: 12px;
+}
+.gram-card.lv-risen { background: var(--primary-soft); }
+.gram-card.lv-dry { background: color-mix(in srgb, var(--linfa-autumn-1) 11%, transparent); }
+.gram-card.lv-dry .gram-caption { color: var(--text-muted); }
+
+.lv-up {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.action-btn.lv-water {
+  color: var(--primary);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lv-water[aria-disabled="true"] { cursor: default; }
+.action-btn.lv-water[aria-disabled="true"]:not(.done) { color: var(--text-muted); }
+.lv-drop-full { fill: currentColor; }
+
+/* composer */
+.composer-actions { flex-wrap: wrap; }
+.composer-actions > button { white-space: nowrap; }
+#living-toggle-btn[hidden] { display: none; }
+#living-toggle-btn[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+#living-toggle-btn[aria-pressed="true"] .lv-leaf { fill: currentColor; }
+#living-toggle-btn[aria-pressed="true"] .vein { stroke: var(--primary); }
+.lv-note {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--primary-soft);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.lv-note-title {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lv-note p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+}
+
+/* tree */
+.tree-life-leaf {
+  fill: var(--linfa-leaf-0);
+  stroke: var(--card-bg);
+  stroke-width: 1.4;
+}
+.tree-life-leaf.dry { fill: var(--linfa-autumn-1); }
+.tree-post-node:is(.matched, .selected) .tree-life-leaf {
+  stroke: var(--primary);
+  stroke-width: 2.4;
+}
+.tree-node:is(:hover, :focus-visible) .tree-life-leaf { filter: brightness(1.15); }
+.tree-life-vein {
+  fill: none;
+  stroke: var(--card-bg);
+  stroke-width: 1.2;
+  opacity: 0.8;
+}
+.tree-life-flower .tree-bloom-petal {
+  stroke: var(--linfa-heart);
+  stroke-width: 0.9;
+}
+.lv-insp {
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  background: var(--card-bg);
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+.lv-insp .lv-strip { margin: 0 0 4px; }
+.tree-insp-actions .action-btn.lv-water {
+  justify-content: center;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.tree-insp-actions .action-btn.lv-water[aria-disabled="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}

@@ -12,6 +12,7 @@ import { parseCommentReply, withCommentReply } from "./commentThread.ts";
 import { maskText, plainMentions, renderComment } from "./caption.ts";
 import { renderIcon } from "./icons";
 import { withBusy } from "./busy.ts";
+import { STAGES } from "./linfa.ts";
 import type { WebOfTrust } from "./wot.ts";
 
 /** main.ts state the block reads and writes: live getters/setters, the variables stay in main.ts. */
@@ -26,6 +27,7 @@ export interface PostActionsState {
 /** What the block needs from main.ts. */
 export interface PostActionsDeps {
   state: PostActionsState;
+  linfaTotalOf(pubkey: string): Promise<number | null>;
   formatTimeAgo(ts: number): string;
   getAuthorDisplayName(pubkey: string): string;
   getWebOfTrust(): WebOfTrust;
@@ -44,6 +46,7 @@ export interface PostActionsDeps {
 }
 
 let S: PostActionsState;
+let linfaTotalOf: PostActionsDeps["linfaTotalOf"];
 let formatTimeAgo: PostActionsDeps["formatTimeAgo"];
 let getAuthorDisplayName: PostActionsDeps["getAuthorDisplayName"];
 let getWebOfTrust: PostActionsDeps["getWebOfTrust"];
@@ -304,6 +307,28 @@ export async function toggleLikeFromCard(target: HTMLElement) {
     updateNotificationsBadge();
     if (communitiesModal && isOpen(communitiesModal)) renderCommunitiesPage();
   });
+}
+
+/** Water a living post: one a day, for good; nothing changes on screen until it is signed. */
+export async function waterFromCard(btn: HTMLElement): Promise<void> {
+  if (btn.getAttribute("aria-disabled") === "true") return void showToast(btn.title, "info");
+  if (!requireIdentity(t("water posts")) || !S.currentIdentity) return;
+  const me = S.currentIdentity.pubkey;
+  const { postId, author } = btn.dataset as { postId: string; author: string };
+  try {
+    await withBusy(btn, t("Watering…"), async () => {
+      const linfa = await linfaTotalOf(me);
+      if (linfa === null) return void showToast(t("Radica could not read your posts to count your Linfa. Try again in a moment."), "warning");
+      if (linfa < STAGES[1].at)
+        return void showToast(t("You need a little Linfa to water: your plant is still a seed. Reply to someone or publish a post, and it becomes a seedling."), "info");
+      if (await freenet.waterPost(author, postId)) showToast(t("Watered. You can water one post a day."), "info");
+      else showToast(t("You already watered a post today."), "info");
+    });
+  } catch (err) {
+    console.error("Failed to water post:", err);
+    showToast(t("Could not water this post."), "error");
+  }
+  renderTimeline(); // the single post view too
 }
 
 export async function toggleDislikeFromCard(btn: HTMLElement) {
@@ -609,7 +634,7 @@ export async function openSharePostModal(postId: string, authorPubkey: string) {
 
 export function initPostActions(deps: PostActionsDeps): void {
   S = deps.state;
-  ({ formatTimeAgo, getAuthorDisplayName, getWebOfTrust, isOpen, okToPublish, redrawCard, removeStagedCommentMedia, renderCommunitiesPage, renderSinglePostIfOpen, renderTimeline, requireIdentity, showMedia, updateNotificationsBadge, stagedCommentMedia, communitiesModal } = deps);
+  ({ linfaTotalOf, formatTimeAgo, getAuthorDisplayName, getWebOfTrust, isOpen, okToPublish, redrawCard, removeStagedCommentMedia, renderCommunitiesPage, renderSinglePostIfOpen, renderTimeline, requireIdentity, showMedia, updateNotificationsBadge, stagedCommentMedia, communitiesModal } = deps);
 
   sharePostModal = document.getElementById("share-post-modal") as HTMLElement | null;
   sharePostCloseBtn = document.getElementById("share-post-close-btn") as HTMLButtonElement | null;

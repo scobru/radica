@@ -44,3 +44,14 @@ test("cli feed: comments hide taken-back, hidden, blocked and reported ones; min
   assert.equal(postItem(4, p, "Alice", "hi", (t) => t, f).note, "2 comments");
   assert.match(postItem(4, p, "Alice", "hi", (t) => t, f).time, /^4\. 1970-01-01/);
 });
+
+test("cli feed: a living post that is gone or not checked yet is left out, mine too, unless it is /feed me", () => {
+  const posts = [post("a", "alive", 40), post("a", "withered", 30), post("me", "mine", 20), post("a", "checking", 10), post("a", "normal", 5)];
+  const state = { alive: "alive", withered: "withered", mine: "withered", checking: "checking" } as const;
+  const f = filter({ life: (p) => state[p.id as keyof typeof state] ?? null });
+  assert.deepEqual(visiblePosts(posts, f).map((p) => p.id), ["alive", "normal"]);
+  assert.deepEqual(visiblePosts(posts.filter((p) => p.author === "me"), f, true).map((p) => p.id), ["mine"]);
+  assert.match(postLine(1, posts[2], "Me", posts[2].caption, (t) => t, f), /\(withered\)$/);
+  // kept or not, a blocked author stays out
+  assert.deepEqual(visiblePosts(posts, { ...f, blocked: () => true }, true).map((p) => p.id), ["mine"]);
+});
