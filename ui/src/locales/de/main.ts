@@ -534,6 +534,8 @@ const main: Record<string, string> = {
   "Could not load messages.": "Nachrichten konnten nicht geladen werden.",
   "Report submitted": "Meldung gesendet",
   "Could not submit report: {error}": "Meldung konnte nicht gesendet werden: {error}",
+  "Modern layout (Beta) active — switch back to Classic anytime from Settings, the account menu, or the footer.": "Modernes Layout (Beta) aktiv — kehre jederzeit über Einstellungen, das Kontomenü oder die Fußzeile zum Klassischen Layout zurück.",
+  "Switched back to Classic layout.": "Zurück zum Klassischen Layout gewechselt.",
 };
 
 export default main;

@@ -411,12 +411,30 @@ export function syncModernLayoutUi(): void {
   }
 }
 
+export function announceLayoutSwitch(mode: UiLayoutMode): void {
+  if (mode === "modern") {
+    showToast(
+      t("Modern layout (Beta) active — switch back to Classic anytime from Settings, the account menu, or the footer."),
+      "info",
+    );
+  } else {
+    showToast(t("Switched back to Classic layout."), "info");
+  }
+}
+
 export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
   deps = d;
 
-  // Promo pill
+  // Promo pill & Updates teaser
   document.getElementById("modern-layout-try-btn")?.addEventListener("click", () => {
     setUiLayout("modern");
+    syncModernLayoutUi();
+    deps.onLayoutChanged?.("modern");
+  });
+  document.getElementById("updates-layout-try-btn")?.addEventListener("click", () => {
+    setUiLayout("modern");
+    const updatesModal = document.getElementById("updates-modal");
+    if (updatesModal) updatesModal.style.display = "none";
     syncModernLayoutUi();
     deps.onLayoutChanged?.("modern");
   });

@@ -60,7 +60,7 @@ export interface PreferencesDeps {
   /** stores and redraws */
   setRequestLevel(level: number): void;
   /** Optional Modern Layout (Beta) switched */
-  onUiLayout?(mode: UiLayoutMode): void;
+  onUiLayout?(mode: UiLayoutMode, userInitiated?: boolean): void;
   /** Auto-translate switched */
   onAutoTranslate?(on: boolean): void;
 }
@@ -251,19 +251,19 @@ export function getUiLayout(): UiLayoutMode {
   return parseUiLayout(safeStorage.getItem(UI_LAYOUT_KEY));
 }
 
-export function applyUiLayout(mode: UiLayoutMode, notify = true): void {
+export function applyUiLayout(mode: UiLayoutMode, notify = true, userInitiated = false): void {
   const messenger = typeof document !== "undefined" && document.body?.classList.contains("messenger-mode");
   if (typeof document !== "undefined") {
     if (isModernLayoutActive(mode, Boolean(messenger))) document.documentElement.setAttribute("data-ui", "modern");
     else document.documentElement.removeAttribute("data-ui");
   }
   if (uiLayoutSelect) uiLayoutSelect.value = mode;
-  if (notify && deps?.onUiLayout) deps.onUiLayout(mode);
+  if (notify && deps?.onUiLayout) deps.onUiLayout(mode, userInitiated);
 }
 
 export function setUiLayout(mode: UiLayoutMode): void {
   safeStorage.setItem(UI_LAYOUT_KEY, mode);
-  applyUiLayout(mode, true);
+  applyUiLayout(mode, true, true);
   if (deps) {
     deps.clearCards();
     deps.renderTimeline();
@@ -281,7 +281,17 @@ export function initUiLayout(): void {
       .then((m) => m.nodeGet("ui-layout"))
       .then((v) => {
         if ((v === "classic" || v === "modern") && safeStorage.getItem(UI_LAYOUT_KEY) === null) {
-          applyUiLayout(v, true);
+          applyUiLayout(v, true, false);
+        }
+      }, () => {});
+  }
+  if (safeStorage.getItem(UI_PROMO_DISMISSED_KEY) === null) {
+    void import("./delegate.ts")
+      .then((m) => m.nodeGet("ui-promo-dismissed"))
+      .then((v) => {
+        if (v === "1" && safeStorage.getItem(UI_PROMO_DISMISSED_KEY) === null) {
+          safeStorage.setItem(UI_PROMO_DISMISSED_KEY, "1");
+          deps?.onUiLayout?.(getUiLayout(), false);
         }
       }, () => {});
   }
@@ -293,6 +303,7 @@ export function isUiPromoDismissed(): boolean {
 
 export function dismissUiPromo(): void {
   safeStorage.setItem(UI_PROMO_DISMISSED_KEY, "1");
+  void import("./delegate.ts").then((m) => m.nodePut("ui-promo-dismissed", "1"), () => {});
 }
 
 export function isAutoTranslateEnabled(): boolean {
@@ -337,8 +348,7 @@ export function reapplyDurablePreferences() {
   if (savedAccent !== null) applyAccent(savedAccent);
   const savedWidth = safeStorage.getItem(FULLWIDTH_KEY);
   if (savedWidth === "1" || savedWidth === "0") applyFullWidth(savedWidth === "1");
-  const savedLayout = safeStorage.getItem(UI_LAYOUT_KEY);
-  if (savedLayout === "classic" || savedLayout === "modern") applyUiLayout(savedLayout, true);
+  applyUiLayout(getUiLayout(), true, false);
   const savedAutoTr = safeStorage.getItem(AUTO_TRANSLATE_KEY);
   if (savedAutoTr === "1" || savedAutoTr === "0") applyAutoTranslate(savedAutoTr === "1", true);
   const savedLang = safeStorage.getItem(READER_LANG_KEY);

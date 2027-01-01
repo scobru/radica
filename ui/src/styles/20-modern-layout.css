@@ -7,38 +7,89 @@
   display: none !important;
 }
 
-/* Classic-mode opt-in promo pill (dismissible, hidden in Modern & Messenger) */
+/* Classic-mode opt-in promo card (dismissible, hidden in Modern & Messenger) */
 .modern-layout-promo {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 9px 14px;
-  margin-bottom: 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card-bg);
+  gap: 10px 14px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border));
+  border-left: 4px solid var(--primary);
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
   color: var(--text-main);
   font-size: 0.84rem;
 }
 .modern-layout-promo[hidden],
 html[data-ui="modern"] .modern-layout-promo,
-body.messenger-mode .modern-layout-promo {
+body.messenger-mode .modern-layout-promo,
+html[data-ui="modern"] .updates-layout-teaser,
+body.messenger-mode .updates-layout-teaser {
   display: none !important;
 }
-.modern-layout-promo-text {
+.modern-layout-promo-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.modern-layout-promo-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
+  gap: 7px;
+  font-size: 0.9rem;
+  color: var(--text-main);
+}
+.modern-layout-promo-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.38;
+  color: var(--text-muted);
 }
 .modern-layout-promo-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+.ml-beta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+.updates-layout-teaser {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 42%, var(--border));
+  border-left: 4px solid var(--primary);
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.updates-layout-teaser-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-main);
 }
 
 /* Reveal Modern-only pieces strictly when active */
@@ -1031,6 +1082,8 @@ html[data-ui="modern"] body:not(.messenger-mode) #ml-dock-input {
 }
 
 @media (forced-colors: active) {
+  .modern-layout-promo,
+  .updates-layout-teaser,
   html[data-ui="modern"] .ml-dock-panel,
   html[data-ui="modern"] .ml-popover,
   html[data-ui="modern"] .ml-more-popover,

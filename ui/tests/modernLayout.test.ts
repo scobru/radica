@@ -160,6 +160,8 @@ test("modernLayout: index.html, CSS scoping, and dock Layer 3 / IME wiring are i
     "ui-layout-select",
     "auto-translate-toggle",
     "modern-layout-promo",
+    "updates-layout-teaser",
+    "updates-layout-try-btn",
     "ml-composer-anchor",
     "ml-compose-modal",
     "ml-chat-dock",
@@ -176,6 +178,7 @@ test("modernLayout: index.html, CSS scoping, and dock Layer 3 / IME wiring are i
 
   const css = readStyleCss();
   assert.match(css, /\.ml-only\s*\{\s*display:\s*none\s*!important;/);
+  assert.match(css, /\.ml-beta-pill\s*\{/);
   assert.match(css, /html\[data-ui="modern"\] body:not\(\.messenger-mode\)/);
 
   const uiSrc = read("../src/modernLayoutUi.ts");

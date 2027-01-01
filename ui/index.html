@@ -227,7 +227,13 @@
         </div>
         <a id="feed-search-freenet" class="feed-search-freenet" target="_blank" rel="noopener noreferrer" hidden>Search all of Freenet</a>
         <div id="modern-layout-promo" class="modern-layout-promo messenger-hide" role="region" aria-label="New layout preview" hidden>
-          <span class="modern-layout-promo-text">✨ <span>Try the new layout (Beta) — cleaner feed, unified composer &amp; quick chat dock.</span></span>
+          <div class="modern-layout-promo-copy">
+            <div class="modern-layout-promo-title">
+              <span class="ml-beta-pill">Beta</span>
+              <strong>Try the new Radica layout</strong>
+            </div>
+            <p class="modern-layout-promo-desc">Cleaner feed, unified composer, quick chat dock &amp; optional on-device auto-translate. Switch back to Classic anytime.</p>
+          </div>
           <div class="modern-layout-promo-actions">
             <button type="button" class="btn-primary btn-sm" id="modern-layout-try-btn">Try it</button>
             <button type="button" class="btn-secondary btn-sm" id="modern-layout-dismiss-btn" title="Dismiss" aria-label="Dismiss new layout notice">✕</button>
@@ -1571,6 +1577,7 @@
             <span class="btn-icon-text">
               <svg viewBox="0 0 24 24" class="svg-icon icon-sm" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="3" x2="8" y2="21"/><line x1="16" y1="3" x2="16" y2="21"/></svg>
               <span>Interface Layout</span>
+              <span class="ml-beta-pill">Beta</span>
             </span>
           </h4>
           <p>Choose between the Classic layout and the optional Modern layout (Beta). You can switch back anytime without losing anything.</p>
@@ -2417,6 +2424,13 @@
         </div>
 
         <div id="updates-news-tab-content">
+          <div id="updates-layout-teaser" class="updates-layout-teaser messenger-hide">
+            <div class="updates-layout-teaser-text">
+              <span class="ml-beta-pill">Beta</span>
+              <span>Try the new Radica layout</span>
+            </div>
+            <button type="button" class="btn-primary btn-xs" id="updates-layout-try-btn">Try it</button>
+          </div>
           <div id="updates-support-teaser" style="margin-bottom: 14px; padding: 10px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
             <div style="font-size: 0.85rem;">
               <span>🌱 <b>Support Radica</b>: why it matters and where the money goes</span>

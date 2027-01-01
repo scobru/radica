@@ -238,7 +238,7 @@ import {
 import { dmPeerOf } from "./conversationState.ts";
 import { MASK_BAD_WORDS_KEY, getUiLayout, initAutoTranslate, initFullWidth, initPreferences, initTheme, initUiLayout, isAutoTranslateEnabled, reapplyDurablePreferences } from "./preferences.ts";
 import { createAutoTranslateScheduler, summarizeAuthorBadges } from "./modernLayout.ts";
-import { closeModernComposeModal, initModernLayoutUi, syncModernLayoutUi } from "./modernLayoutUi.ts";
+import { announceLayoutSwitch, closeModernComposeModal, initModernLayoutUi, syncModernLayoutUi } from "./modernLayoutUi.ts";
 import { openGifPicker } from "./gifPicker.ts";
 import { cleanWallets, validateWalletForSave, WALLET_KINDS, walletUri, type Wallets } from "./wallets.ts";
 import { mergeLoadedWalletInputs, PROFILE_EXTRA_LOGS, shouldPersistProfileField } from "./profileExtras.ts";
@@ -9681,10 +9681,11 @@ initPreferences({
       scheduleSyncMobileViewport();
     }
   },
-  onUiLayout: () => {
+  onUiLayout: (mode, userInitiated) => {
     syncModernLayoutUi();
     cardCache.clear();
     renderTimeline();
+    if (userInitiated) announceLayoutSwitch(mode);
   },
   onAutoTranslate: (on) => {
     if (!on) autoTranslateScheduler.reset();
