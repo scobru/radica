@@ -1135,6 +1135,8 @@ const staticTexts: Record<string, string> = {
   "More places": "Mais seções",
   "Plant post (n)": "Plantar post (n)",
   "Recent · All": "Recentes · Todos",
+  "Explore": "Explorar",
+  "Search Radica": "Buscar no Radica",
 };
 
 export default staticTexts;

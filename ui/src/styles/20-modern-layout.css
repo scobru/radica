@@ -216,13 +216,13 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
 
   html[data-ui="modern"] body:not(.messenger-mode) .ml-more-popover:not([hidden]) {
     display: flex !important;
+    position: fixed;
+    z-index: 200;
     flex-direction: column;
     gap: 10px;
-    left: 0;
-    top: 390px;
     width: 268px;
     padding: 12px;
-    max-height: calc(100dvh / var(--ui-zoom, 1) - 120px);
+    max-height: calc(100dvh - 32px);
     overflow-y: auto;
   }
   html[data-ui="modern"] body:not(.messenger-mode) .ml-more-group-title {
@@ -447,9 +447,10 @@ html[data-ui="modern"] body:not(.messenger-mode) .ml-scope-plus-btn {
   font-weight: 600;
   cursor: pointer;
 }
-html[data-ui="modern"] body:not(.messenger-mode) .ml-scope-plus-btn:hover {
-  background: var(--btn-secondary-bg);
-  color: var(--text-main);
+html[data-ui="modern"] body:not(.messenger-mode) .ml-scope-plus-btn:hover,
+html[data-ui="modern"] body:not(.messenger-mode) .ml-scope-plus-btn.active {
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 html[data-ui="modern"] body:not(.messenger-mode) .ml-filter-btn {
   display: inline-flex;
@@ -497,6 +498,11 @@ html[data-ui="modern"] body:not(.messenger-mode) #ml-scope-more-popover button {
 }
 html[data-ui="modern"] body:not(.messenger-mode) #ml-scope-more-popover button:hover {
   background: var(--btn-secondary-bg);
+}
+html[data-ui="modern"] body:not(.messenger-mode) #ml-scope-more-popover button.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
 }
 html[data-ui="modern"] body:not(.messenger-mode) .ml-filter-popover:not([hidden]) {
   width: 260px;

@@ -41,6 +41,7 @@ export interface ModernLayoutUiDeps {
   hideAuthorWithToast(pk: string): void;
   okToPublish(text: string): Promise<boolean>;
   openChatWithPeer(peer: string): void;
+  openMyProfile(): void;
   onLayoutChanged?(mode: UiLayoutMode): void;
 }
 
@@ -58,10 +59,11 @@ let dockLastIncomingId: string | null = null;
 let composeModalOpen = false;
 
 export function closeModernComposeModal(): void {
-  if (!composeModalOpen) return;
   const modal = document.getElementById("ml-compose-modal");
+  const isVisible = !!modal && modal.style.display !== "none";
+  if (!composeModalOpen && !isVisible) return;
   const anchor = document.getElementById("ml-composer-anchor");
-  const card = document.querySelector<HTMLElement>(".composer-card");
+  const card = document.querySelector<HTMLElement>("#ml-compose-modal-body .composer-card");
   if (card && anchor?.parentElement) {
     anchor.parentElement.insertBefore(card, anchor.nextSibling);
   }
@@ -185,6 +187,9 @@ function syncFilters(): void {
   const { label: text, filtered } = formatFilterChipLabel(sort, cat, (k) => t(k));
   if (label) label.textContent = text;
   btn?.classList.toggle("is-filtered", filtered);
+  document.getElementById("ml-scope-more-btn")?.classList.toggle("active", scope === "saved" || scope === "myposts");
+  document.getElementById("ml-scope-saved-item")?.classList.toggle("active", scope === "saved");
+  document.getElementById("ml-scope-myposts-item")?.classList.toggle("active", scope === "myposts");
   document.querySelectorAll<HTMLButtonElement>("[data-ml-sort]").forEach((b) => {
     const active = b.dataset.mlSort === sort;
     b.classList.toggle("active", active);
@@ -460,7 +465,7 @@ export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
     if (s && s.offsetParent) s.focus();
     else document.getElementById("global-search-btn")?.click();
   });
-  document.getElementById("ml-rail-profile-btn")?.addEventListener("click", () => document.getElementById("sidebar-avatar")?.click());
+  document.getElementById("ml-rail-profile-btn")?.addEventListener("click", () => deps.openMyProfile());
   document.getElementById("ml-rail-compose-btn")?.addEventListener("click", () => openModernComposeModal());
   document.getElementById("ml-compose-close-btn")?.addEventListener("click", () => closeModernComposeModal());
   document.getElementById("ml-compose-modal")?.addEventListener("click", (e) => {
@@ -476,6 +481,19 @@ export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
       e.stopImmediatePropagation();
       renderMorePopover();
       togglePopover("ml-more-popover", "rail-more-btn");
+      const pop = document.getElementById("ml-more-popover");
+      const btn = e.currentTarget as HTMLElement;
+      if (pop && !pop.hidden) {
+        const rect = btn.getBoundingClientRect();
+        const popW = 268;
+        const left = Math.max(8, Math.min(rect.right + 8, window.innerWidth - popW - 12));
+        pop.style.left = `${left}px`;
+        pop.style.right = "auto";
+        const popH = Math.min(pop.scrollHeight || 360, window.innerHeight - 32);
+        const top = Math.max(16, Math.min(rect.top, window.innerHeight - popH - 16));
+        pop.style.top = `${top}px`;
+        pop.style.bottom = "auto";
+      }
     },
     true,
   );
@@ -696,7 +714,8 @@ export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
   // Escape closes popovers or Quick Compose modal cleanly
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (composeModalOpen) {
+    const modal = document.getElementById("ml-compose-modal");
+    if (composeModalOpen || (!!modal && modal.style.display !== "none")) {
       e.stopPropagation();
       closeModernComposeModal();
       return;

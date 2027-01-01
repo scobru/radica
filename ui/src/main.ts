@@ -3307,6 +3307,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
   const sharedGone = !!shared && living.isGone(shared);
 
   const trKey = `${post.author}:${post.id}`;
+  const isModernUi = getUiLayout() === "modern";
   const trReverted = autoTranslateScheduler.isReverted(trKey);
   const badgeSummary = summarizeAuthorBadges({
     trustTier: authorTrust.tier,
@@ -3335,7 +3336,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
     pohProviderBadgesHtml(post.author),
     anteBadgeHtml(post.author),
   ].filter(Boolean).join("");
-  const mlBadgeHtml = badgeSummary.count > 0
+  const mlBadgeHtml = isModernUi && badgeSummary.count > 0
     ? `<span class="ml-badge-wrap ml-only"><button type="button" class="ml-badge-pill" aria-expanded="false" aria-label="${t("Verified proofs")}" title="${t("Verified proofs")}">${renderIcon("shield", { className: "icon-xs" })}<span>${badgeSummary.count}</span></button><span class="ml-badge-popover" hidden><b>${t("Verified on this device")}</b>${badgeSummary.items.map((it) => `<span>${escapeHtml(it.label)}</span>`).join("")}</span></span>`
     : "";
   const subMetaHtml = renderPostSubMetaHtml({
@@ -3450,8 +3451,8 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             const { html, card } = renderPost(own, getAuthorDisplayName);
             const from = html ? translatableFrom(own) : null;
             const translated = postTranslations.get(trKey);
-            const inlineTr = getUiLayout() === "modern" && Boolean(translated) && !trReverted;
-            const topTr = from
+            const inlineTr = isModernUi && Boolean(translated) && !trReverted;
+            const topTr = isModernUi && from
               ? `<div class="ml-translate-bar ml-only">${
                   translated === ""
                     ? `<span>${t(TRANSLATING)}</span>`
@@ -3460,7 +3461,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
                       : `<button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${t("Translate from {lang}", { lang: LANGS[from] })}</button>`
                 }</div>`
               : "";
-            const translate = from
+            const translate = !isModernUi && from
               ? `<button type="button" class="translate-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" data-from="${from}">${translated === "" ? t(TRANSLATING) : translated ? t("Hide translation") : t("Translate from {lang}", { lang: LANGS[from] })}</button>` +
                 (translated ? `<p class="gram-translation">${escapeHtml(translated)}</p>` : "")
               : "";
@@ -3491,7 +3492,7 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
             <span><span class="action-count">${repostCount}</span><span class="action-label"> ${tn(repostCount, "Repost", "Reposts")}</span></span>
           </button>
           ${
-            !parseBoardPostCaption(caption)
+            isModernUi && !parseBoardPostCaption(caption)
               ? `<button class="action-btn save-post-btn ml-quick-save-btn ml-only ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-label="${saved ? t("Remove from Saved") : t("Save")}" aria-pressed="${saved}">
             <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
           </button>`
@@ -9711,6 +9712,7 @@ initModernLayoutUi({
   hideAuthorWithToast,
   okToPublish,
   openChatWithPeer: (peer) => openChatWithPeer(peer, true, false),
+  openMyProfile: () => showProfilePage(profilePage.hidden),
   onLayoutChanged: () => {
     cardCache.clear();
     renderTimeline();
