@@ -40,6 +40,7 @@ export const STORAGE_KEY_RULES: readonly StorageKeyRule[] = [
   { prefix: "radica_secret_burned_", sensitive: true, durable: true },
   { prefix: "radica_secret_failed_", sensitive: true, durable: true, perDevice: true },
   { prefix: "radica_secret_device_", sensitive: true, durable: true, perDevice: true }, // restored with the sessions it made; never in a backup file
+  { prefix: "radica_presence_", sensitive: true, durable: true, perDevice: true }, // presence.ts: this device's presence key and who was given it; never in a backup file
   { prefix: "radica_profile_extras_", sensitive: true, durable: true },
   { prefix: "radica_hidden_users", sensitive: true, durable: true },
   { prefix: "radica_hidden_spore_stations", sensitive: true, durable: true },

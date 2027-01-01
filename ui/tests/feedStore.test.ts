@@ -975,3 +975,53 @@ describe("FeedStore: frozen old comments and likes", () => {
     assert.ok((await r.store.getFeed(owner.pubkey)).posts.p1.comments[r.key], "and readers still do");
   });
 });
+
+describe("FeedStore: who a person follows, or not known yet (TASK-172)", () => {
+  it("unknown until the network answered; no feed counts as following nobody; my own follows are the stored ones", async () => {
+    const [me, peer] = [makeIdentity(31), makeIdentity(32)];
+    const storage = makeStorage();
+    let answer: string | null | Error = new Error("timeout");
+    const store = new FeedStore({
+      storage,
+      net: {
+        getText: async () => {
+          if (answer instanceof Error) throw answer;
+          return answer;
+        },
+        push: async () => {},
+        liveAge: () => null,
+        liveIds: () => [],
+      },
+      isConnected: () => true,
+      me: () => me.pubkey,
+      onPeerProfile: () => {},
+      onChanged: () => {},
+      yieldToMain: async () => {},
+    });
+    const feedOf = async (who: UserIdentity, following: string[], at: number) =>
+      JSON.stringify({ owner: who.pubkey, posts: {}, following, following_updated_at: at, following_v: 3, following_sig: await who.sign(followingMsg3(who.pubkey, at, following)) });
+
+    storage.setItem(`freenet_feed_${peer.pubkey}`, await feedOf(peer, [me.pubkey], 1));
+    assert.deepEqual([store.followingKnown(peer.pubkey), store.hasRead(peer.pubkey)], [undefined, false], "stored earlier is not read this session");
+    await store.refresh(peer.pubkey, true);
+    assert.deepEqual([store.followingKnown(peer.pubkey), store.hasRead(peer.pubkey)], [undefined, false], "a timeout is not an answer");
+    assert.deepEqual(store.followingOf(peer.pubkey), []);
+
+    answer = await feedOf(peer, [me.pubkey], 2);
+    await store.refresh(peer.pubkey, true);
+    assert.deepEqual([store.followingKnown(peer.pubkey), store.hasRead(peer.pubkey)], [[me.pubkey], true]);
+    await store.applyChange(peer.pubkey, { state: await feedOf(peer, [], 3) });
+    assert.deepEqual(store.followingKnown(peer.pubkey), [], "a later unfollow arrives by itself");
+
+    const nobody = makeIdentity(33).pubkey;
+    answer = null;
+    await store.refresh(nobody, true);
+    assert.deepEqual([store.followingKnown(nobody), store.hasRead(nobody)], [[], true], "no such feed");
+
+    answer = await feedOf(me, [peer.pubkey], 4);
+    await store.refresh(me.pubkey, true);
+    assert.deepEqual(store.followingKnown(me.pubkey), [peer.pubkey]);
+    storage.setItem(`freenet_feed_${me.pubkey}`, await feedOf(me, [], 5)); // unfollowed here, not sent yet
+    assert.deepEqual(store.followingKnown(me.pubkey), []);
+  });
+});

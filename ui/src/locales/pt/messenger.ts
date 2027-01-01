@@ -237,6 +237,12 @@ const messenger: Record<string, string> = {
   "Disappearing messages set to {ttl}": "Mensagens temporárias definidas para {ttl}",
   "Signal Crisp palette enabled": "Paleta Signal Crisp ativada",
   "Radici Warm palette enabled": "Paleta Radici Warm ativada",
+
+  // Online dot (TASK-172)
+  "Online": "Online",
+  "Show when I'm online": "Mostrar quando estou online",
+  "Only people who follow you back and have a chat with you see it. You see theirs only while this is on.": "Só vê quem segue você e você também segue, se vocês têm um chat. Você só vê os outros enquanto estiver ativado.",
+  "Could not save: {error}": "Não foi possível salvar: {error}",
 };
 
 export default messenger;

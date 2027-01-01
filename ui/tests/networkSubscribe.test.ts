@@ -225,6 +225,28 @@ function liveWithoutSubscribe(net: InstanceType<typeof FreenetNetwork>, id: stri
   return () => ((on = false), bad);
 }
 
+// first in this file: network.ts prints the first Subscribe failure of a session only
+test("a node error naming a presence log is not printed: the copied console would name it (TASK-172)", async () => {
+  const [beat, other] = [`log:presence/${hex()}`, `log:inbox/${hex()}`];
+  const { net, insts: [beatInst, otherInst] } = await setup(beat, other);
+  const missing = `log:presence/${hex()}`;
+  const missingInst = (await contractKey(missing as never)).encode();
+  const lines: string[] = [];
+  const real = { warn: console.warn, debug: console.debug, error: console.error, log: console.log };
+  for (const k of Object.keys(real) as (keyof typeof real)[]) console[k] = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+  try {
+    for (const inst of [beatInst, otherInst]) node.failSubscribeOnce.add(inst);
+    await within(net.getText(beat as never, true));
+    await within(net.getText(other as never, true));
+    await within(net.getText(missing as never, true)).catch(() => {});
+    await sleep(40);
+  } finally {
+    Object.assign(console, real);
+  }
+  assert.ok(lines.some((l) => l.includes(otherInst)), "other errors still show");
+  for (const inst of [beatInst, missingInst]) assert.deepEqual(lines.filter((l) => l.includes(inst)), []);
+});
+
 test("getText of an existing contract: one explicit Subscribe, after its GET was answered; live only from then on", async () => {
   const id = `log:inbox/${hex()}`;
   const { net, insts: [inst] } = await setup(id);

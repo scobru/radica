@@ -571,6 +571,29 @@ html[data-fullwidth="true"] #chat-modal #rm-btn-fullwidth {
   color: var(--rm-accent);
 }
 
+/* Online dot (TASK-172). Its border is a ring cut out of the avatar, so it is always the colour of the row or header behind,
+   hover and active included. */
+#chat-modal #rm-header-avatar-slot {
+  position: relative;
+  flex-shrink: 0;
+}
+
+#chat-modal .rm-online-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--rm-online);
+  forced-color-adjust: none;
+}
+
+#chat-modal :is(.rm-conv-avatar, .rm-header-avatar):has(~ .rm-online-dot) {
+  -webkit-mask-image: radial-gradient(circle at calc(100% - 6px) 6px, transparent 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at calc(100% - 6px) 6px, transparent 7.5px, #000 8px);
+}
+
 #chat-modal .rm-avatar-subbadge.comm-dot {
   color: var(--rm-amber-comm);
 }
@@ -3485,6 +3508,29 @@ html[data-theme="light"] #chat-modal .rm-msg-row.theirs .rm-msg-ttl-tag.urgent {
   color: var(--rm-text-secondary);
 }
 
+#chat-modal .rm-presence-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#chat-modal #rm-presence-desc {
+  max-width: 210px;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  white-space: normal;
+  color: var(--rm-text-muted);
+}
+
+#chat-modal .rm-presence-item .rm-presence-check {
+  color: var(--rm-accent);
+}
+
+#chat-modal .rm-presence-item[aria-checked="false"] .rm-presence-check {
+  visibility: hidden;
+}
+
 #chat-modal .rm-menu-item.active .svg-icon {
   color: var(--rm-accent);
 }
@@ -4798,6 +4844,15 @@ progress.cm-vnote-ring {
       top: 3px;
       right: calc(50% - 27px);
       border: 2px solid var(--rm-bg-inbox);
+    }
+    /* the unread count takes the top right corner here */
+    #chat-modal .rm-compact .rm-conv-item.unread .rm-online-dot {
+      right: auto;
+      left: 0;
+    }
+    #chat-modal .rm-compact .rm-conv-item.unread .rm-conv-avatar:has(~ .rm-online-dot) {
+      -webkit-mask-image: radial-gradient(circle at 6px 6px, transparent 7.5px, #000 8px);
+      mask-image: radial-gradient(circle at 6px 6px, transparent 7.5px, #000 8px);
     }
   }
 }

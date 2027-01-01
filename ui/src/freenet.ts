@@ -56,9 +56,10 @@ import { createVisoLookup } from "./visoLookup.ts";
 import { cleanWallets, type Wallets } from "./wallets.ts";
 import { CURRENT, BEFORE_DM_SPLIT } from "./legacy.ts";
 import { explorePeerKeys } from "./circleMode.ts";
-import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
+import { dedupeChat, directoryWeights, laneSample, foldHiddenCommunities, foldBlocklist, foldReports, foldReportedMedia, foldDismissed, foldDismissedNotifs, foldInboxUpTo, foldReadNotifs, foldReportQueue, foldHandledReports, foldAiHolds, type ReportedItem, type HandledReportItem, foldChat, foldChatHides, foldChatRead, dmRefStamps, foldCommunities, canEditCommunity, assertCommunityDesc, foldRoom, hasLeftRoom, isPostDeletedInCommunity, keepNewest, foldCommentLikes, foldPostDislikes, foldEventRsvps, type RsvpStatus, foldPostEdits, foldHandles, normalizeHandle, RESERVED_HANDLES, compactLog, foldMigrationNotice, foldPresenceKeys, type MigrationNotice, isDmEntry, deviceKeyTimes, revokedDeviceKeys, DEVICE_HEARTBEAT_MS, SECRET_DEVICE_TTL_MS, foldSupporterTokens, foldGhostkeyBundles, foldPohProofs, foldDelegationProofs, type LogEntry } from "./logfold.ts";
 import { LogStore } from "./logStore.ts";
 import { FeedStore } from "./feedStore.ts";
+import { createPresence, PRESENCE_TICK_MS, type Standing } from "./presence.ts";
 import { OldChats } from "./oldChats.ts";
 import { foldLegacyRemoved, keepOwnOldRecords, LegacySnapshot } from "./legacySnapshot.ts";
 import { verifyFeedProfile } from "./feedVerify.ts";
@@ -218,7 +219,7 @@ export class FreenetClient {
   private isConnected = false;
   public connectError = "";
   private net = new FreenetNetwork((id, change) =>
-    void (id.startsWith("mail:") ? this.mailChanged(id.slice(5), change) : id.startsWith("feed:") ? this.feedChanged(id.slice(5), change ?? {}) : this.logChanged(id.slice(4), change ?? {}))
+    void (id.startsWith("mail:") ? this.mailChanged(id.slice(5), change) : id.startsWith("feed:") ? this.feedChanged(id.slice(5), change ?? {}) : id.startsWith("log:presence/") ? this.presence.changed(id.slice("log:presence/".length), change) : this.logChanged(id.slice(4), change ?? {}))
   );
   /** Viso identity contracts, one lookup per persona for the session whoever asks (badges, profiles, ante, GhostKey). */
   private visoLookup = createVisoLookup((pk) => this.net.visoIdentity(pk));
@@ -339,6 +340,27 @@ export class FreenetClient {
     },
     onChanged: () => this.notifyListeners(),
   });
+  /** Online dot (TASK-172): what decides is in presence.ts, its reads and writes are below (`presenceStanding`...). */
+  private presence = createPresence({
+    store: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
+    persist: () => {
+      localStorage.flush();
+      return durable.flush();
+    },
+    me: () => this.me,
+    hiddenFor: () => (this.hiddenAt ? Date.now() - this.hiddenAt : 0),
+    connected: () => this.isConnected,
+    settled: () => this.presenceSettled(),
+    peers: () => this.storedChatPeers(),
+    standing: (peer) => this.presenceStanding(peer),
+    sendKey: (peer, key, slot, allowed, onPushed) => this.sendPresenceKey(peer, key, slot, allowed, onPushed),
+    keysOf: (peer) => this.presenceKeysOf(peer),
+    push: (log, entries) => this.net.push(`log:${log}`, { entries }), // not through LogStore: a beat is never stored or queued
+    read: async (log) => (await this.net.get<{ entries?: Record<string, LogEntry> }>(`log:${log}`))?.entries ?? null,
+    liveAge: (log) => this.net.liveAge(`log:${log}`),
+    verified: (log, entries) => this.logs.verified(log, entries),
+  });
+  private hiddenAt = globalThis.document?.hidden ? Date.now() : 0;
   private privateRooms = new PrivateRoomManager({
     storage: {
       getItem: (k) => localStorage.getItem(k),
@@ -395,6 +417,12 @@ export class FreenetClient {
       const message = await acceptMeshPacket(raw, this.me, (pk) => this.blockedBy(this.me).has(pk));
       if (message) this.handlePeerEvent({ type: "chat", message });
     });
+
+    globalThis.document?.addEventListener("visibilitychange", () => {
+      this.hiddenAt = document.hidden ? Date.now() : 0;
+      if (!document.hidden) this.presenceTick();
+    });
+    globalThis.addEventListener?.("pagehide", () => this.presence.close());
 
     if (import.meta.hot) {
       import.meta.hot.on("radica:peer-event", (data: any) => {
@@ -891,7 +919,13 @@ export class FreenetClient {
       this.pendingDmRefs.clear();
       this.ownInboxLastPoll = 0;
     }
+    const switched = this.me !== identity.pubkey;
     this.me = identity.pubkey;
+    if (switched) {
+      this.presenceAsked.clear();
+      this.presenceOpened.clear();
+      this.presence.reset();
+    }
     restoreOwnProfileExtras(localStorage, identity.pubkey);
     if (this.isNearbyVisible()) this.setNearbyVisible(true);
     for (const c of Object.values(readContactCards(localStorage, this.me)))
@@ -912,12 +946,15 @@ export class FreenetClient {
       this.notifyListeners();
     }, () => {});
     this.privateRooms.startRestore();
-    this.secretReady = durable.start(identity.pubkey).then(() => {
+    this.presenceRestored = false;
+    const ready = (this.secretReady = durable.start(identity.pubkey).then((complete) => {
+      if (this.secretReady === ready) this.presenceRestored = complete;
       const notifChanged = this.reconcileLocalNotifications(identity.pubkey);
       this.selfHealInboxWatermarks();
       if (restoreOwnProfileExtras(localStorage, identity.pubkey) || notifChanged) this.notifyListeners();
       return this.restoreSecretFromNode();
-    });
+    }));
+    this.startPresence();
     this.joinedReady = this.restoreJoined();
     void this.publishOwnCommunities(identity.pubkey);
   }
@@ -2063,6 +2100,7 @@ export class FreenetClient {
       this.reconcileLocalNotifications(this.me);
       for (const roomId of rooms) this.applyDm(roomId);
       this.deliverCallSignals();
+      this.presenceTick();
     } else if (name === PEOPLE_LOG || name === "directory") {
       for (const e of [...entries].sort((a, b) => a.ts - b.ts)) {
         try {
@@ -2983,6 +3021,121 @@ export class FreenetClient {
     return { text, enc_pub: identity.encPub, to_enc_pub: toEncPub, ...(others.length ? { copies } : {}) };
   }
 
+  /** The plaintext of `b`, the body of entry `e`, sealed with `sealDirect`: from the copy for one of my keys, else from `text`. */
+  private async openDirect(identity: UserIdentity, e: LogEntry, b: any): Promise<string> {
+    const mine = [identity.encPub, ...(await readEncPubs())];
+    const k = mine.find((x) => b.copies?.[x]);
+    return k && b.enc_pub
+      ? decryptDirectMessage(identity.secretKey, b.enc_pub, b.copies[k])
+      : decryptDirectMessage(identity.secretKey, e.author === identity.pubkey ? b.to_enc_pub : b.enc_pub, b.text);
+  }
+
+  // ---- Online dot (TASK-172, presence.ts) ----
+
+  private presenceTimer: ReturnType<typeof setInterval> | undefined;
+  /** What the node kept for this persona is back (who I hid included). */
+  private presenceRestored = false;
+  private presenceAsked = new Map<string, number>(); // feed owner -> when read for the dot
+  private presenceOpened = new Map<string, string>(); // `presence_key` entry signature -> the key in it, "" unreadable
+
+  /** "Show when I'm online" for this persona on this device. Off by default. */
+  public presenceOn(): boolean {
+    return this.presence.isOn();
+  }
+
+  /** Resolves once saved; does not wait for the network. */
+  public async setPresenceOn(on: boolean): Promise<void> {
+    if (!this.me) throw new Error(t("Sign in first"));
+    this.presence.setOn(on);
+    localStorage.flush();
+    void durable.flush().catch(() => {});
+  }
+
+  /** Whether `peer` is online now. False while my own switch is off, and for anyone not eligible or not known to be. */
+  public isPeerOnline(peer: string): boolean {
+    return this.presence.isOnline(peer);
+  }
+
+  /** Runs when the switch or the set of online peers changes; returns how to stop. */
+  public onPresenceChange(cb: () => void): () => void {
+    return this.presence.onChange(cb);
+  }
+
+  private startPresence(): void {
+    if (this.presenceTimer) return;
+    this.presenceTimer = setInterval(() => this.presenceTick(), PRESENCE_TICK_MS);
+    (this.presenceTimer as { unref?: () => void }).unref?.(); // never keeps a Node process (tests, terminal chat) alive
+  }
+
+  private presenceTick(): void {
+    void this.presence.tick().catch(() => console.warn("[Freenet] Online dot: update failed")); // no details: they could name a key
+  }
+
+  /** My plain DM peers as stored, without asking the network for news. */
+  private storedChatPeers(): string[] {
+    return this.readJson<string[]>(`freenet_chat_peers_${this.me}`, "[]");
+  }
+
+  /** Everything I decided (hides, blocks, removed chats, unfollows) is known here. Asks for what is missing. */
+  private presenceSettled(): boolean {
+    const logs = [`inbox/${this.me}`, `blocklist/${this.me}`];
+    for (const l of logs) if (!this.logs.hasLoaded(l)) void this.refreshLog(l);
+    if (!this.feeds.hasRead(this.me)) this.askFeed(this.me);
+    return this.presenceRestored && logs.every((l) => this.logs.hasLoaded(l)) && this.feeds.hasRead(this.me);
+  }
+
+  /** Read `owner`'s feed for the dot, past the chat's feed pause: every minute until it answers. Then the subscription
+   *  brings changes; without one (no such feed, socket dropped) it is read again now and then. Their blocklist once. */
+  private askFeed(owner: string): void {
+    const read = this.feeds.hasRead(owner);
+    if (read && this.net.liveAge(`feed:${owner}`) !== null) return;
+    const last = this.presenceAsked.get(owner);
+    if (last !== undefined && Date.now() - last < (read ? LIVE_RECHECK_MS : REFRESH_EVERY_MS)) return;
+    this.presenceAsked.set(owner, Date.now());
+    if (last === undefined && owner !== this.me) void this.refreshLog(`blocklist/${owner}`);
+    void this.refresh(owner, true);
+  }
+
+  /** Whether `peer` and I exchange presence: we follow each other, have a DM, and neither blocks (nor do I hide) the other. */
+  private presenceStanding(peer: string): Standing {
+    const me = this.me;
+    if (!me || !peer || peer === me) return "no";
+    const mine = this.feeds.followingKnown(me);
+    if (this.isBlocked(peer) || this.isChatPeerRemoved(me, peer) || (mine && !mine.includes(peer))) return "no";
+    if (this.moderationPolicy().isAuthorHidden(peer)) return "no"; // last: the costly one
+    this.askFeed(peer);
+    const theirs = this.feeds.followingKnown(peer);
+    if ((theirs && !theirs.includes(me)) || this.blockedBy(peer).has(me)) return "no";
+    return mine && theirs && this.storedChatPeers().includes(peer) ? "yes" : "unknown";
+  }
+
+  private async sendPresenceKey(peer: string, key: string, slot: string, allowed: () => boolean, onPushed: () => void): Promise<void> {
+    const identity = this.identity;
+    if (!identity) return;
+    const body = { type: "presence_key", slot, ...(await this.sealDirect(identity, peer, JSON.stringify({ key }), 4)) };
+    if (!allowed()) return; // blocked, unfollowed or switched off while sealing
+    await this.logAppend(`inbox/${peer}`, body, { onPushed });
+  }
+
+  /** The presence keys `peer` gave me, newest first. */
+  private async presenceKeysOf(peer: string): Promise<string[]> {
+    const identity = this.identity;
+    if (!identity) return [];
+    await this.readKeysReady; // an entry may be sealed to an older key of mine
+    const me = identity.pubkey;
+    const out: string[] = [];
+    for (const { e, b } of this.logs.memo(`inbox/${me}`, `presence-keys:${me}`, (es) => foldPresenceKeys(es, me)).get(peer) ?? []) {
+      let key = this.presenceOpened.get(e.sig);
+      if (key === undefined) {
+        const got = await this.openDirect(identity, e, b).then((p) => JSON.parse(p)?.key).catch(() => "");
+        key = typeof got === "string" && /^[0-9a-f]{64}$/.test(got) ? got : "";
+        this.presenceOpened.set(e.sig, key);
+      }
+      if (key) out.push(key);
+    }
+    return out;
+  }
+
   // ---- Calls (TASK-084): signaling over the DM, `call_signal` entries in the inboxes ----
 
   private callSends: Promise<unknown> = Promise.resolve();
@@ -3021,12 +3174,7 @@ export class FreenetClient {
     for (const { e, b } of pendingCallEntries(this.logEntries(`inbox/${this.me}`), this.me, this.callSeen)) {
       this.callQueue = this.callQueue
         .then(async () => {
-          const mine = [identity.encPub, ...(await readEncPubs())];
-          const k = mine.find((x) => b.copies?.[x]);
-          const plain = k && b.enc_pub
-            ? await decryptDirectMessage(identity.secretKey, b.enc_pub, b.copies[k])
-            : await decryptDirectMessage(identity.secretKey, e.author === this.me ? b.to_enc_pub : b.enc_pub, b.text);
-          const signal = parseCallSignal(JSON.parse(plain));
+          const signal = parseCallSignal(JSON.parse(await this.openDirect(identity, e, b)));
           if (signal) for (const cb of this.callListeners) cb(signal, e.author, e.ts);
         })
         .catch((err) => console.warn("[Freenet] Unreadable call signal:", err));
