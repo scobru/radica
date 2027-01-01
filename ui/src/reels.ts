@@ -25,6 +25,8 @@ export function filterVideoReels(
     onlyFollowing?: boolean;
     /** Keep only this author's videos (a Tube channel); moderation still applies. */
     author?: string;
+    /** Media URIs to leave out (Tube: the vertical videos, which are for Moments). */
+    skip?: ReadonlySet<string>;
   } = {}
 ): Post[] {
   const me = opts.myPubkey || "";
@@ -34,6 +36,7 @@ export function filterVideoReels(
   for (const p of posts) {
     if (!p || !isVideoReelPost(p)) continue;
     if (opts.author && p.author !== opts.author) continue;
+    if (opts.skip?.has(p.media_uri!)) continue;
     const key = `${p.author}:${p.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
