@@ -132,11 +132,21 @@ A withered post of mine shows only in My posts and in its direct link, marked **
 English source strings through `t`/`tn`, and entries in all 5 catalogues (`de es fr it pt`; English is the source: 6 languages). Plurals are `"one|many"` keys, and `fr`/`pt` "one" keeps `{n}` when English does. Leaves: days left rounded up. Text: 48 h or more, days rounded ("Lives 3 more days"); 24 to 48 h, "Lives 1 more day and {n} hours"; under 24 h, "Withers in {n} hours"; under 1 h, "Withers in less than an hour". Leaves are `aria-hidden`, the text carries the meaning; yellow is never the only sign.
 
 ## Tasks
-- [ ] [core] core-1: `logfold.ts` `post_water` slot and `foldWaterings` (slot and day must agree with `e.ts`); `livingPosts.ts` pure part: `isLivingPost`, `livingUntil`, `countWaterings`, `lifeOf`, `orderKey`.
-- [ ] [core] core-2: `createLivingPosts(deps)` with caches, person -> posts index for strangers' Linfa, `checking`, `isGone`, `wateredToday`, `logsToRefresh`. (after: core-1)
-- [ ] [core] core-3: `freenet.ts`: `publishPost` last parameter `living`; `waterPost`; held `reactions/` logs (names from one storage scan, then from log events) with a version counter; notify once on the first load of a `reactions/` log. (after: core-1)
-- [ ] [core] core-4: `moderationPolicy.ts` optional `isWithered` and reason `"withered"` (last, also for my own posts); `fediFeed.ts` `mergeTimeline` optional order key. (after: core-1)
-- [ ] [core] core-5: terminal `/feed`: same predicate with a `WebOfTrust` built there, loading the living authors' logs within the same bound; my own withered posts only in `/feed me`. (after: core-2, core-3)
+- [x] [core] core-1: `logfold.ts` `post_water` slot and `foldWaterings` (slot and day must agree with `e.ts`); `livingPosts.ts` pure part: `isLivingPost`, `livingUntil`, `countWaterings`, `lifeOf`, `orderKey`.
+- [x] [core] core-2: `createLivingPosts(deps)` with caches, person -> posts index for strangers' Linfa, `checking`, `isGone`, `wateredToday`, `logsToRefresh`. (after: core-1)
+- [x] [core] core-3: `freenet.ts`: `publishPost` last parameter `living`; `waterPost`; held `reactions/` logs (names from one storage scan, then from log events) with a version counter; notify once on the first load of a `reactions/` log. (after: core-1)
+- [x] [core] core-4: `moderationPolicy.ts` optional `isWithered` and reason `"withered"` (last, also for my own posts); `fediFeed.ts` `mergeTimeline` optional order key. (after: core-1)
+- [x] [core] core-5: terminal `/feed`: same predicate with a `WebOfTrust` built there, loading the living authors' logs within the same bound; my own withered posts only in `/feed me`. (after: core-2, core-3)
+  > note (builder, 2027-01-01), where the code differs from the plan:
+  > - `livingUntil(timestamp)` returns the ISO marker itself, for `publishPost` and the optimistic post alike.
+  > - `lifeOf(post, waterings, trust, grown)` takes the tier and the strangers' Linfa check apart, so Linfa is not asked once the strangers' day is spent. Strangers past that point are not listed as waterers either.
+  > - `waterPost` resolves to false when it refuses (own post, already watered today, one under way), with no text; it throws only when it cannot sign.
+  > - Held logs are listed from storage at each rebuild, not kept from one scan plus events: another tab's new logs are then seen too.
+  > - `logStore.ts` changed as well: `onLoaded(name, first)`.
+  > - `logsToRefresh` does not ask again for a log that has not loaded within 60 s: `LogStore` retries a failed read after 5 s, and a log nobody wrote would hold the background queue.
+  > - Open: a `reactions/` log nobody ever wrote can time out instead of answering "not found" (`network.ts` `getText`). Its post then stays `checking` (hidden, never called withered) for the session.
+  > - Terminal: supporters, GhostKeys and Viso humans I do not follow weigh as strangers; their proofs are not checked there.
+  > - `ui/tests/livingPosts.test.ts` holds the builder's self-check, for test-1 to extend.
 - [ ] [ui] ui-1: `livingCard.ts` and CSS: strip with 7 leaves, dry and risen states, water button (Water / Watered / Tomorrow), composer note, withered mark; light and dark themes, phone width.
 - [ ] [ui] ui-2: composer toggle and note in `index.html` and `main.ts`: hidden and off on the Event tab, off again after publishing, marker also on the optimistic post (its `now` is the proof's timestamp). (after: core-3, ui-1)
 - [ ] [ui] ui-3: `main.ts`: create the holder, pass `isWithered` in **both** `buildModerationPolicy` calls (`718`, `3148`), My posts and own single post exception, every **hook** row of the table, messages for withered and checking (single post, repost card without the cached flash, direct link), loading. (after: core-2, core-3, core-4)

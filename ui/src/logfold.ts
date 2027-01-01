@@ -731,6 +731,25 @@ export function foldPostDislikes(entries: LogEntry[]): Map<string, string[]> {
   return result;
 }
 
+/** The UTC day a time falls on, as a number. */
+export const utcDay = (ts: number): number => Math.floor(ts / 86_400_000);
+
+export type Watering = { by: string; postId: string; ts: number };
+
+/** The waterings of living posts in a `reactions/<post author>` log (TASK-178). The date is the signed `e.ts`; `b.day`
+ *  only names the slot, and an entry outside the slot of its own day is ignored, so one person has one a day here. */
+export function foldWaterings(entries: LogEntry[]): Watering[] {
+  const slots = new Map<number, string>();
+  const out: Watering[] = [];
+  for (const { e, b } of bodies(entries)) {
+    if (b?.type !== "post_water" || typeof b.postId !== "string" || b.day !== utcDay(e.ts)) continue;
+    let slot = slots.get(b.day);
+    if (slot === undefined) slots.set(b.day, (slot = stateSlot("post_water", b.day)));
+    if (e.id === slot) out.push({ by: e.author, postId: b.postId, ts: e.ts });
+  }
+  return out;
+}
+
 export type RsvpStatus = "going" | "interested" | "not_going";
 const RSVP_STATUSES = new Set<string>(["going", "interested", "not_going"]);
 
@@ -776,6 +795,7 @@ const STATE_SUBJECT: Record<string, (b: any) => unknown> = {
   handle_release: () => "",
   handle_attest: (b) => norm(b.owner),
   event_rsvp: (b) => b.postId,
+  post_water: (b) => b.day, // TASK-178: one watering per person and UTC day
   mail_item: (b) => b.slot, // TASK-053: one sealed Mail sync record per slot, newest wins
   bridge_link: (b) => norm(b.bridge), // TASK-162: one link request (or unlink) per member and bridge
   bridge_badge: (b) => (b.acct ? `${b.net}|${b.acct}` : b.net), // TASK-162: a member's badge per network; a bridge's revocation per account

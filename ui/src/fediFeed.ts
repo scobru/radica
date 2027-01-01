@@ -787,16 +787,17 @@ export function filterFediItems(items: readonly FediItem[], f: TimelineFilter): 
 }
 
 /** Merge the filtered, ordered Radica posts with the fediverse cards this view shows, newest first, before paging
- *  (pure). The posts keep their order: each card goes in before the first post older than it. Outside `fediInView`
+ *  (pure). The posts keep their order: each card goes in before the first post older than it
+ *  (by `orderKey`, when the posts were ordered by something else than their timestamp: a watered living post). Outside `fediInView`
  *  the result is the posts alone; in the Fediverse scope it is the cards alone, newest first (posts are dropped even
  *  if some are passed). Run `visibleFediItems` on `items` first. */
-export function mergeTimeline<P extends { timestamp: number }>(posts: readonly P[], items: readonly FediItem[], f: TimelineFilter): TimelineEntry<P>[] {
+export function mergeTimeline<P extends { timestamp: number }>(posts: readonly P[], items: readonly FediItem[], f: TimelineFilter, orderKey: (post: P) => number = (p) => p.timestamp): TimelineEntry<P>[] {
   const cards = filterFediItems(items, f).sort((a, b) => b.ts - a.ts);
   if (f.scope === "fediverse") return cards.map((item) => ({ kind: "fedi", item }));
   const out: TimelineEntry<P>[] = [];
   let c = 0;
   for (const post of posts) {
-    while (c < cards.length && cards[c].ts > post.timestamp) out.push({ kind: "fedi", item: cards[c++] });
+    while (c < cards.length && cards[c].ts > orderKey(post)) out.push({ kind: "fedi", item: cards[c++] });
     out.push({ kind: "post", post });
   }
   while (c < cards.length) out.push({ kind: "fedi", item: cards[c++] });
