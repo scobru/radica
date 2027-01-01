@@ -15,6 +15,7 @@ import {
 import { buildGrowthSeries, chartPoint, dayAtX, readGrowth, renderTreeChartsHtml, type GrowthKey, type GrowthMode, type GrowthSeries } from "./treeCharts.ts";
 import { escapeHtml } from "./html.ts";
 import { simStep, type SimNode, type SimRect } from "./treeSim.ts";
+import type { Life } from "./livingPosts.ts";
 import type { Community, Post } from "./types.ts";
 import { onUiLang, t, uiLocale } from "./i18n.ts";
 
@@ -22,6 +23,9 @@ export interface TreePageDeps {
   getPosts: () => Post[];
   getCommunities: () => Community[];
   getPeers: () => TreePeerInput[];
+  lifeOf: (post: Post) => Life | null;
+  livingParts: (post: Post) => { strip: string; button: string } | null;
+  onWater: (btn: HTMLElement) => Promise<void>;
   getMyPubkey: () => string;
   getMyName: () => string;
   getDisplayName: (pk: string) => string;
@@ -222,6 +226,7 @@ function renderTreeView(cachedData?: { posts: Post[]; communities: Community[]; 
     focusAuthor,
     timeProgress,
     selection,
+    lifeOf: deps.lifeOf,
   });
   lastModel = model;
 
@@ -238,7 +243,7 @@ function renderTreeView(cachedData?: { posts: Post[]; communities: Community[]; 
 
   const inspector = document.getElementById("tree-inspector");
   if (inspector) {
-    inspector.innerHTML = renderTreeInspectorHtml(model, selection, posts, communities, deps.getDisplayName);
+    inspector.innerHTML = renderTreeInspectorHtml(model, selection, posts, communities, deps.getDisplayName, deps.livingParts);
   }
 
   updateTimeControls(model);
@@ -766,9 +771,15 @@ export function initTreePage(nextDeps: TreePageDeps): void {
 
   document.getElementById("tree-inspector")?.addEventListener("click", (e) => {
     if (!deps) return;
+    const person = (e.target as HTMLElement).closest<HTMLElement>(".author-clickable")?.dataset.author;
+    if (person) return deps.onOpenProfile(person);
     const btn = (e.target as HTMLElement).closest<HTMLElement>("button");
     if (!btn) return;
 
+    if (btn.classList.contains("lv-water")) {
+      void deps.onWater(btn).then(refreshTreePageIfOpen);
+      return;
+    }
     if (btn.dataset.treeClearSelection) {
       selection = null;
       focusAuthor = null;

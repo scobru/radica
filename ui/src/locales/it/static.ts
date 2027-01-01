@@ -1087,6 +1087,13 @@ const staticTexts: Record<string, string> = {
   // Identity: linked accounts (TASK-162)
   "Linked accounts on my profile": "Account collegati sul mio profilo",
   "Everyone sees these badges. Remove takes one off your profile; the link in the group stays until you press Unlink in its Info.": "Tutti vedono questi badge. Rimuovi ne toglie uno dal profilo; il collegamento nel gruppo resta finché non premi Scollega nelle sue Info.",
+
+  // living posts: the composer
+  "Living post": "Post vivo",
+  "It withers in 7 days unless people water it": "Appassisce tra 7 giorni se nessuno lo innaffia",
+  "This post withers in 7 days": "Questo post appassisce tra 7 giorni",
+  "It stays alive only if people water it: each watering gives it up to one more day. Likes do not give it time, and you cannot water your own posts.": "Resta vivo solo se qualcuno lo innaffia: ogni innaffiata gli dà fino a un giorno in più. I like non allungano la sua vita, e tu non puoi innaffiare i tuoi post.",
+  "When it withers it disappears from Radica, but copies may remain on Freenet or the fediverse: do not use it for secrets.": "Quando appassisce sparisce da Radica, ma qualche copia può restare su Freenet o nel fediverso: non usarlo per cose segrete.",
 };
 
 export default staticTexts;

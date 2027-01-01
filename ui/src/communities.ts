@@ -42,6 +42,7 @@ export interface CommunitiesDeps {
   renderCommunitiesPage(): void;
   renderTimeline(): void;
   requireIdentity(action?: string): boolean;
+  isGonePost(post: Post): boolean;
   setHtmlIfChanged(el: Element, html: string): boolean;
   commBannerDesc: HTMLElement;
   commExitBtn: HTMLButtonElement;
@@ -65,6 +66,7 @@ let openUserProfile: CommunitiesDeps["openUserProfile"];
 let renderCommunitiesPage: CommunitiesDeps["renderCommunitiesPage"];
 let renderTimeline: CommunitiesDeps["renderTimeline"];
 let requireIdentity: CommunitiesDeps["requireIdentity"];
+let isGonePost: CommunitiesDeps["isGonePost"];
 let setHtmlIfChanged: CommunitiesDeps["setHtmlIfChanged"];
 let commBannerDesc: HTMLElement;
 let commExitBtn: HTMLButtonElement;
@@ -259,7 +261,7 @@ function renderCommunities() {
 
   // joined ones first, then the rest; both in the chosen order (an active unjoined community stays in More, never Joined)
   const postsIn = new Map<string, number>();
-  for (const p of S.timelinePosts) if (p.community_id) postsIn.set(p.community_id, (postsIn.get(p.community_id) ?? 0) + 1);
+  for (const p of S.timelinePosts) if (p.community_id && !isGonePost(p)) postsIn.set(p.community_id, (postsIn.get(p.community_id) ?? 0) + 1);
   const found = findCommunities({
     communities: S.allCommunities,
     query: findCommInput.value,
@@ -518,7 +520,7 @@ export function initCommunities(deps: CommunitiesDeps) {
   S = deps.state;
   ({
     amGlobalMod, getAuthorAvatarUrl, getAuthorDisplayName, inviteLinkOf, isJoined, isOpen, loadCommunities, okToPublish,
-    openUserProfile, renderCommunitiesPage, renderTimeline, requireIdentity, setHtmlIfChanged,
+    openUserProfile, renderCommunitiesPage, renderTimeline, requireIdentity, isGonePost, setHtmlIfChanged,
     commBannerDesc, commExitBtn, commHideBtn, communitiesModal, communityHeaderBanner, composerCommunitySelect, postEventRoom,
   } = deps);
 

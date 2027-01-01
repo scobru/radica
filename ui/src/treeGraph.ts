@@ -9,6 +9,8 @@ import { repostCountsOf } from "./repost.ts";
 import { parseArticleCaption } from "./articles.ts";
 import { freetunesArtistLink, freetunesLink, FT_TREE_PREFIX } from "./freetunes.ts";
 import { likers, type Community, type Post, type PostCategory } from "./types.ts";
+import { isDry, isInBloom, leafSvg } from "./livingCard.ts";
+import type { Life } from "./livingPosts.ts";
 import { msg, t, tn } from "./i18n.ts";
 
 export type TreeViewMode = "full" | "canopy" | "roots";
@@ -91,6 +93,8 @@ export interface TreePostBranchNode {
   radius: number;
   fresh: boolean;
   hasBloom: boolean;
+  /** A living post: a large leaf instead of a bud, yellow in its last day, with a flower when watered in the last one. */
+  life: { dry: boolean; bloom: boolean } | null;
   matched: boolean;
   leaves: TreeCommentLeafNode[];
 }
@@ -155,6 +159,7 @@ export interface BuildTreeGraphInput {
   focusAuthor?: string | null;
   timeProgress?: number;
   selection?: TreeSelection;
+  lifeOf?: (post: Post) => Life | null;
   now?: number;
 }
 
@@ -257,6 +262,23 @@ export const leafT = (ci: number, n: number) => (n === 1 ? 0.62 : 0.28 + (0.62 *
 
 function leafSvgPath(s: number): string {
   return `M0 0C${round1(s * 0.22)} ${round1(-s * 0.5)} ${round1(s * 0.74)} ${round1(-s * 0.42)} ${round1(s)} 0C${round1(s * 0.74)} ${round1(s * 0.42)} ${round1(s * 0.22)} ${round1(s * 0.5)} 0 0Z`;
+}
+
+/** A living post's leaf at the end of its branch, leaning away from the trunk; the reply count sits in its middle. */
+function lifeLeafSvg(p: TreePostBranchNode): string {
+  const s = p.radius + 25;
+  const tilt = p.life!.dry ? 68 : -50;
+  const deg = p.x < 0 ? 180 - tilt : tilt;
+  const mid = (Math.cos((deg * Math.PI) / 180) * s) / 2;
+  const midY = (Math.sin((deg * Math.PI) / 180) * s) / 2;
+  const petals = [0, 60, 120, 180, 240, 300].map((a) => `<ellipse class="tree-bloom-petal" rx="5" ry="9" cy="-9" transform="rotate(${a})"/>`).join("");
+  return (
+    `<g transform="translate(${p.x} ${p.y})">` +
+    `<g transform="rotate(${deg})"><path class="tree-life-leaf${p.life!.dry ? " dry" : ""}" d="${leafSvgPath(s)}"/><path class="tree-life-vein" d="M2 0L${round1(s * 0.8)} 0"/></g>` +
+    (p.life!.bloom ? `<g class="tree-life-flower">${petals}<circle class="tree-bloom-heart" r="5"/></g>` : "") +
+    (p.commentsCount > 0 ? `<text class="tree-post-count" x="${round1(mid)}" y="${round1(midY + 3)}" text-anchor="middle">${p.commentsCount}</text>` : "") +
+    `</g>`
+  );
 }
 
 export interface BoughSlot {
@@ -694,6 +716,7 @@ export function buildTreeGraph(input: BuildTreeGraphInput): TreeGraphModel {
         };
       });
 
+      const life = input.lifeOf?.(p) ?? null;
       posts.push({
         id: p.id,
         author: p.author,
@@ -716,6 +739,7 @@ export function buildTreeGraph(input: BuildTreeGraphInput): TreeGraphModel {
         radius: round1((5.4 + Math.min(6, Math.sqrt(engagement + 1) * 1.7)) * (0.45 + 0.55 * branchGrowth)),
         fresh: now - p.timestamp <= DAY_MS,
         hasBloom: (likesCount + visibleComments.length >= 3) && (!isGrowthActive || branchGrowth >= 0.85),
+        life: life && { dry: isDry(life), bloom: isInBloom(life, now) },
         matched: Boolean(postMatched),
         leaves,
       });
@@ -1113,7 +1137,7 @@ export function renderTreeSvg(
         );
       }
 
-      if (p.hasBloom) {
+      if (p.hasBloom && !p.life) {
         const petals = [0, 72, 144, 216, 288]
           .map((a) => `<ellipse class="tree-bloom-petal" rx="1.8" ry="3.2" cy="-3.2" transform="rotate(${a})"/>`)
           .join("");
@@ -1137,11 +1161,13 @@ export function renderTreeSvg(
       const preview = plainMentions(p.caption || "").replace(/\s+/g, " ").trim();
       postNodeHtml.push(
         `<g data-sim="${i}" class="${pCls}" data-node-type="post" data-post-id="${escapeHtml(p.id)}" data-author="${escapeHtml(p.author)}" tabindex="0" role="button" aria-label="${t("Post by {name}", { name: escapeHtml(p.authorName) })}">` +
-          (p.fresh ? `<circle class="tree-pulse" cx="${p.x}" cy="${p.y}" r="${round1(p.radius + 3.5)}"/>` : "") +
-          `<circle class="tree-post-bud" cx="${p.x}" cy="${p.y}" r="${p.radius}"/>` +
-          (p.commentsCount > 0
-            ? `<text class="tree-post-count" x="${p.x}" y="${round1(p.y + 3)}" text-anchor="middle">${p.commentsCount}</text>`
-            : "") +
+          (p.life
+            ? lifeLeafSvg(p)
+            : (p.fresh ? `<circle class="tree-pulse" cx="${p.x}" cy="${p.y}" r="${round1(p.radius + 3.5)}"/>` : "") +
+              `<circle class="tree-post-bud" cx="${p.x}" cy="${p.y}" r="${p.radius}"/>` +
+              (p.commentsCount > 0
+                ? `<text class="tree-post-count" x="${p.x}" y="${round1(p.y + 3)}" text-anchor="middle">${p.commentsCount}</text>`
+                : "")) +
           `<title>${t("{name}: {text} · {likes} likes · {replies} replies", { name: escapeHtml(p.authorName), text: escapeHtml(cut(preview || t("(media)"), 90)), likes: p.likesCount, replies: p.commentsCount })}</title>` +
           `</g>`
       );
@@ -1190,7 +1216,9 @@ export function renderTreeInspectorHtml(
   selection: TreeSelection,
   rawPosts: Post[],
   communities: Community[],
-  getDisplayName: (pk: string) => string
+  getDisplayName: (pk: string) => string,
+  /** A living post's time left and water button (HTML); null for any other post. */
+  livingParts?: (post: Post) => { strip: string; button: string } | null
 ): string {
   const { stage, stats } = model;
 
@@ -1217,6 +1245,8 @@ export function renderTreeInspectorHtml(
       `<div><span class="tree-dot-sample bud"></span> ${t("Post branch (size = likes &amp; replies)")}</div>` +
       `<div><span class="tree-dot-sample leaf"></span> ${t("Comment leaf (bright = last 24h)")}</div>` +
       `<div><span class="tree-dot-sample root"></span> ${t("Persona root (pulses when active)")}</div>` +
+      `<div>${leafSvg()} ${t("Large leaf: a living post (with a flower = just watered)")}</div>` +
+      `<div>${leafSvg("dry")} ${t("Yellow leaf: it is about to wither")}</div>` +
       `</div>` +
       `<p class="tree-insp-hint">${t("Click any root, bough, post branch, or leaf on the tree to trace sap links and jump straight into Radica.")}</p>` +
       `<button type="button" class="btn-secondary btn-sm tree-insp-btn btn-icon-text" data-tree-open-milestones="true">${renderIcon("radica", { className: "icon-xs" })} <span>${t("View Network Milestones")}</span></button>` +
@@ -1249,6 +1279,8 @@ export function renderTreeInspectorHtml(
     });
 
     const kind: string = branch?.isPoll ? "poll" : post?.category ?? "thought";
+    const life = post && livingParts?.(post);
+    const canWater = !!life?.button && !life.button.includes("aria-disabled"); // then watering is the main action
     const isRelease = selection.postId.startsWith(FT_TREE_PREFIX); // a FreeTunes release, not a Radica post
     return (
       `<div class="tree-insp-card">` +
@@ -1256,8 +1288,10 @@ export function renderTreeInspectorHtml(
       (comm ? `<div class="tree-insp-pill">r/${escapeHtml(comm.slug)}</div>` : `<div class="tree-insp-pill">${escapeHtml(KIND_LABELS[kind] ? t(KIND_LABELS[kind]) : kind)}</div>`) +
       `<div class="tree-insp-body">${escapeHtml(cut(caption || t("(Media post)"), 280))}</div>` +
       `<div class="tree-insp-metrics"><span class="btn-icon-text">${renderIcon("heart", { className: "icon-xs" })} ${likes}</span><span class="btn-icon-text">${renderIcon("messageSquare", { className: "icon-xs" })} ${comments.length}</span><span class="btn-icon-text">${renderIcon("repeat", { className: "icon-xs" })} ${branch?.repostsCount ?? 0}</span></div>` +
+      (life ? `<div class="lv-insp">${life.strip}</div>` : "") +
       `<div class="tree-insp-actions">` +
-      `<button type="button" class="btn-primary btn-sm" data-tree-open-post="${escapeHtml(selection.postId)}" data-tree-author="${escapeHtml(selection.author)}">${isRelease ? t("Play in Music →") : t("Open Post →")}</button>` +
+      (life?.button ?? "") +
+      `<button type="button" class="${canWater ? "btn-secondary" : "btn-primary"} btn-sm" data-tree-open-post="${escapeHtml(selection.postId)}" data-tree-author="${escapeHtml(selection.author)}">${isRelease ? t("Play in Music →") : t("Open Post →")}</button>` +
       (isRelease
         ? ""
         : `<button type="button" class="btn-secondary btn-sm" data-tree-open-profile="${escapeHtml(selection.author)}">${t("View Author")}</button>` +
