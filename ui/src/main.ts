@@ -35,12 +35,14 @@ import {
   createBoard,
   filterVisibleBoards,
   loadLocalBoards,
+  mergeBoards,
   parseBoardHash,
   parseBoardPostCaption,
   removeItemFromBoard,
   renderBoardSummaryCardHtml,
   saveLocalBoards,
   serializeBoardPostCaption,
+  upsertLocalBoard,
   type CuratedBoard,
 } from "./boards.ts";
 import { getIdentity, personaName } from "./crypto";
@@ -7363,15 +7365,11 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
       if (uviewKey.textContent === pubkey && isOpen(userProfileModal) && unsure.some((p) => !living.isGone(p))) void openUserProfile(pubkey, shownTab);
     });
   const videoPosts = authorPosts.filter(isVideoReelPost);
-  const postBoards = authorPosts.map((p) => parseBoardPostCaption(captionOf(p))).filter((b): b is CuratedBoard => Boolean(b));
-  const localAuthorBoards = loadLocalBoards(pubkey);
-  const mergedBoardsMap = new Map<string, CuratedBoard>();
-  for (const b of [...postBoards, ...localAuthorBoards]) mergedBoardsMap.set(b.id, b);
-  const authorBoards = filterVisibleBoards([...mergedBoardsMap.values()], {
+  const authorBoards = filterVisibleBoards(mergeBoards(authorPosts.map(captionOf), pubkey), {
     viewerPubkey: mePk,
     hiddenAuthors: policy.hiddenAuthors,
     reportedTargets: policy.reportedTargets,
-  }).sort((a, b) => b.updatedAt - a.updatedAt);
+  });
 
   const momentPosts = authorPosts.filter((p) => !repostRef(captionOf(p)) && Boolean(p.media_uri));
   const articlePosts = authorPosts.filter((p) => Boolean(parseArticleCaption(captionOf(p))));
@@ -7602,19 +7600,11 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             if (!title) return showToast(t("Board title cannot be empty."), "error");
             const desc = form.querySelector<HTMLInputElement>(".board-edit-desc")?.value.trim() || "";
             const vis = (form.querySelector<HTMLSelectElement>(".board-edit-vis")?.value === "private" ? "private" : "public") as "public" | "private";
-            const local = loadLocalBoards(me.pubkey);
-            const idx = local.findIndex((b) => b.id === bid);
-            const existing = idx >= 0 ? local[idx] : authorBoards.find((b) => b.id === bid);
-            if (!existing) return;
-            const updated: CuratedBoard = { ...existing, title, description: desc, visibility: vis, updatedAt: Date.now() };
-            if (idx >= 0) local[idx] = updated;
-            else local.unshift(updated);
-            saveLocalBoards(me.pubkey, local);
-            if (updated.visibility === "public") {
-              void freenet.publishPost(me, "thought", serializeBoardPostCaption(updated)).catch(() => {});
-            }
-            showToast(t('Updated board "{title}".', { title: updated.title }), "info");
-            void openUserProfile(pubkey, "boards");
+            void withBusy(form.querySelector<HTMLButtonElement>("[type=submit]"), t("Saving…"), async () => {
+              if (!(await changeMyBoard(me, bid, (b) => ({ ...b, title, description: desc, visibility: vis, updatedAt: Date.now() })))) return;
+              showToast(t('Updated board "{title}".', { title }), "info");
+              reopenMyBoardsTab(me);
+            });
           });
         });
         uviewPostsGallery.querySelectorAll<HTMLButtonElement>(".board-item-remove-btn").forEach((btn) => {
@@ -7624,19 +7614,11 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             const pid = btn.dataset.postId;
             const auth = btn.dataset.author;
             if (!bid || !pid || !auth) return;
-            const local = loadLocalBoards(me.pubkey);
-            const idx = local.findIndex((b) => b.id === bid);
-            const existing = idx >= 0 ? local[idx] : authorBoards.find((b) => b.id === bid);
-            if (!existing) return;
-            const updated = removeItemFromBoard(existing, auth, pid);
-            if (idx >= 0) local[idx] = updated;
-            else local.unshift(updated);
-            saveLocalBoards(me.pubkey, local);
-            if (updated.visibility === "public") {
-              void freenet.publishPost(me, "thought", serializeBoardPostCaption(updated)).catch(() => {});
-            }
-            showToast(t("Removed item from board."), "info");
-            void openUserProfile(pubkey, "boards");
+            void withBusy(btn, "", async () => {
+              if (!(await changeMyBoard(me, bid, (b) => removeItemFromBoard(b, auth, pid)))) return;
+              showToast(t("Removed item from board."), "info");
+              reopenMyBoardsTab(me);
+            });
           });
         });
         uviewPostsGallery.querySelectorAll<HTMLButtonElement>(".board-delete-btn").forEach((btn) => {
@@ -7644,15 +7626,18 @@ async function openUserProfile(pubkey: string, initialTab: "posts" | "reposts" |
             ev.stopPropagation();
             const bid = btn.dataset.boardId;
             if (!bid || !(await confirmDialog(t("Delete this board? (Saved posts themselves are not deleted.)"), { danger: true }))) return;
-            const local = loadLocalBoards(me.pubkey).filter((b) => b.id !== bid);
-            saveLocalBoards(me.pubkey, local);
-            const snapshotPosts = authorPosts.filter((p) => parseBoardPostCaption(captionOf(p))?.id === bid);
-            for (const sp of snapshotPosts) {
-              timelinePosts = timelinePosts.filter((p) => p.id !== sp.id);
-              await freenet.deletePost(me, sp.id).catch(() => {});
-            }
-            showToast(t("Board deleted."), "info");
-            void openUserProfile(pubkey, "boards");
+            void withBusy(btn, t("Delete"), async () => {
+              await durable.ready;
+              saveLocalBoards(me.pubkey, loadLocalBoards(me.pubkey).filter((b) => b.id !== bid));
+              await freenet.refresh(me.pubkey, true); // a snapshot this client has not seen would bring the board back
+              const snapshots = Object.values((await freenet.getFeed(me.pubkey)).posts).filter((p) => parseBoardPostCaption(captionOf(p))?.id === bid);
+              for (const sp of snapshots) {
+                timelinePosts = timelinePosts.filter((p) => p.id !== sp.id);
+                await freenet.deletePost(me, sp.id).catch(() => {});
+              }
+              showToast(t("Board deleted."), "info");
+              reopenMyBoardsTab(me);
+            });
           });
         });
       }
@@ -7832,66 +7817,124 @@ const boardItemNote = document.getElementById("board-item-note") as HTMLInputEle
 const boardNewVisibility = document.getElementById("board-new-visibility") as HTMLSelectElement | null;
 const boardCreateSaveBtn = document.getElementById("board-create-save-btn") as HTMLButtonElement | null;
 let boardPickerTargetPost: Post | null = null;
+let boardPickerTurn = 0; // one per opening: a late answer for an earlier one is dropped
+let boardSavingTurn = 0; // the opening whose save is running
+
+/** The captions of my posts, edits applied, once the node's copy of my local boards is back; none if the feed cannot be read. */
+async function myCaptions(me: UserIdentity): Promise<string[]> {
+  await durable.ready;
+  const posts = await freenet.getFeed(me.pubkey).then((f) => Object.values(f.posts), () => [] as Post[]);
+  return posts.map((p) => freenet.postEdit(me.pubkey, p.id)?.caption ?? p.caption);
+}
+
+const myBoards = async (me: UserIdentity) => mergeBoards(await myCaptions(me), me.pubkey);
+
+/** Call only after `durable.ready`: an earlier write would hide the node's copy of the boards. */
+function saveBoard(me: UserIdentity, board: CuratedBoard) {
+  upsertLocalBoard(me.pubkey, board);
+  if (board.visibility === "public") void freenet.publishPost(me, "thought", serializeBoardPostCaption(board)).catch(() => {});
+}
+
+/** Change one of my boards. No await between the merge and the save, or two quick changes would lose one. */
+async function changeMyBoard(me: UserIdentity, id: string, change: (board: CuratedBoard) => CuratedBoard): Promise<CuratedBoard | null> {
+  const captions = await myCaptions(me);
+  const found = mergeBoards(captions, me.pubkey).find((b) => b.id === id);
+  if (!found) return null;
+  const changed = change(found);
+  saveBoard(me, changed);
+  return changed;
+}
+
+function reopenMyBoardsTab(me: UserIdentity) {
+  if (isOpen(userProfileModal) && uviewKey.textContent === me.pubkey) void openUserProfile(me.pubkey, "boards");
+}
+
+/** Put the window's post and note, read now, into a board. */
+function boardPickerAdder(): (board: CuratedBoard) => CuratedBoard {
+  const post = boardPickerTargetPost;
+  if (!post) return (board) => board;
+  const art = parseArticleCaption(post.caption || "");
+  const item = {
+    postId: post.id,
+    author: post.author,
+    captionPreview: art ? `📰 ${art.title}` : post.caption || "",
+    mediaUri: post.media_uri,
+    note: boardItemNote?.value.trim() || undefined,
+    addedAt: Date.now(),
+  };
+  return (board) => addItemToBoard(board, item);
+}
+
+/** Run one save of the open window (a second click is ignored), then close it unless it was reopened. */
+async function saveFromBoardPicker(btn: HTMLButtonElement, me: UserIdentity, save: () => Promise<string | null>) {
+  const turn = boardPickerTurn;
+  if (boardSavingTurn === turn) return;
+  boardSavingTurn = turn;
+  try {
+    const done = await withBusy(btn, t("Saving…"), save);
+    if (!done) return;
+    if (turn === boardPickerTurn) boardPickerModal!.style.display = "none";
+    showToast(done, "info");
+    reopenMyBoardsTab(me);
+  } finally {
+    if (boardSavingTurn === turn) boardSavingTurn = 0;
+  }
+}
 
 function openBoardPickerModal(post: Post | null) {
   if (!requireIdentity(t("save to a board")) || !currentIdentity) return;
   if (!boardPickerModal || !boardPickerExisting) return;
+  const me = currentIdentity;
+  const turn = ++boardPickerTurn;
   boardPickerTargetPost = post;
   if (boardNewTitle) boardNewTitle.value = "";
   if (boardNewDesc) boardNewDesc.value = "";
   if (boardItemNote) boardItemNote.value = "";
-  const boards = loadLocalBoards(currentIdentity.pubkey);
-  boardPickerExisting.innerHTML = boards.length
-    ? boards
-        .map(
-          (b) =>
-            `<button type="button" class="btn-secondary btn-sm board-pick-btn" data-board-id="${escapeHtml(b.id)}">` +
-              `<span>📌 ${escapeHtml(b.title)}</span>` +
-              `<small>${b.visibility === "private" ? "🔒" : "🌐"} ${b.items.length}</small>` +
-            `</button>`
-        )
-        .join("")
-    : `<div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">${t("No boards yet. Create your first one below!")}</div>`;
-
-  boardPickerExisting.querySelectorAll<HTMLButtonElement>(".board-pick-btn").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!currentIdentity) return;
-      const bid = btn.dataset.boardId;
-      const list = loadLocalBoards(currentIdentity.pubkey);
-      const idx = list.findIndex((b) => b.id === bid);
-      if (idx === -1) return;
-      if (boardPickerTargetPost) {
-        list[idx] = addItemToBoard(list[idx], {
-          postId: boardPickerTargetPost.id,
-          author: boardPickerTargetPost.author,
-          captionPreview: (() => {
-            const art = parseArticleCaption(boardPickerTargetPost.caption || "");
-            return art ? `📰 ${art.title}` : boardPickerTargetPost.caption || "";
-          })(),
-          mediaUri: boardPickerTargetPost.media_uri,
-          note: boardItemNote?.value.trim() || undefined,
-          addedAt: Date.now(),
-        });
-      }
-      saveLocalBoards(currentIdentity.pubkey, list);
-      if (list[idx].visibility === "public") {
-        void freenet.publishPost(currentIdentity, "thought", serializeBoardPostCaption(list[idx])).catch(() => {});
-      }
-      boardPickerModal.style.display = "none";
-      showToast(t('Saved to "{title}"!', { title: list[idx].title }), "info");
-      if (userProfileModal.style.display !== "none") drawUviewPosts("boards");
-    };
-  });
-
+  const hint = (text: string) => `<div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:8px;">${text}</div>`;
+  boardPickerExisting.innerHTML = hint(t("Loading…"));
   boardPickerModal.style.display = "flex";
+
+  let drawn = "";
+  const draw = (boards: CuratedBoard[], loaded: boolean) => {
+    if (turn !== boardPickerTurn || !isOpen(boardPickerModal) || currentIdentity?.pubkey !== me.pubkey || boardSavingTurn === turn) return;
+    if (!boards.length && !loaded) return;
+    const html = boards.length
+      ? boards
+          .map(
+            (b) =>
+              `<button type="button" class="btn-secondary btn-sm board-pick-btn" data-board-id="${escapeHtml(b.id)}">` +
+                `<span>📌 ${escapeHtml(b.title)}</span>` +
+                `<small>${b.visibility === "private" ? "🔒" : "🌐"} ${b.items.length}</small>` +
+              `</button>`
+          )
+          .join("")
+      : hint(t("No boards yet. Create your first one below!"));
+    if (html === drawn) return; // keeps the keyboard focus and the scroll
+    boardPickerExisting.innerHTML = drawn = html;
+    boardPickerExisting.querySelectorAll<HTMLButtonElement>(".board-pick-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const addTo = boardPickerAdder();
+        void saveFromBoardPicker(btn, me, async () => {
+          const saved = await changeMyBoard(me, btn.dataset.boardId!, addTo);
+          return saved && t('Saved to "{title}"!', { title: saved.title });
+        });
+      };
+    });
+  };
+  void (async () => {
+    draw(await myBoards(me), false);
+    await freenet.refresh(me.pubkey, true); // with no stored feed, the read above is empty and not an error
+    draw(await myBoards(me), true);
+  })();
 }
 
 boardPickerCloseBtn?.addEventListener("click", () => {
   if (boardPickerModal) boardPickerModal.style.display = "none";
 });
 
-boardCreateSaveBtn?.addEventListener("click", async () => {
+boardCreateSaveBtn?.addEventListener("click", () => {
   if (!currentIdentity || !boardPickerModal) return;
+  const me = currentIdentity;
   const title = boardNewTitle?.value.trim() || "";
   if (!title) {
     showToast(t("Enter a board title."), "warning");
@@ -7899,28 +7942,12 @@ boardCreateSaveBtn?.addEventListener("click", async () => {
   }
   const desc = boardNewDesc?.value.trim() || "";
   const vis = (boardNewVisibility?.value === "private" ? "private" : "public") as "public" | "private";
-  let board = createBoard(currentIdentity.pubkey, title, desc, vis);
-  if (boardPickerTargetPost) {
-    board = addItemToBoard(board, {
-      postId: boardPickerTargetPost.id,
-      author: boardPickerTargetPost.author,
-      captionPreview: (() => {
-        const art = parseArticleCaption(boardPickerTargetPost.caption || "");
-        return art ? `📰 ${art.title}` : boardPickerTargetPost.caption || "";
-      })(),
-      mediaUri: boardPickerTargetPost.media_uri,
-      note: boardItemNote?.value.trim() || undefined,
-      addedAt: Date.now(),
-    });
-  }
-  const existing = loadLocalBoards(currentIdentity.pubkey);
-  saveLocalBoards(currentIdentity.pubkey, [board, ...existing]);
-  if (board.visibility === "public") {
-    void freenet.publishPost(currentIdentity, "thought", serializeBoardPostCaption(board)).catch(() => {});
-  }
-  boardPickerModal.style.display = "none";
-  showToast(t('Created board "{title}"!', { title: board.title }), "info");
-  if (userProfileModal.style.display !== "none") drawUviewPosts("boards");
+  const board = boardPickerAdder()(createBoard(me.pubkey, title, desc, vis));
+  void saveFromBoardPicker(boardCreateSaveBtn, me, async () => {
+    await durable.ready;
+    saveBoard(me, board);
+    return t('Created board "{title}"!', { title: board.title });
+  });
 });
 
 document.addEventListener("click", (e) => {
