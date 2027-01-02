@@ -823,9 +823,6 @@ html[data-ui="modern"] body:not(.messenger-mode) .gram-actions {
 html[data-ui="modern"] body:not(.messenger-mode) .ml-quick-save-btn:not([hidden]) {
   display: inline-flex !important;
 }
-html[data-ui="modern"] body:not(.messenger-mode) .ml-quick-save-btn.liked {
-  color: var(--primary);
-}
 
 /* Subtle polish on Fediverse cards in Modern mode */
 html[data-ui="modern"] body:not(.messenger-mode) .fedi-card .fedi-actions {

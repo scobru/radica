@@ -3549,8 +3549,8 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           </button>
           ${
             isModernUi && !parseBoardPostCaption(caption)
-              ? `<button class="action-btn save-post-btn ml-quick-save-btn ml-only ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-label="${saved ? t("Remove from Saved") : t("Save")}" aria-pressed="${saved}">
-            <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
+              ? `<button class="action-btn save-post-btn ml-quick-save-btn ml-only ${saved ? "saved" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-label="${saved ? t("Remove from Saved") : t("Save")}" aria-pressed="${saved}">
+            <span>${renderIcon(saved ? "bookmarkFilled" : "bookmark", { className: "icon-sm" })}</span>
           </button>`
               : ""
           }
@@ -3571,8 +3571,8 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           }
           ${
             !parseBoardPostCaption(caption)
-              ? `<button class="action-btn save-post-btn ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-pressed="${saved}">
-            <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
+              ? `<button class="action-btn save-post-btn ${saved ? "saved" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-pressed="${saved}">
+            <span>${renderIcon(saved ? "bookmarkFilled" : "bookmark", { className: "icon-sm" })}</span>
             <span><span class="action-label"> ${saved ? t("Saved") : t("Save")}</span></span>
           </button>
           <button class="action-btn save-to-board-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Save to Curated Board")}">
