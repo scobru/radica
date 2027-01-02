@@ -303,6 +303,8 @@ const identity: Record<string, string> = {
   "Sender blocked ({n} message hidden).|Sender blocked ({n} messages hidden).": "Absender blockiert ({n} Nachricht ausgeblendet).|Absender blockiert ({n} Nachrichten ausgeblendet).",
   "Sender blocked.": "Absender blockiert.",
   "Message deleted.": "Nachricht gelöscht.",
+  "Delete this draft?": "Diesen Entwurf löschen?",
+  "Draft deleted.": "Entwurf gelöscht.",
   "Identity not ready.": "Identität noch nicht bereit.",
   "Encrypting & delivering...": "Wird verschlüsselt und zugestellt…",
   "Failed to send": "Senden fehlgeschlagen",

@@ -304,6 +304,8 @@ const identity: Record<string, string> = {
   "Sender blocked ({n} message hidden).|Sender blocked ({n} messages hidden).": "Remitente bloqueado ({n} mensaje oculto).|Remitente bloqueado ({n} mensajes ocultos).",
   "Sender blocked.": "Remitente bloqueado.",
   "Message deleted.": "Mensaje eliminado.",
+  "Delete this draft?": "¿Eliminar este borrador?",
+  "Draft deleted.": "Borrador eliminado.",
   "Identity not ready.": "La identidad aún no está lista.",
   "Encrypting & delivering...": "Cifrando y entregando…",
   "Failed to send": "Error al enviar",

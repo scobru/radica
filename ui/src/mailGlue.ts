@@ -95,6 +95,7 @@ let activeMailFolder: MailFolder = "inbox";
 let activeMailId: string | null = null;
 let activeReplyToId: string | null = null;
 let activeDraftId: string | null = null;
+let mailDeleteDraftBtn: HTMLButtonElement | null = null;
 
 /** New mail arrives by subscription to the persona's own inbox (Freenet Mail delivers by updating it), not on Refresh. */
 function watchOwnInbox(fmail: FreenetMailIdentity): void {
@@ -298,6 +299,7 @@ function paintReadLabels(m: MailMessage): void {
 
 const paintComposeTitle = (): void => {
   if (mailComposeTitle) mailComposeTitle.textContent = activeReplyToId ? t("Reply") : activeDraftId ? t("Edit Draft") : t("New Message");
+  if (mailDeleteDraftBtn) mailDeleteDraftBtn.style.display = activeDraftId ? "" : "none";
 };
 
 function paintContactModalTitle(): void {
@@ -720,6 +722,7 @@ export function initMailGlue(deps: MailGlueDeps) {
   mailContentInput = document.getElementById("mail-content-input") as HTMLTextAreaElement | null;
   const mailSendBtn = document.getElementById("mail-send-btn") as HTMLButtonElement | null;
   const mailSaveDraftBtn = document.getElementById("mail-save-draft-btn") as HTMLButtonElement | null;
+  mailDeleteDraftBtn = document.getElementById("mail-delete-draft-btn") as HTMLButtonElement | null;
   const mailCancelComposeBtn = document.getElementById("mail-cancel-compose-btn") as HTMLButtonElement | null;
   mailComposeStatus = document.getElementById("mail-compose-status") as HTMLElement | null;
   const mailEmptyComposeBtn = document.getElementById("mail-empty-compose-btn") as HTMLButtonElement | null;
@@ -957,6 +960,9 @@ export function initMailGlue(deps: MailGlueDeps) {
       const subject = mailSubjectInput?.value || "";
       const content = mailContentInput?.value || "";
 
+      // Another draft may be opened while this one is being sent.
+      const draftId = activeDraftId;
+
       if (mailComposeStatus) mailComposeStatus.textContent = t("Encrypting & delivering...");
       mailSendBtn.disabled = true;
 
@@ -977,8 +983,8 @@ export function initMailGlue(deps: MailGlueDeps) {
           return;
         }
 
-        if (activeDraftId) {
-          deleteMailAndSync(S.currentIdentity.pubkey, activeDraftId);
+        if (draftId) {
+          deleteMailAndSync(S.currentIdentity.pubkey, draftId);
           activeDraftId = null;
         }
 
@@ -1014,10 +1020,27 @@ export function initMailGlue(deps: MailGlueDeps) {
       const content = mailContentInput?.value || "";
 
       const draft = saveDraftMessage(S.currentIdentity.pubkey, fmail, to, subject, content, activeDraftId || undefined);
+      activeDraftId = draft.id;
+      paintComposeTitle();
       syncMailItem("drafts", draft);
       showToast(t("✓ Draft saved"), "info");
       activeMailFolder = "drafts";
       renderMailList();
+    });
+  }
+
+  if (mailDeleteDraftBtn) {
+    mailDeleteDraftBtn.addEventListener("click", async () => {
+      const draftId = activeDraftId;
+      const pubkey = S.currentIdentity?.pubkey;
+      if (!pubkey || !draftId) return;
+      if (await confirmDialog(t("Delete this draft?"), { danger: true })) {
+        deleteMailAndSync(pubkey, draftId);
+        activeDraftId = null;
+        renderMailList();
+        mailCancelComposeBtn?.click();
+        showToast(t("Draft deleted."), "info");
+      }
     });
   }
 
