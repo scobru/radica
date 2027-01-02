@@ -38,6 +38,7 @@ import { deviceSummary } from "./callDevices.ts";
 import { getDebugMode, setDebugMode } from "./debugInfo.ts";
 import {
   AUTO_TRANSLATE_KEY,
+  RAIL_KEY,
   UI_LAYOUT_KEY,
   UI_PROMO_DISMISSED_KEY,
   isModernLayoutActive,
@@ -271,7 +272,34 @@ export function setUiLayout(mode: UiLayoutMode): void {
   void import("./delegate.ts").then((m) => m.nodePut("ui-layout", mode), () => {});
 }
 
+export function applyRail(icons: boolean): void {
+  if (icons) document.documentElement.setAttribute("data-rail", "icons");
+  else document.documentElement.removeAttribute("data-rail");
+  const btn = document.getElementById("ml-rail-toggle-btn");
+  if (!btn) return;
+  const label = icons ? t("Expand sidebar") : t("Collapse sidebar");
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.setAttribute("aria-expanded", String(!icons));
+}
+
+export function setRail(icons: boolean): void {
+  const value = icons ? "icons" : "full";
+  applyRail(icons);
+  safeStorage.setItem(RAIL_KEY, value);
+  void import("./delegate.ts").then((m) => m.nodePut("ui-rail", value), () => {});
+}
+
 export function initUiLayout(): void {
+  const savedRail = safeStorage.getItem(RAIL_KEY);
+  applyRail(savedRail === "icons");
+  if (savedRail === null) {
+    void import("./delegate.ts")
+      .then((m) => m.nodeGet("ui-rail"))
+      .then((v) => {
+        if (v === "icons" && safeStorage.getItem(RAIL_KEY) === null) applyRail(true);
+      }, () => {});
+  }
   const saved = safeStorage.getItem(UI_LAYOUT_KEY);
   if (saved !== null) {
     applyUiLayout(parseUiLayout(saved), false);
@@ -348,6 +376,8 @@ export function reapplyDurablePreferences() {
   if (savedAccent !== null) applyAccent(savedAccent);
   const savedWidth = safeStorage.getItem(FULLWIDTH_KEY);
   if (savedWidth === "1" || savedWidth === "0") applyFullWidth(savedWidth === "1");
+  const savedRail = safeStorage.getItem(RAIL_KEY);
+  if (savedRail !== null) applyRail(savedRail === "icons");
   applyUiLayout(getUiLayout(), true, false);
   const savedAutoTr = safeStorage.getItem(AUTO_TRANSLATE_KEY);
   if (savedAutoTr === "1" || savedAutoTr === "0") applyAutoTranslate(savedAutoTr === "1", true);
@@ -573,6 +603,7 @@ export function initPreferences(d: PreferencesDeps): void {
   onUiLang(() => {
     applyTheme(document.documentElement.getAttribute("data-theme") || "light");
     applyFullWidth(document.documentElement.getAttribute("data-fullwidth") === "true");
+    applyRail(document.documentElement.getAttribute("data-rail") === "icons");
   });
 
   langSelect = document.getElementById("translate-lang-select") as HTMLSelectElement | null;

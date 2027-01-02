@@ -149,8 +149,31 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
     display: flex !important;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px 14px;
+    padding: 8px 44px 14px 12px;
     order: 0;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-rail-toggle-btn {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: absolute;
+    top: calc(20px + 0.75 * var(--rail-slack, 4px)); /* centred on the logo */
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    order: 0;
+  }
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-rail-toggle-btn:hover,
+  html[data-ui="modern"] body:not(.messenger-mode) .ml-rail-toggle-btn:focus-visible {
+    background: var(--btn-secondary-bg);
+    color: var(--text-main);
   }
   html[data-ui="modern"] body:not(.messenger-mode) .ml-brand-wordmark {
     display: inline !important;
@@ -222,11 +245,11 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
     gap: 10px;
     width: 268px;
     padding: 12px;
-    max-height: calc(100dvh - 32px);
+    max-height: calc(100dvh / var(--ui-zoom, 1) - 32px);
     overflow-y: auto;
   }
-  /* the sticky rail is its own stacking context: the menu's z-index counts only inside it */
-  html[data-ui="modern"] body:not(.messenger-mode) .rail:has(.ml-more-popover:not([hidden])) { z-index: 120; }
+  /* the sticky rail is its own stacking context: a menu's z-index counts only inside it */
+  html[data-ui="modern"] body:not(.messenger-mode) .rail:has(.ml-more-popover:not([hidden]), .ml-profile-menu:not([hidden])) { z-index: 120; }
   html[data-ui="modern"] body:not(.messenger-mode) .ml-more-group-title {
     font-size: 0.72rem;
     font-weight: 700;
@@ -389,6 +412,68 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
     padding-bottom: 14px;
     border-bottom: 1px solid var(--border);
   }
+
+  /* Rail collapsed to icons: the extra attribute also wins over the tablet block below */
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .container {
+    grid-template-columns: 64px minmax(0, 1fr) 300px;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .rail-brand {
+    justify-content: center;
+    padding: 8px 0 4px;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-brand-wordmark,
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-profile-card > .svg-icon {
+    display: none !important;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-toggle-btn {
+    position: static;
+    align-self: center;
+    margin-bottom: 4px;
+  }
+  /* hidden visually only: these are the buttons' accessible names */
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .rail-btn > span:not(.badge),
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-compose-btn > span,
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-profile-meta {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .rail-btn {
+    align-self: center;
+    justify-content: center;
+    width: 44px;
+    padding: 8px 0;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .rail-btn .badge {
+    position: absolute;
+    top: 2px;
+    right: 0;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-compose-btn:not([hidden]) {
+    align-self: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-profile-wrap:not([hidden]) {
+    align-self: center;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-rail-profile-card {
+    width: auto;
+    padding: 4px;
+  }
+  /* fixed, or the rail clips it; left: auto keeps it at the rail's own position */
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .ml-profile-menu:not([hidden]) {
+    position: fixed;
+    left: auto;
+    bottom: 14px;
+    width: 200px;
+    margin-left: 62px;
+  }
 }
 
 /* Tablet tightening */
@@ -396,6 +481,9 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
   html[data-ui="modern"] body:not(.messenger-mode) .container {
     grid-template-columns: 200px minmax(0, 1fr) 250px;
     gap: 16px;
+  }
+  html[data-ui="modern"][data-rail="icons"] body:not(.messenger-mode) .container {
+    grid-template-columns: 64px minmax(0, 1fr) 250px;
   }
 }
 

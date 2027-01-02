@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   AUTO_TRANSLATE_KEY,
+  RAIL_KEY,
   UI_LAYOUT_KEY,
   UI_PROMO_DISMISSED_KEY,
   createAutoTranslateScheduler,
@@ -145,7 +146,7 @@ test("modernLayout: Floating Chat Dock enforces Layer 1 masking and Layer 2 filt
 });
 
 test("modernLayout: storage keys are durable, non-sensitive, and never hash-safe", () => {
-  for (const key of [UI_LAYOUT_KEY, UI_PROMO_DISMISSED_KEY, AUTO_TRANSLATE_KEY]) {
+  for (const key of [UI_LAYOUT_KEY, UI_PROMO_DISMISSED_KEY, AUTO_TRANSLATE_KEY, RAIL_KEY]) {
     assert.equal(isDurableStorageKey(key), true, key);
     assert.equal(isPerDeviceStorageKey(key), false, key);
     assert.equal(isSensitiveStorageKey(key), false, key);
@@ -171,10 +172,15 @@ test("modernLayout: index.html, CSS scoping, and dock Layer 3 / IME wiring are i
     "ml-sidebar-footer",
     "ml-more-popover",
     "ml-rail-compose-btn",
+    "ml-rail-toggle-btn",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id} in index.html`);
   }
   assert.match(html, /id="ml-compose-modal"[^>]*role="dialog"[^>]*aria-modal="true"/);
+  const toggle = html.match(/<button[^>]*id="ml-rail-toggle-btn"[^>]*>/)![0];
+  assert.match(toggle, /class="[^"]*\bml-only messenger-hide\b/, "only in the Modern layout, never in the Messenger");
+  assert.match(toggle, /aria-label="Collapse sidebar"/);
+  assert.match(toggle, /aria-expanded="true"/);
 
   const css = readStyleCss();
   assert.match(css, /\.ml-only\s*\{\s*display:\s*none\s*!important;/);

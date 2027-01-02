@@ -1120,6 +1120,8 @@ const staticTexts: Record<string, string> = {
   "Encrypted reply…": "Verschlüsselte Antwort…",
   "Encrypted reply": "Verschlüsselte Antwort",
   "Account menu": "Kontomenü",
+  "Collapse sidebar": "Seitenleiste einklappen",
+  "Expand sidebar": "Seitenleiste ausklappen",
   "Quick account menu": "Schnelles Kontomenü",
   "Post options": "Beitragsoptionen",
   "Add photo or video": "Foto oder Video hinzufügen",
