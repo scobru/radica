@@ -54,6 +54,9 @@
       <nav class="rail" aria-label="Main">
         <!-- The rail holds popups only; the logo takes you home to the timeline -->
         <button type="button" class="rail-brand" id="rail-home-btn" title="Radica: back to the feed" aria-label="Back to the feed"><svg viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 4v12"/><path d="M17 16c0-5 4-8 9-8-1 5-4 8-9 8z"/><path d="M17 16c-4 0-7-3-8-7 4 0 8 3 8 7z"/><path d="M17 16v4M17 20c-3 3-7 4-10 4M17 20c3 3 7 4 10 4M17 20v10"/></svg><span class="ml-only ml-brand-wordmark">Radica</span></button>
+        <button type="button" class="ml-rail-toggle-btn ml-only messenger-hide" id="ml-rail-toggle-btn" title="Collapse sidebar" aria-label="Collapse sidebar" aria-expanded="true">
+          <svg viewBox="0 0 24 24" class="svg-icon icon-md" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
         <button type="button" class="rail-btn ml-only" id="ml-rail-home-btn" title="Home">
           <svg viewBox="0 0 24 24" class="svg-icon icon-md"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>
           <span>Home</span>
@@ -2402,6 +2405,7 @@
         <details><summary>✨ Modern layout (Beta)</summary>
           <p>Radica includes an optional <b>Modern (Beta)</b> layout alongside the default <b>Classic</b> layout. Open <b>Settings → Interface Layout</b> (or click <b>Try it</b> on the feed banner) to switch live, and return to <b>Classic layout</b> anytime from the same menu, the bottom-left account menu, or the right sidebar footer.</p>
           <p>Modern layout keeps a single sticky bar with a compact filter popover, a unified borderless composer (lifted into a modal by the left rail <b>Plant post</b> button so all checks stay the same), a focused left rail with <b>Tree</b> always visible and grouped <b>More</b> navigation, a discovery sidebar with unified <b>Ctrl+K</b> search, synthesized trust badges with 1-click <b>Save</b>, and a desktop <b>Floating Chat Dock</b> with the same moderation controls (<b>Report</b> and <b>Hide author</b>).</p>
+          <p>To give the feed more room on a computer, press <b>Collapse sidebar</b> beside the logo: the left rail shrinks to icons only, each with its name on hover. Press <b>Expand sidebar</b> under the logo to bring the labels back. Radica remembers your choice.</p>
           <p>You can also enable <b>Automatically translate visible posts on this device</b> in <b>Settings → Translate Posts Into</b>. Translation runs locally with Bergamot; nothing is sent to external servers, and every auto-translated post shows <b>Show original</b>.</p>
         </details>
 

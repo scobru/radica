@@ -7,6 +7,7 @@ import type { ChatMessage } from "./types.ts";
 
 export const UI_LAYOUT_KEY = "radica_ui_layout";
 export const UI_PROMO_DISMISSED_KEY = "radica_ui_promo_dismissed";
+export const RAIL_KEY = "radica_ui_rail"; // "icons" = collapsed Modern rail, anything else = full
 export const AUTO_TRANSLATE_KEY = "radica_auto_translate";
 
 export type UiLayoutMode = "classic" | "modern";

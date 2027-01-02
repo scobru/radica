@@ -15,6 +15,7 @@ import {
   dismissUiPromo,
   getUiLayout,
   isUiPromoDismissed,
+  setRail,
   setUiLayout,
 } from "./preferences.ts";
 import {
@@ -472,6 +473,32 @@ export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
     if (e.target === e.currentTarget) closeModernComposeModal();
   });
 
+  // Collapse the rail to icons: the feed column changes width, so keep the post being read where it was
+  let resized: ResizeObserver | undefined;
+  document.getElementById("ml-rail-toggle-btn")?.addEventListener("click", () => {
+    resized?.disconnect(); // a quick second click: the first one must not scroll too
+    // the post being read starts under the sticky bar, in the upper half; else it is the long one that crosses the bar
+    const bar = document.querySelector(".feed-scope-nav")?.getBoundingClientRect().bottom ?? 0;
+    const shown = Array.from(document.querySelectorAll<HTMLElement>(".main-feed .gram-card")).filter((c) => c.getBoundingClientRect().bottom > bar);
+    const starting = shown.find((c) => c.getBoundingClientRect().top >= bar - 1);
+    const card = window.scrollY <= 10 ? undefined : starting && starting.getBoundingClientRect().top < window.innerHeight / 2 ? starting : shown[0];
+    const pageTop = () => (card ? card.getBoundingClientRect().top + window.scrollY : 0);
+    let before = pageTop();
+    const keepPlace = () => {
+      if (!card?.isConnected) return;
+      const now = pageTop();
+      window.scrollBy({ top: now - before, behavior: "instant" });
+      before = now;
+    };
+    setRail(document.documentElement.getAttribute("data-rail") !== "icons");
+    keepPlace();
+    if (!card?.parentElement) return;
+    // off-screen posts (content-visibility: auto) take their new height only some frames later
+    const observer = (resized = new ResizeObserver(keepPlace));
+    observer.observe(card.parentElement);
+    setTimeout(() => observer.disconnect(), 500);
+  });
+
   // Intercept More button in Modern mode to show the grouped 3-section popover
   document.getElementById("rail-more-btn")?.addEventListener(
     "click",
@@ -484,19 +511,27 @@ export function initModernLayoutUi(d: ModernLayoutUiDeps): void {
       const pop = document.getElementById("ml-more-popover");
       const btn = e.currentTarget as HTMLElement;
       if (pop && !pop.hidden) {
+        // the rectangle and the window are in screen pixels, left/top are scaled by the text size
+        const zoom = Number(document.documentElement.style.getPropertyValue("--ui-zoom")) || 1;
         const rect = btn.getBoundingClientRect();
+        const winH = window.innerHeight / zoom;
         const popW = 268;
-        const left = Math.max(8, Math.min(rect.right + 8, window.innerWidth - popW - 12));
+        const left = Math.max(8, Math.min(rect.right / zoom + 8, window.innerWidth / zoom - popW - 12));
         pop.style.left = `${left}px`;
         pop.style.right = "auto";
-        const popH = Math.min(pop.scrollHeight || 360, window.innerHeight - 32);
-        const top = Math.max(16, Math.min(rect.top, window.innerHeight - popH - 16));
+        const popH = Math.min(pop.scrollHeight || 360, winH - 32);
+        const top = Math.max(16, Math.min(rect.top / zoom, winH - popH - 16));
         pop.style.top = `${top}px`;
         pop.style.bottom = "auto";
       }
     },
     true,
   );
+
+  // the More menu is placed once, when it opens
+  window.addEventListener("resize", () => {
+    if (document.getElementById("ml-more-popover")?.hidden === false) closeModernPopovers();
+  });
 
   // Delegated triggers inside More popover & micro-footer
   document.addEventListener("click", (e) => {
