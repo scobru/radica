@@ -350,6 +350,8 @@ const identity: Record<string, string> = {
   "Sender blocked.": "Mittente bloccato.",
   "Delete this message?": "Eliminare questo messaggio?",
   "Message deleted.": "Messaggio eliminato.",
+  "Delete this draft?": "Eliminare questa bozza?",
+  "Draft deleted.": "Bozza eliminata.",
   "Identity not ready.": "Identità non ancora pronta.",
   "Encrypting & delivering...": "Cifratura e consegna…",
   "Failed to send": "Invio non riuscito",
