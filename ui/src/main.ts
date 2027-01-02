@@ -215,7 +215,7 @@ import { foldSupporters, getStoredReceipt } from "./supporter.ts";
 import { verifiedGhostkeys } from "./ghostkey.ts";
 import { anteTierOf, parseStoredPoh, serializeStoredPoh, verifiedPohBadgesByAuthor, verifyVisoDelegation, verifyVisoPoh } from "./viso.ts";
 import { hexToBytes } from "./crypto.ts";
-import { savedPosts, toggleSaved, isSaved } from "./savedPosts.ts";
+import { savedPosts, toggleSaved, isSaved, replaceSaved } from "./savedPosts.ts";
 import { likers, RADICA_MAINTAINER, AI_REPORTERS, GARDENER_NAME } from "./types.ts";
 import { isFuture, sortPosts, type FeedSort } from "./topPosts.ts";
 import { splitNotifs } from "./notifTrust.ts";
@@ -3549,8 +3549,8 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           </button>
           ${
             isModernUi && !parseBoardPostCaption(caption)
-              ? `<button class="action-btn save-post-btn ml-quick-save-btn ml-only ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-label="${saved ? t("Remove from Saved") : t("Save")}" aria-pressed="${saved}">
-            <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
+              ? `<button class="action-btn save-post-btn ml-quick-save-btn ml-only ${saved ? "saved" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-label="${saved ? t("Remove from Saved") : t("Save")}" aria-pressed="${saved}">
+            <span>${renderIcon(saved ? "bookmarkFilled" : "bookmark", { className: "icon-sm" })}</span>
           </button>`
               : ""
           }
@@ -3571,8 +3571,8 @@ function buildPostCardHtml(post: Post, opts: BuildPostCardOptions): string {
           }
           ${
             !parseBoardPostCaption(caption)
-              ? `<button class="action-btn save-post-btn ${saved ? "liked" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-pressed="${saved}">
-            <span>${renderIcon("bookmark", { className: "icon-sm" })}</span>
+              ? `<button class="action-btn save-post-btn ${saved ? "saved" : ""}" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${saved ? t("Remove from Saved") : t("Save this post for later (kept on this device)")}" aria-pressed="${saved}">
+            <span>${renderIcon(saved ? "bookmarkFilled" : "bookmark", { className: "icon-sm" })}</span>
             <span><span class="action-label"> ${saved ? t("Saved") : t("Save")}</span></span>
           </button>
           <button class="action-btn save-to-board-btn" data-post-id="${escapeHtml(post.id)}" data-author="${escapeHtml(post.author)}" title="${t("Save to Curated Board")}">
@@ -3685,8 +3685,17 @@ const singlePostCloseBtn = document.getElementById("single-post-close-btn") as H
 const singlePostContext = document.getElementById("single-post-context") as HTMLElement | null;
 const singlePostJumpFeedBtn = document.getElementById("single-post-jump-feed-btn") as HTMLButtonElement | null;
 const singlePostBody = document.getElementById("single-post-body") as HTMLElement | null;
-let activeSinglePost: { id: string; author: string } | null = null;
+/** `post`: the one on screen, which may be in no other list (read from its author's feed). */
+let activeSinglePost: { id: string; author: string; post?: Post } | null = null;
 let singlePostListenersBound = false;
+/** Temporary id -> published id of my posts of this session: a card not redrawn yet still has the temporary one. */
+const publishedIds = new Map<string, string>();
+
+function knownPost(id: string, author: string): Post | undefined {
+  const realId = publishedIds.get(id) ?? id;
+  const same = (p?: Post) => p?.id === realId && p.author === author;
+  return timelinePosts.find(same) ?? Object.values(freenet.peerCache).find(same) ?? [activeSinglePost?.post].find(same);
+}
 
 /** Stop and free the single post view's video: abort its fetch, empty the player, drop its decrypted file's URL. */
 function releaseSinglePostVideos(): void {
@@ -3796,12 +3805,13 @@ function renderSinglePostContent(post: Post): void {
   fillArticles(singlePostBody);
 }
 
-function renderSinglePostIfOpen(postId?: string): void {
+/** `deleted`: stop showing the remembered post, it is gone. */
+function renderSinglePostIfOpen(postId?: string, deleted = false): void {
   if (!activeSinglePost || !singlePostModal || !isOpen(singlePostModal) || !singlePostBody) return;
   if (postId && postId !== activeSinglePost.id) return;
-  const latest =
-    timelinePosts.find((p) => p.id === activeSinglePost!.id && p.author === activeSinglePost!.author) ??
-    Object.values(freenet.peerCache).find((p) => p?.id === activeSinglePost!.id && p?.author === activeSinglePost!.author);
+  if (deleted) activeSinglePost.post = undefined;
+  const latest = knownPost(activeSinglePost.id, activeSinglePost.author);
+  if (activeSinglePost.post) activeSinglePost.post = latest; // once cleared, stays so: peerCache holds a deleted post a moment longer
   if (!latest) {
     releaseSinglePostVideos();
     singlePostBody.innerHTML = `<div class="single-post-empty"><p>${t("This post is no longer available.")}</p></div>`;
@@ -3813,6 +3823,7 @@ function renderSinglePostIfOpen(postId?: string): void {
 /** Open a standalone Single Post View modal from a Communities thread, feed card, or deep link. */
 async function openSinglePostModal(postId: string, author: string, opts?: { watch?: boolean }): Promise<void> {
   if (!singlePostModal || !singlePostBody || !SAFE_ID.test(postId) || !HEX64.test(author)) return;
+  postId = publishedIds.get(postId) ?? postId;
   if (activeSinglePost && (activeSinglePost.id !== postId || activeSinglePost.author !== author)) releaseSinglePostVideos();
   activeSinglePost = { id: postId, author };
   if (singlePostContext) singlePostContext.textContent = t("Post");
@@ -3820,6 +3831,7 @@ async function openSinglePostModal(postId: string, author: string, opts?: { watc
   singlePostModal.style.display = "flex";
   // Tube: start playing, unless the post is sensitive or shielded (their overlay asks first, as in the feed)
   const show = (post: Post) => {
+    activeSinglePost = { id: postId, author, post };
     renderSinglePostContent(post);
     if (living.isGone(post))
       void loadWaterings(author).then(() => activeSinglePost?.id === postId && activeSinglePost.author === author && renderSinglePostContent(post));
@@ -3827,9 +3839,7 @@ async function openSinglePostModal(postId: string, author: string, opts?: { watc
     singlePostBody.querySelector<HTMLButtonElement>(".video-load:not(:disabled)")?.click();
   };
 
-  const localPost =
-    timelinePosts.find((p) => p.id === postId && p.author === author) ??
-    Object.values(freenet.peerCache).find((p) => p?.id === postId && p?.author === author);
+  const localPost = knownPost(postId, author);
   if (localPost) {
     show(localPost);
     return;
@@ -5346,7 +5356,7 @@ function bindPostCardListeners(container: HTMLElement) {
       }
     } else if ((el = hit(".save-post-btn"))) {
       if (!requireIdentity(t("save posts"))) return;
-      const post = timelinePosts.find((p) => p.id === el!.dataset.postId && p.author === el!.dataset.author);
+      const post = knownPost(el.dataset.postId!, el.dataset.author!);
       if (post && currentIdentity) {
         showToast(toggleSaved(currentIdentity.pubkey, post) ? t("Saved: find it under Saved.") : t("Removed from Saved."), "info");
         if (currentFeedScope === "saved") void reloadPosts();
@@ -6292,11 +6302,12 @@ publishBtn.addEventListener("click", async () => {
     powProof,
     isLiving
   ).then(async (realPost) => {
+    publishedIds.set(tempId, realPost.id);
+    replaceSaved(optimisticPost.author, tempId, realPost);
+    if (activeSinglePost?.id === tempId) activeSinglePost = { ...activeSinglePost, id: realPost.id, post: realPost };
     const idx = timelinePosts.findIndex((p) => p.id === tempId);
-    if (idx !== -1) {
-      timelinePosts[idx] = realPost;
-      scheduleRenderTimeline(); // the card carries the real id: like and comment on it find their post
-    }
+    if (idx !== -1) timelinePosts[idx] = realPost;
+    scheduleRenderTimeline(); // the card carries the real id: like and comment on it find their post
     if (!alts.some(Boolean)) return;
     try { // its own: the post is out, the catch below would take it off the page
       await freenet.setPostAlts(realPost.id, alts);
@@ -6309,6 +6320,9 @@ publishBtn.addEventListener("click", async () => {
     console.error("Error publishing post in background:", err);
     showToast(t("Could not publish post to Freenet."), "error");
     timelinePosts = timelinePosts.filter((p) => p.id !== tempId);
+    replaceSaved(optimisticPost.author, tempId);
+    renderSinglePostIfOpen(tempId, true);
+    void updateMyPostsAndScopeCounts();
     scheduleRenderTimeline();
     if (!currentMediaNsfw && !publishBtnScanning) {
       resetPublishBtnState();
@@ -7988,7 +8002,7 @@ document.addEventListener("click", (e) => {
   const pid = btn.dataset.postId;
   const author = btn.dataset.author;
   if (!pid || !author) return;
-  const post = timelinePosts.find((p) => p.id === pid && p.author === author);
+  const post = knownPost(pid, author);
   if (post) openBoardPickerModal(post);
 });
 uviewPostsGallery.addEventListener("keydown", (e) => {

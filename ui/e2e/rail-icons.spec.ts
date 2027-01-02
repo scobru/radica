@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "./offline.ts";
 
-// TASK-189: the Modern layout's left rail can shrink to icons only. 1280x674 is the maintainer's window.
+// TASK-190: the Modern layout's left rail can shrink to icons only. 1280x674 is the maintainer's window.
 
 const TOGGLE = "#ml-rail-toggle-btn";
 const html = (p: Page) => p.locator("html");

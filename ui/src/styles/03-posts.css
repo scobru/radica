@@ -393,6 +393,10 @@
   color: var(--danger);
 }
 
+.action-btn.saved {
+  color: var(--primary);
+}
+
 .action-btn.disliked {
   color: #8b5cf6;
 }

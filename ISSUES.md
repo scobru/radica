@@ -112,6 +112,8 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-170` | Keep the Hive repository in step with master | 🟡 IN_PROGRESS | Medium | [`tasks/170-hive-mirror.md`](tasks/170-hive-mirror.md) |
 | `TASK-171` | Link the Hive repository beside GitHub | 🟢 DONE (2026-12-30) | Low | [`tasks/171-hive-links.md`](tasks/171-hive-links.md) |
 | `TASK-187` | A mail draft cannot be deleted | 🟢 DONE (2027-01-02) | Medium | [`tasks/187-mail-delete-draft.md`](tasks/187-mail-delete-draft.md) |
+| `TASK-188` | The save icon does not light up on a saved post | 🟢 DONE (2027-01-02) | Medium | [`tasks/188-saved-icon-not-lit.md`](tasks/188-saved-icon-not-lit.md) |
+| `TASK-189` | Save is lost while publishing, and ignored on a post opened from a link | 🟢 DONE (2027-01-02) | Medium | [`tasks/189-save-lost-or-ignored.md`](tasks/189-save-lost-or-ignored.md) |
 | `TASK-186` | The "More" menu is mixed with the posts (Modern layout) | 🟢 DONE (2027-01-02) | Medium | [`tasks/186-more-menu-behind-feed.md`](tasks/186-more-menu-behind-feed.md) |
 | `TASK-185` | GIFs from GIFShare in posts, comments and chats | 🟢 DONE (2027-01-01) | Medium | [`tasks/185-gifshare-picker.md`](tasks/185-gifshare-picker.md) |
 | `TASK-179` | Optional Modern Layout (Beta): opt-in X-inspired UX alongside Classic | 🟢 DONE (2027-01-01) | High | [`tasks/179-modern-layout-beta.md`](tasks/179-modern-layout-beta.md) |
@@ -196,7 +198,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-155` | Articles whose post holds only the link show as "Untitled Article" | 🟢 DONE (2026-12-29) | Medium | [`tasks/155-article-title-from-bare-token.md`](tasks/155-article-title-from-bare-token.md) |
 | `TASK-172` | Online dot on direct messages (optional, mutual follows only) | 🟢 DONE | Medium | [`tasks/172-online-dot.md`](tasks/172-online-dot.md) |
 | `TASK-184` | Honour Viso app key revocations (client only) | 🟢 DONE (2027-01-01) | High | [`tasks/184-viso-key-revocation.md`](tasks/184-viso-key-revocation.md) |
-| `TASK-189` | The Modern layout's left sidebar can shrink to icons only | 🟢 DONE (2027-01-02) | Medium | [`tasks/189-modern-sidebar-icons-only.md`](tasks/189-modern-sidebar-icons-only.md) |
+| `TASK-190` | The Modern layout's left sidebar can shrink to icons only | 🟢 DONE (2027-01-02) | Medium | [`tasks/190-modern-sidebar-icons-only.md`](tasks/190-modern-sidebar-icons-only.md) |
 
 ---
 

@@ -1,4 +1,4 @@
-# TASK-189: The Modern layout's left sidebar can shrink to icons only
+# TASK-190: The Modern layout's left sidebar can shrink to icons only
 
 ## Context & Goal
 Asked by the maintainer: in the Modern layout, to gain more room, the left sidebar should optionally collapse to icons only. Today the

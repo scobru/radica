@@ -36,7 +36,7 @@ export interface PostActionsDeps {
   redrawCard(postId: string): void;
   removeStagedCommentMedia(postId: string): void;
   renderCommunitiesPage(): void;
-  renderSinglePostIfOpen(postId?: string): void;
+  renderSinglePostIfOpen(postId?: string, deleted?: boolean): void;
   renderTimeline(): void;
   requireIdentity(action?: string): boolean;
   showMedia(root: ParentNode): void;
@@ -230,7 +230,7 @@ export async function deletePostFromCard(btn: HTMLElement) {
   const prev = [...S.timelinePosts];
   S.timelinePosts = S.timelinePosts.filter((p) => p.id !== postId);
   if (communitiesModal && isOpen(communitiesModal)) renderCommunitiesPage();
-  renderSinglePostIfOpen(postId);
+  renderSinglePostIfOpen(postId, true);
   const card = document.getElementById(`card-${postId}`);
   if (card) {
     card.style.transition = "opacity 0.2s, transform 0.2s";
@@ -241,7 +241,8 @@ export async function deletePostFromCard(btn: HTMLElement) {
     renderTimeline();
   }
 
-  freenet.deletePost(S.currentIdentity, postId).catch((err) => {
+  // drawn again once deleted: until then the client's own copy can still be found
+  freenet.deletePost(S.currentIdentity, postId).then(() => renderSinglePostIfOpen(postId)).catch((err) => {
     console.error("Failed to delete post:", err);
     showToast(t("Could not delete post from Freenet."), "error");
     S.timelinePosts = prev;
