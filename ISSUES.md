@@ -111,6 +111,7 @@ Each non-trivial task or bug has a dedicated specification file in the `tasks/` 
 | `TASK-169` | Radica images shown in the bridged Telegram group | 🟢 DONE (2026-12-30) | Medium | [`tasks/169-radica-images-to-telegram.md`](tasks/169-radica-images-to-telegram.md) |
 | `TASK-170` | Keep the Hive repository in step with master | 🟡 IN_PROGRESS | Medium | [`tasks/170-hive-mirror.md`](tasks/170-hive-mirror.md) |
 | `TASK-171` | Link the Hive repository beside GitHub | 🟢 DONE (2026-12-30) | Low | [`tasks/171-hive-links.md`](tasks/171-hive-links.md) |
+| `TASK-186` | The "More" menu is mixed with the posts (Modern layout) | 🟢 DONE (2027-01-02) | Medium | [`tasks/186-more-menu-behind-feed.md`](tasks/186-more-menu-behind-feed.md) |
 | `TASK-185` | GIFs from GIFShare in posts, comments and chats | 🟢 DONE (2027-01-01) | Medium | [`tasks/185-gifshare-picker.md`](tasks/185-gifshare-picker.md) |
 | `TASK-179` | Optional Modern Layout (Beta): opt-in X-inspired UX alongside Classic | 🟢 DONE (2027-01-01) | High | [`tasks/179-modern-layout-beta.md`](tasks/179-modern-layout-beta.md) |
 | `TASK-178` | Living posts, kept alive by watering | 🟢 DONE (2027-01-01) | Medium | [`tasks/178-living-posts.md`](tasks/178-living-posts.md) |

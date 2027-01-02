@@ -225,6 +225,8 @@ html[data-ui="modern"] body:not(.messenger-mode) .corner-btn {
     max-height: calc(100dvh - 32px);
     overflow-y: auto;
   }
+  /* the sticky rail is its own stacking context: the menu's z-index counts only inside it */
+  html[data-ui="modern"] body:not(.messenger-mode) .rail:has(.ml-more-popover:not([hidden])) { z-index: 120; }
   html[data-ui="modern"] body:not(.messenger-mode) .ml-more-group-title {
     font-size: 0.72rem;
     font-weight: 700;
