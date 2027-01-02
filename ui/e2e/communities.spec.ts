@@ -214,6 +214,7 @@ test("pressing Reply keeps the comment being written, in the feed, on a single p
 
   // the draft is still sent, as a reply
   await single.locator(".comment-reply-btn").first().click();
+  await page.waitForTimeout(1000); // a comment sent within a second of the last one is ignored
   await single.locator(".comment-input").press("Enter");
   await expect(single.locator(".comment-item.is-reply", { hasText: "single draft" })).toBeVisible({ timeout: 15_000 });
   await expect(single.locator(".comment-input")).toHaveValue("");

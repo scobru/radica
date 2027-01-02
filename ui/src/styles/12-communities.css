@@ -606,6 +606,10 @@
   color: var(--text-main);
 }
 
+.reddit-footer-btn.saved {
+  color: var(--primary);
+}
+
 .reddit-footer-btn.danger:hover {
   color: var(--danger);
   background: rgba(194, 65, 12, 0.12);
