@@ -1,5 +1,6 @@
 // Newest first. Add an entry here with every user-visible release.
 export const UPDATES: { date: string; text: string }[] = [
+  { date: "2027-01-02", text: "**Fixed: Save works on every post**: if you pressed **Save** on a post of yours just after publishing it, the save could be lost; now it stays. **Save** and **Board** in the post's **⋯** menu now also work on a post you opened from a link or a profile, where they did nothing." },
   { date: "2027-01-02", text: "**Fixed: you can see which posts you saved**: after you press **Save**, the bookmark is now filled and in the accent colour, as the heart is on a post you like. It works in the feed, in the post's **⋯** menu and in **Communities**; press it again to remove the post from your saved ones." },
   { date: "2027-01-02", text: "**Fixed: you can delete a mail draft**: open a draft in **Mail → Drafts** and press **Delete**, next to **Save Draft**. It goes away on your other devices too. Saving the same mail twice no longer makes a second copy, and sending a mail you had saved removes its draft." },
   { date: "2027-01-02", text: "**Fixed: the More menu is readable again**: in the **Modern layout** on a computer, the posts were drawn on top of the menu that opens from **More** in the left rail. It now opens above them." },
